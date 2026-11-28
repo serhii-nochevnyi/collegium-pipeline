@@ -1,10 +1,12 @@
 """Lose the whole controller snapshot, retain independent store and external effects."""
 
+import base64
 import contextlib
 import copy
 import hashlib
 import io
 import json
+import random
 import runpy
 import shutil
 import tempfile
@@ -23,10 +25,12 @@ from collegium_pipeline.config import config_digest
 from collegium_pipeline.domain import PolicyError, Task, select_model
 from collegium_pipeline.platform import Collegium, WorkerBinding, agent_digest
 from collegium_pipeline.recovery import (
+    STORE_RETENTION_PATCH,
     Checkpoints,
     WriteAhead,
     mac,
     restore_checkpoint,
+    store_binding_matches,
     unpack,
 )
 from collegium_pipeline.store import Journal
@@ -495,6 +499,82 @@ class RecoveryTests(unittest.TestCase):
         with self.assertRaises(PolicyError):
             unpack(zlib.compress(b"{}") + b"trailing")
         self.assertNotIn(self.store.key, (self.store.path / "delivery/head.json").read_text())
+
+    def test_new_upload_prunes_only_unreadable_generation_and_keeps_current_head(self):
+        first = self.store.put({"first": True}, None)
+        second = self.store.put({"second": True}, first)
+        data = zlib.compress(b'{"third":true}')
+        third = hashlib.sha256(data).hexdigest()
+        self.store.call("begin", checkpoint=third, parent=second, size=len(data))
+        folder = self.store.path / "delivery"
+        self.assertFalse((folder / first).exists())
+        self.assertEqual(self.store.get(), (second, {"second": True}))
+        # Abandoning an incomplete upload must still preserve the readable head.
+        fourth = self.store.put({"fourth": True}, second)
+        self.assertFalse((folder / third).exists())
+        self.assertEqual(self.store.get(), (fourth, {"fourth": True}))
+
+    def test_serialized_state_upload_stays_within_two_generation_byte_budget(self):
+        original = self.store.call
+        maximum = 0
+
+        def bounded(action, **fields):
+            nonlocal maximum
+            result = original(action, **fields)
+            size = sum(p.stat().st_size for p in self.store.path.rglob("*") if p.is_file())
+            maximum = max(maximum, size)
+            self.assertLess(size, 400_000, "platform would reject state upload")
+            return result
+
+        self.store.call = bounded
+        parent = None
+        for seed in range(4):
+            value = {"bytes": base64.b64encode(random.Random(seed).randbytes(145_000)).decode()}
+            parent = self.store.put(value, parent)
+            self.assertEqual(self.store.get(), (parent, value))
+        self.assertGreater(maximum, 290_000)
+
+    def test_retention_compatibility_keeps_every_other_code_and_scope_byte_pinned(self):
+        from collegium_pipeline.native_broker import binding_digest
+
+        source = (ROOT / "scripts/recovery_store.py").read_text()
+        legacy = source.replace(STORE_RETENTION_PATCH, "", 1)
+        self.assertNotEqual(source, legacy)
+        row = {
+            "project_id": "project",
+            "status": "paused",
+            "triggers": [],
+            "target": {"kind": "script", "secrets": ["project/PIPELINE_CONTROL_KEY"]},
+        }
+        old = {
+            "current": {
+                "files": {
+                    "recovery_store.py": legacy,
+                    "recovery_scope.json": '{"owner":"aut_owner"}',
+                }
+            }
+        }
+        approved = binding_digest(row, old)
+        new = copy.deepcopy(old)
+        new["current"]["files"]["recovery_store.py"] = source
+        self.assertTrue(store_binding_matches(row, old, approved))
+        self.assertTrue(store_binding_matches(row, new, approved))
+        self.assertNotEqual(binding_digest(row, new), approved)
+        for field, value in [
+            ("project_id", "other"),
+            ("status", "active"),
+            ("triggers", [{"kind": "schedule"}]),
+            ("target", {"secrets": ["different"]}),
+        ]:
+            with self.subTest(field=field):
+                self.assertFalse(store_binding_matches({**row, field: value}, new, approved))
+        for path, value in [
+            ("recovery_store.py", source + "\n# unreviewed code\n"),
+            ("recovery_scope.json", '{"owner":"another"}'),
+        ]:
+            changed = copy.deepcopy(new)
+            changed["current"]["files"][path] = value
+            self.assertFalse(store_binding_matches(row, changed, approved))
 
     def test_authenticated_rpc_recovers_lost_submit_without_resubmitting(self):
         from collegium_pipeline.native_broker import binding_digest

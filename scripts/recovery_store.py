@@ -69,6 +69,11 @@ def handle(event, root, owner, key):
             old = json.loads(pending_path.read_text())
             if not head or old["checkpoint"] != head["checkpoint"]:
                 shutil.rmtree(root / old["checkpoint"], ignore_errors=True)
+        # Keep the readable head and the incoming upload within the transport quota.
+        keep = {checkpoint, head["checkpoint"] if head else None}
+        for path in root.iterdir():
+            if path.is_dir() and path.name not in keep:
+                shutil.rmtree(path)
         (root / checkpoint).mkdir(mode=0o700, exist_ok=True)
         write_atomic(pending_path, canonical(pending))
     elif action in {"chunk", "finish"}:

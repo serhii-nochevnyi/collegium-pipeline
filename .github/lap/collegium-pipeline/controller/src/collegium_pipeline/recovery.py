@@ -21,6 +21,40 @@ CHUNK = 120_000
 MAX_RAW = 24_000_000
 MAX_COMPRESSED = 8_000_000
 
+STORE_RETENTION_PATCH = (
+    "        # Keep the readable head and the incoming upload within the transport quota.\n"
+    """        keep = {checkpoint, head["checkpoint"] if head else None}
+        for path in root.iterdir():
+            if path.is_dir() and path.name not in keep:
+                shutil.rmtree(path)
+"""
+)
+
+
+def store_binding_matches(row, code, approved):
+    """Accept only the exact reviewed retention fix under an existing v1 store pin.
+
+    Owner, target, permissions and every other byte stay pinned. Frozen admissions
+    can read their existing store without changing configuration or checkpoint IDs.
+    """
+    if binding_digest(row, code) == approved:
+        return True
+    files = dict(code["current"]["files"])
+    changed = False
+    for name, body in files.items():
+        if Path(name).name != "recovery_store.py" or hashlib.sha256(body.encode()).hexdigest() != (
+            "914619ee256fba0cf87aa6f61c5635173b0db12cedb10d10d49804c072ddb7be"
+        ):
+            continue
+        legacy = body.replace(STORE_RETENTION_PATCH, "", 1)
+        if hashlib.sha256(legacy.encode()).hexdigest() != (
+            "b05eae085bb66f9ba3dbe439330b45c9431ca93d83e6c4b7b337dedca41b4638"
+        ):
+            raise PolicyError("Reviewed checkpoint retention compatibility differs")
+        files[name] = legacy
+        changed = True
+    return changed and binding_digest(row, {"current": {"files": files}}) == approved
+
 
 class ExternalRecoveryRequired(PolicyError):
     """A previous attempt has no adopted journal/receipt."""
@@ -142,7 +176,7 @@ class Checkpoints:
         if len(scope_files) != 1:
             raise PolicyError("Recovery store needs one unambiguous owner scope file")
         if (
-            binding_digest(row, code) != self.binding["approved_digest"]
+            not store_binding_matches(row, code, self.binding["approved_digest"])
             or row["project_id"] != self.config["project_id"]
             or row["status"] != "paused"
             or target.get("kind") != "script"

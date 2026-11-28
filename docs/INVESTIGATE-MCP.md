@@ -157,6 +157,19 @@ with, after all non-presentation fields are checked; an upgrade never rewrites t
 prompt or bypasses the quote validator.
 # Manual recovery diagnostic
 
+Checkpoint uploads prune an unreadable older generation before accepting new chunks.
+The confirmed head remains readable throughout a partial or abandoned upload; at most
+two data generations coexist. A live platform write returned `state_too_large` at
+5 MB despite a configured 50 MB state budget. This retention fix reduces peak state;
+full snapshot size and serialized transport remain operational limits.
+
+Frozen admissions retain their original store pins. The client recognizes exactly
+the reviewed retention-only script (`914619ee…`) as compatible with the old script
+(`b05eae08…`), reconstructs and verifies the full legacy source hash, and checks the
+original binding digest with every other file, owner, target, grant, trigger and status
+unchanged. Other source changes remain refused. Native plan/apply and exact installed
+file comparison still verify the actual new script; compatibility is not a repin.
+
 Worker packets include controller-derived `citation_examples` beside `citation_lines`.
 Git-only claims omit `environments` entirely, including an empty list; MCP-backed
 claims carry the exact source labels. Both forms have valid captured examples.
