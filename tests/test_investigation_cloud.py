@@ -15,7 +15,12 @@ from test_recovery import AgentsHttp, DiskStore
 
 from collegium_pipeline.config import config_digest
 from collegium_pipeline.domain import PolicyError
-from collegium_pipeline.investigation_cloud import dispatch
+from collegium_pipeline.investigation_cloud import (
+    RECOVERY_SERVICE,
+    LostResearchReply,
+    dispatch,
+    recovery_service_checked,
+)
 from collegium_pipeline.investigations import Investigations
 from collegium_pipeline.platform import agent_digest
 from collegium_pipeline.recovery import WriteAhead, intended_execution, restore_checkpoint
@@ -84,6 +89,12 @@ class InvestigationCloudTests(unittest.TestCase):
             {"action": "investigate", "operation": "tick", "run_id": "x", "live": False},
             {
                 "action": "investigate",
+                "operation": "recovery-hold",
+                "run_id": "x",
+                "live": False,
+            },
+            {
+                "action": "investigate",
                 "operation": "prepare",
                 "intake": self.fixture.intake,
                 "broker_enabled": True,
@@ -103,6 +114,60 @@ class InvestigationCloudTests(unittest.TestCase):
         self.hooks["cloud_fence"].assert_not_called()
         self.assertEqual(self.fixture.http.created, 0)
         self.assertFalse(intended_execution(self.config)["broker_enabled"])
+
+    def test_cut_withholds_only_second_successful_prompt_without_retrying(self):
+        http = Mock()
+        http.request.side_effect = [({"turn_id": "run_one"}, {}), ({"turn_id": "run_two"}, {})]
+        cut = LostResearchReply(http, "service-root")
+        payload = {"parts": [{"type": "text", "text": "private-evidence-not-in-marker"}]}
+        kwargs = {"headers": {"Idempotency-Key": "original-intent"}}
+        with patch("collegium_pipeline.investigation_cloud.time.sleep") as hold:
+            self.assertEqual(
+                cut.request("POST", "/session/ses_one/prompt_async", payload, **kwargs),
+                ({"turn_id": "run_one"}, {}),
+            )
+            hold.assert_not_called()
+            with contextlib.redirect_stdout(io.StringIO()) as output:
+                with self.assertRaisesRegex(RemoteError, "acknowledgment withheld"):
+                    cut.request("POST", "/session/ses_two/prompt_async", payload, **kwargs)
+            hold.assert_called_once_with(120)
+        self.assertEqual(http.request.call_count, 2)
+        self.assertEqual(http.request.call_args.kwargs, kwargs)
+        marker = json.loads(output.getvalue().split("=", 1)[1])
+        self.assertEqual(marker["workers"], cut.accepted)
+        self.assertNotIn("private-evidence", output.getvalue())
+
+    def test_failed_or_unrelated_requests_never_arm_the_cut(self):
+        http = Mock()
+        http.request.side_effect = [({}, {}), RemoteError("unavailable", unknown_outcome=True)]
+        cut = LostResearchReply(http, "root")
+        with patch("collegium_pipeline.investigation_cloud.time.sleep") as hold:
+            self.assertEqual(cut.request("GET", "/session/ses_one/prompt_async"), ({}, {}))
+            with self.assertRaises(RemoteError):
+                cut.request("POST", "/session/ses_one/prompt_async")
+        self.assertEqual(cut.accepted, [])
+        hold.assert_not_called()
+
+    def test_cut_refuses_product_identity_pause_and_any_preexisting_research(self):
+        f = self.fixture
+        f.engine.step(f.root)
+        f.engine.step(f.root)
+        self.assertEqual(f.engine.load(f.root)["state"], "researching")
+        with self.assertRaisesRegex(PolicyError, "untouched service"):
+            recovery_service_checked(f.engine, f.root)
+        intake = copy.deepcopy(f.intake)
+        intake["task"]["source_id"] = RECOVERY_SERVICE
+        root = f.engine.admit(intake, f.sources)["run_id"]
+        f.engine.step(root)
+        f.engine.step(root)
+        recovery_service_checked(f.engine, root)
+        f.engine.pause(root)
+        with self.assertRaises(PolicyError):
+            recovery_service_checked(f.engine, root)
+        f.engine.pause(root, False)
+        f.engine.step(root)
+        with self.assertRaises(PolicyError):
+            recovery_service_checked(f.engine, root)
 
     def test_fence_treats_lost_investigation_dispatch_as_unsafe(self):
         from test_bundle import BundleTests
@@ -135,7 +200,10 @@ class InvestigationCloudTests(unittest.TestCase):
         agent["id"] = "agent_test"
         binding.update(agent_id="agent_test", approved_agent_digest=agent_digest(agent))
         http = AgentsHttp(agent, lose="prompt")
-        http.prior["item"]["event"]["data"] = {"action": "investigate", "operation": "tick"}
+        http.prior["item"]["event"]["data"] = {
+            "action": "investigate",
+            "operation": "recovery-hold",
+        }
         self.state.mkdir()
         journal = Journal(self.state / "journal.sqlite3")
         engine = Investigations(cfg, journal, http, self.state / "artifacts")
@@ -161,6 +229,10 @@ class InvestigationCloudTests(unittest.TestCase):
             self.assertEqual(len(rows), 1)
             self.assertEqual(rows[0]["session_id"], "ses_known")
             self.assertEqual(rows[0]["turn_id"], "run_turn")
+            receipt = loaded.status(root)["recovery_receipts"]
+            self.assertEqual(len(receipt), 1)
+            self.assertEqual(receipt[0]["origin"]["run_id"], "run_lost")
+            self.assertEqual(receipt[0]["checkpoint"], restored["checkpoint"])
             before = len(http.posts)
             restore_checkpoint(cfg, self.state, store, http, None)
             self.assertEqual(len(http.posts), before)
