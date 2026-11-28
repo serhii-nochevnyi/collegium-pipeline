@@ -155,3 +155,23 @@ of the captured text, not another source or an altered snapshot. Blank Markdown 
 retain their offsets. Existing in-flight jobs keep the exact packet they were admitted
 with, after all non-presentation fields are checked; an upgrade never rewrites their
 prompt or bypasses the quote validator.
+# Manual recovery diagnostic
+
+The installed lane also accepts `recovery-hold` with `run_id` and explicit
+`live:true`, exclusively for text source identity
+`investigate-mcp-recovery-service-v1` after accepted assessment and before any
+research job exists. Product identities, paused runs and repeated cuts are refused.
+The controller uses the normal research engine and independent signed checkpoint
+store. After the second successful native prompt it prints
+`COLLEGIUM_INVESTIGATION_RECOVERY_CUT` with the two session/turn IDs, then withholds
+the second acknowledgment for 120 seconds. Cancel that exact automation run at
+the marker. If not cancelled it fails conservatively; it never acknowledges a
+simulated successful tick. Resume with ordinary `tick`, which reconciles the lost
+attempt and original native request before dispatching anything new.
+
+Investigation status includes metadata-only `recovery_receipts` binding restored
+checkpoint digests to original automation/run/attempt identity. Raw MCP payloads,
+credentials and result bodies are not part of those receipts. Native interval
+overlap must be measured separately; a parallelism limit or two admissions does
+not prove concurrent execution. All automations remain paused during manual tests.
+

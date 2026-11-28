@@ -1,6 +1,8 @@
 """Manual, read-only cloud investigation lane with independent signed recovery."""
 
 import json
+import re
+import time
 
 from .config import config_digest
 from .delivery import serial_lock
@@ -19,6 +21,53 @@ from .recovery import (
     recovery_owner,
 )
 from .store import Journal
+from .transport import RemoteError
+
+RECOVERY_SERVICE = "investigate-mcp-recovery-service-v1"
+
+
+class LostResearchReply:
+    """Fixed service cut: the second real prompt succeeds, but its reply is withheld."""
+
+    def __init__(self, http, root):
+        self.http, self.root, self.accepted = http, root, []
+
+    def request(self, method, path, payload=None, **kwargs):
+        response = self.http.request(method, path, payload, **kwargs)
+        match = re.fullmatch(r"/session/([^/]+)/prompt_async", path)
+        if method == "POST" and match:
+            result, _ = response
+            if not isinstance(result.get("turn_id"), str) or not result["turn_id"]:
+                raise RemoteError("Diagnostic prompt reply omitted identity", unknown_outcome=True)
+            self.accepted.append({"session_id": match[1], "turn_id": result["turn_id"]})
+            if len(self.accepted) == 2:
+                print(
+                    "COLLEGIUM_INVESTIGATION_RECOVERY_CUT="
+                    + json.dumps({"run_id": self.root, "workers": self.accepted}),
+                    flush=True,
+                )
+                time.sleep(120)
+                raise RemoteError("Diagnostic prompt acknowledgment withheld", unknown_outcome=True)
+        return response
+
+
+def recovery_service_checked(engine, root):
+    doc = engine.load(root)
+    task = doc["intake"]["task"]
+    started = engine.journal.connection.execute(
+        "SELECT 1 FROM runs WHERE source_id LIKE ? LIMIT 1",
+        (root + ":investigation:researching:%",),
+    ).fetchone()
+    if (
+        task["source"] != "text"
+        or task["source_id"] != RECOVERY_SERVICE
+        or doc["state"] != "researching"
+        or not doc["assessment"]
+        or doc["research"]
+        or doc["paused"]
+        or started
+    ):
+        raise PolicyError("Recovery cut requires the untouched service research stage")
 
 
 def preflight(config, http, sources):
@@ -78,6 +127,7 @@ def dispatch(
         "prepare": {"action", "operation", "intake"},
         "status": {"action", "operation", "run_id"},
         "tick": {"action", "operation", "run_id", "live"},
+        "recovery-hold": {"action", "operation", "run_id", "live"},
         "pause": {"action", "operation", "run_id"},
         "resume": {"action", "operation", "run_id"},
         "repair": {"action", "operation", "run_id"},
@@ -93,7 +143,7 @@ def dispatch(
         raise PolicyError("Unknown investigation operation or event fields")
     if config["broker_enabled"] or config["execution_enabled"]:
         raise PolicyError("Investigation requires disabled installed authority")
-    if operation == "tick" and event["live"] is not True:
+    if operation in {"tick", "recovery-hold"} and event["live"] is not True:
         raise PolicyError("Paid investigation dispatch requires explicit live=true")
     identity = hooks["cloud_identity"](environ)
     recovery_owner(config, identity)
@@ -157,7 +207,12 @@ def dispatch(
                     Checkpoints(execution, http, key),
                     identity,
                 ).save
-                engine = Investigations(execution, journal, http, state / "artifacts")
+                worker_http = (
+                    LostResearchReply(http, event["run_id"])
+                    if operation == "recovery-hold"
+                    else http
+                )
+                engine = Investigations(execution, journal, worker_http, state / "artifacts")
                 if operation == "prepare":
                     intake = event["intake"]
                     engine.validate_intake(intake)
@@ -185,7 +240,9 @@ def dispatch(
                 else:
                     root = event["run_id"]
                     engine.load(root)
-                    if operation == "tick":
+                    if operation in {"tick", "recovery-hold"}:
+                        if operation == "recovery-hold":
+                            recovery_service_checked(engine, root)
                         reconcile_existing(
                             execution,
                             journal,
@@ -194,6 +251,8 @@ def dispatch(
                         )
                         journal.checkpoint({"kind": "tick", "run_id": root})
                         engine.step(root)
+                        if operation == "recovery-hold":
+                            raise PolicyError("Service cut did not reach two research prompts")
                     elif operation in {"pause", "resume"}:
                         engine.pause(root, operation == "pause")
                     elif operation == "repair":

@@ -1,0 +1,1101 @@
+{
+  "schema_version": "investigation-mcp-verification/v1",
+  "status": "verified",
+  "installed": {
+    "source_commit": "a59786b59269ed9eb1793fb368d63364eeff2ac3",
+    "installation_id": "ins_c70812fb10c042028e414bb01285f56b",
+    "controllers": {
+      "pipeline-controller": {
+        "id": "aut_2ea6d08b772f41d5a9fa236cb19f93d8",
+        "version": 29,
+        "files": 7,
+        "bytes": 226243,
+        "code_matches_bundle": true
+      },
+      "pipeline-investigate": {
+        "id": "aut_3725cac20b4a46e398a005b0199da7bf",
+        "version": 8,
+        "files": 6,
+        "bytes": 217332,
+        "code_matches_bundle": true
+      },
+      "pipeline-investigation-recovery-v1": {
+        "id": "aut_be700e7e2ba241e99dc611f6025db54d",
+        "version": 1,
+        "files": 2,
+        "bytes": 5947,
+        "code_matches_bundle": true
+      }
+    },
+    "workers": {
+      "code_reviewer": {
+        "id": "agent_15d9dc28b6e24e42a97961dbc461648f",
+        "model": "opus",
+        "effort": "high",
+        "harness": "claude-code",
+        "digest": "e3bbc0bdd165f392819b6a195f5a511cd4b4ebeaa171e6abfc824beaa2923a0a"
+      },
+      "executor": {
+        "id": "agent_4c9ad221e4294286a9b82f194a5e2846",
+        "model": "sonnet",
+        "effort": "low",
+        "harness": "claude-code",
+        "digest": "505ee317dc997083ae96e68afaffdfe829a87649795d83ec316ac6a18463ab64"
+      },
+      "fixer": {
+        "id": "agent_127613e3ee2e456b9c3ac97dfcd409a1",
+        "model": "sonnet",
+        "effort": "low",
+        "harness": "claude-code",
+        "digest": "85a98cb2628de0cec813a26c18539e411d96159e2b072dffbc8749f0103b1d83"
+      },
+      "fixer:high": {
+        "id": "agent_22d9cdd3069a43048729138f8fc28077",
+        "model": "sonnet",
+        "effort": "high",
+        "harness": "claude-code",
+        "digest": "a78559d242b8f4b9ababb179e96d8c3e503be7395c0649573c8d6fe1350964c7"
+      },
+      "fixer:max": {
+        "id": "agent_1251aa2533df492e9029bd922a59718b",
+        "model": "opus",
+        "effort": "max",
+        "harness": "claude-code",
+        "digest": "b799f016d3cbabde00fa3a36607cb145f77d6e88001f4632545d685701aaa9f9"
+      },
+      "plan_reviewer": {
+        "id": "agent_8eade93c03414f50bd6eb40263d8beb3",
+        "model": "opus",
+        "effort": "high",
+        "harness": "claude-code",
+        "digest": "43c0c430face8815823c9405abcdbc9aa75294c3a7a5fdd196ed8c8693b041d4"
+      },
+      "planner": {
+        "id": "agent_9c74ac49c7fa4989843c984ed2cd40a1",
+        "model": "opus",
+        "effort": "high",
+        "harness": "claude-code",
+        "digest": "4f839e27d4975dfd96345cb130a631581c98865f0394a54d4483a45f1eda7e69"
+      },
+      "sentinel": {
+        "id": "agent_b717ef1a1fdd453baf06086731aa2861",
+        "model": "sonnet",
+        "effort": "medium",
+        "harness": "claude-code",
+        "digest": "9dc2a685909ec1fea3ca7481fd32f401dab21b81652005cbe887945ee1534676"
+      },
+      "assessor:sonnet:low": {
+        "id": "agent_e6c4312d769542c7991a1e929cb747e2",
+        "model": "sonnet",
+        "effort": "low",
+        "harness": "claude-code",
+        "digest": "10107e61204f154aaa8f3aef364fb232c82d3020c0a382f6aca1d27d3fcf67f3"
+      },
+      "investigation_reviewer:opus:high": {
+        "id": "agent_837fd64a4a404e4cb7083dcd96b8d1be",
+        "model": "opus",
+        "effort": "high",
+        "harness": "claude-code",
+        "digest": "2df363f2aae6a618be2c9a1af7162d5a470e5931251644c0a6c1dd72eea3d0d4"
+      },
+      "investigation_reviewer:opus:max": {
+        "id": "agent_9962745668164f2da7f67cde66b7f01b",
+        "model": "opus",
+        "effort": "max",
+        "harness": "claude-code",
+        "digest": "363dfa87ad24f364c9fd5e22f0bc18198c19cc64d23d1f486034fa76df1a048f"
+      },
+      "researcher:opus:high": {
+        "id": "agent_14af9e044c694ef2a000403697e1d34a",
+        "model": "opus",
+        "effort": "high",
+        "harness": "claude-code",
+        "digest": "e5ca2adbf7db701ad2fade7b1408fcb3307a777729650258d0285503f94215c7"
+      },
+      "researcher:opus:max": {
+        "id": "agent_539f3ea98be843ae8661836e21709d73",
+        "model": "opus",
+        "effort": "max",
+        "harness": "claude-code",
+        "digest": "7bfe056e3cddc811196553d20621c250f5e84bd5b6252c8d33216b3527aaeccc"
+      },
+      "researcher:sonnet:high": {
+        "id": "agent_97d920664bc94c17b5af2e94d7f4c69c",
+        "model": "sonnet",
+        "effort": "high",
+        "harness": "claude-code",
+        "digest": "aca29cdb317bf0e51a12e68e5192d4418b81eb81429832d784ee287e478331c6"
+      },
+      "researcher:sonnet:low": {
+        "id": "agent_b52cb7974bfc43ca870eb62dbc3bd6cf",
+        "model": "sonnet",
+        "effort": "low",
+        "harness": "claude-code",
+        "digest": "926ea8436c2629fe2e08755ba8e38459a752bf621b364efe1e491b51860697f8"
+      },
+      "synthesizer:opus:high": {
+        "id": "agent_41793dad7afe41b8bf8841823b89a4c6",
+        "model": "opus",
+        "effort": "high",
+        "harness": "claude-code",
+        "digest": "4daf32fd2cf790bc88a2811aa13420eddda70d802940786c2fd67fa88cb93e06"
+      },
+      "synthesizer:opus:max": {
+        "id": "agent_f4f165760f6b455a8e15b6bcb862101a",
+        "model": "opus",
+        "effort": "max",
+        "harness": "claude-code",
+        "digest": "b86e15ddbb7bc9774d76cca32dda6568b1cec67bbb55568704fe47258b782a26"
+      },
+      "synthesizer:sonnet:high": {
+        "id": "agent_696712237d5e4d31b1f156fc6d9147da",
+        "model": "sonnet",
+        "effort": "high",
+        "harness": "claude-code",
+        "digest": "6ddbce676f54206f6a64988f28cc5f9b821e5c857787876d635c9e46c6593916"
+      }
+    },
+    "component_pins": {
+      "aut_5b17ddca92424243b1feb5aa8732a7a0": "23b418abee71bcbccd04f0b490e2472730085a9f713f1f77607f2501ccf9ca81",
+      "aut_3a938ace3b15451585f1ed87f166625f": "92c41331de0f14cd8999a58c6483580121f29b404e282d154331a25086ac2af0",
+      "aut_25092aee432946ceade2ea4c6bc2a2d7": "66dd3ffb35d5010244ca4a9ab303a86f4ff0d0ab7da4711e792651e04a99e69c",
+      "aut_0631ecd7ec2b4ae9a166f9f9b2b9ed77": "04c341be9d0a8d9c6078514ee52676176928b9bf210aa0603141537cad557877",
+      "aut_56e599d0747448479acb75f385baf23e": "8c92a7ea707234d9e9f6b2bce63f8b5103ddeedd8d66fca68defc71e6c9f22e4",
+      "aut_be700e7e2ba241e99dc611f6025db54d": "72a79a648ae335ef09776b3cd698a5f1c582bf86cfe2852d255d938f5096247c"
+    },
+    "historical_service_profile_preserved": true,
+    "execution_enabled": false,
+    "broker_enabled": false,
+    "automations": [
+      {
+        "id": "aut_a4c51e456cf34206b0f6424f7f000359",
+        "name": "pipeline-github-app-read-probe-v1",
+        "status": "paused"
+      },
+      {
+        "id": "aut_5b17ddca92424243b1feb5aa8732a7a0",
+        "name": "pipeline-native-broker-1474663859-v1",
+        "status": "paused"
+      },
+      {
+        "id": "aut_c7077fff758947d2b9413f5eb9ddbd8d",
+        "name": "pipeline-native-broker-1474663859-v2",
+        "status": "paused"
+      },
+      {
+        "id": "aut_144094f5a49446a1b4de7f8f531d55d9",
+        "name": "pipeline-native-broker-1474663859-v3",
+        "status": "paused"
+      },
+      {
+        "id": "aut_2ea6d08b772f41d5a9fa236cb19f93d8",
+        "name": "pipeline-controller",
+        "status": "paused"
+      },
+      {
+        "id": "aut_e98e1ccb28594a938ec7d9815bda7cd5",
+        "name": "pipeline-native-broker-1474663859-v4",
+        "status": "paused"
+      },
+      {
+        "id": "aut_3a938ace3b15451585f1ed87f166625f",
+        "name": "pipeline-recovery-store-v1",
+        "status": "paused"
+      },
+      {
+        "id": "aut_f7e1268b1afe4af5a24d942a5e993166",
+        "name": "pipeline-native-broker-1474663859-v5",
+        "status": "paused"
+      },
+      {
+        "id": "aut_c6f07e880ec84a5b89be65fcfdf2ecf0",
+        "name": "pipeline-native-broker-1474663859-v6",
+        "status": "paused"
+      },
+      {
+        "id": "aut_f9fdd52da91645df87973a0030ddec26",
+        "name": "pipeline-native-broker-1474663859-v7",
+        "status": "paused"
+      },
+      {
+        "id": "aut_25092aee432946ceade2ea4c6bc2a2d7",
+        "name": "pipeline-native-broker-1474663859-v8",
+        "status": "paused"
+      },
+      {
+        "id": "aut_be7d79c9081f4cbcaabdc088e601b151",
+        "name": "pipeline-native-broker-1474663859-v9",
+        "status": "paused"
+      },
+      {
+        "id": "aut_0631ecd7ec2b4ae9a166f9f9b2b9ed77",
+        "name": "pipeline-native-broker-1474663859-v10-staged",
+        "status": "paused"
+      },
+      {
+        "id": "aut_56e599d0747448479acb75f385baf23e",
+        "name": "pipeline-epic-service-recovery-v1-staged",
+        "status": "paused"
+      },
+      {
+        "id": "aut_7fd83fe573ae469e9cc85078a08d9b22",
+        "name": "pipeline-native-broker-1474663859-v11",
+        "status": "paused"
+      },
+      {
+        "id": "aut_36f681afc0314a1da669c65c0f7e2232",
+        "name": "pipeline-plan-read-diagnostic-v1",
+        "status": "paused"
+      },
+      {
+        "id": "aut_1ee6cbd4ae774aa78ee66f8cc8c99277",
+        "name": "pipeline-native-broker-1474663859-v12",
+        "status": "paused"
+      },
+      {
+        "id": "aut_36b47cb10c754e6bae7dc15d670e0fee",
+        "name": "pipeline-native-broker-1474663859-v13",
+        "status": "paused"
+      },
+      {
+        "id": "aut_87f62b4cfdb54045ac7449685191853e",
+        "name": "pipeline-native-broker-1474663859-v14",
+        "status": "paused"
+      },
+      {
+        "id": "aut_33e6c3a8267041e4ba26326d2dcf93bb",
+        "name": "pipeline-native-broker-1474663859-v15",
+        "status": "paused"
+      },
+      {
+        "id": "aut_3725cac20b4a46e398a005b0199da7bf",
+        "name": "pipeline-investigate-staged",
+        "status": "paused"
+      },
+      {
+        "id": "aut_be700e7e2ba241e99dc611f6025db54d",
+        "name": "pipeline-investigation-recovery-v1-staged",
+        "status": "paused"
+      },
+      {
+        "id": "aut_d1ddffaa83ba4d999566b0b761b5ba75",
+        "name": "pipeline-native-broker-1474663859-v16",
+        "status": "paused"
+      },
+      {
+        "id": "aut_16b0404a96d54b63ab9039fd6802b5cd",
+        "name": "pipeline-native-broker-1474663859-v17",
+        "status": "paused"
+      }
+    ]
+  },
+  "ci": {
+    "head": "a59786b59269ed9eb1793fb368d63364eeff2ac3",
+    "run_id": 46192059504,
+    "url": "https://github.com/serhii-nochevnyi/collegium-pipeline/actions/runs/46192059504",
+    "tests": 333,
+    "conclusion": "success"
+  },
+  "focused_tests": {
+    "investigation": 44,
+    "bundle": 29
+  },
+  "native_preflight": {
+    "connections_verified": 6,
+    "unavailable": [
+      {
+        "connection_id": "mcpc_c7171c5349b74291a30a1d1bd2f14eaf",
+        "need": "pipeline-github",
+        "state": "oauth_client_not_configured",
+        "url": "https://api.githubcopilot.com/mcp/readonly"
+      },
+      {
+        "connection_id": "mcpc_7922a081c5a147a4be5c62c245326631",
+        "need": "grafana-dev",
+        "state": "unreachable",
+        "url": "https://toolhive.infrateam-dev.xyz/grafana/mcp"
+      },
+      {
+        "connection_id": "mcpc_a49117e37fa442f58472d3fd616ea240",
+        "need": "vmcluster-dev",
+        "state": "unreachable",
+        "url": "https://toolhive.infrateam-dev.xyz/vmcluster-dev/mcp"
+      },
+      {
+        "connection_id": "mcpc_a608cfadd7334e479e7a52c54d7495c2",
+        "need": "backstage-dev",
+        "state": "unreachable",
+        "url": "https://toolhive.infrateam-dev.xyz/backstage/mcp"
+      },
+      {
+        "connection_id": "mcpc_84da8f43fdc94ad3873fe3a927dce615",
+        "need": "langfuse-dev",
+        "state": "unreachable",
+        "url": "https://langfuse.infrateam-dev.xyz/api/public/mcp"
+      },
+      {
+        "connection_id": "mcpc_b32d4a17575c44a194d126af8ad6e62f",
+        "need": "langfuse-prod",
+        "state": "needs_project_credentials",
+        "url": "https://langfuse.infrateam.xyz/api/public/mcp"
+      }
+    ],
+    "agent_started": false,
+    "automation_resumed": false,
+    "tool_schemas_verified": 76,
+    "backend_tool_results_captured": false
+  },
+  "native_investigation": {
+    "run_id": "1fa959d9-1e4b-4f5a-b041-09cc0788e54f",
+    "state": "ready_for_decision",
+    "git_head": "836cbeac94227da1850b28cde377d8a825170bf3",
+    "complexity": "simple",
+    "complexity_score": 3,
+    "native_turns": 9,
+    "accepted_stages": 7,
+    "observed_tokens": 1378122,
+    "rejected_payloads": 2,
+    "review_digest": "e7918252883f54806c58deb073443ec488ddaed345d16cab55cb5b1558241ece",
+    "synthesis_digest": "25dfb3c9712093bb57ccc1c09f7ca9c99ce3c5ef8f7f03dd032fd9bb5eb90702",
+    "proposal_digest": "860bcdd63beb39c66bd74b9465e879ab17bdda059cf53762fb6fe438f4ae1f8a",
+    "proposed_ticket_count": 2,
+    "decision_approved": false,
+    "delivered": false,
+    "evidence_fresh": true
+  },
+  "native_evidence_audit": {
+    "accepted_stages": [
+      {
+        "stage": "assessing",
+        "session_id": "ses_825ca2a68dc6424c852a948d5cedf91e",
+        "turn_id": "run_844bdc919e28474bbecef0f29127a378",
+        "started_at": "2026-11-28T21:20:27.203Z",
+        "finished_at": "2026-11-28T21:21:04.199Z",
+        "proof": {
+          "verified_by_platform": true,
+          "harness": "claude-code",
+          "model": "sonnet",
+          "effort": "low",
+          "session_id": "ses_825ca2a68dc6424c852a948d5cedf91e",
+          "turn_id": "run_844bdc919e28474bbecef0f29127a378",
+          "agent_id": "agent_e6c4312d769542c7991a1e929cb747e2",
+          "harness_release": "claude-code-2.1.289-9162edd4",
+          "runtime": "aranarium-aws",
+          "proof_kind": "first_tool_claude_code_process_arguments",
+          "process_id": 7,
+          "tool_use_id": "toolu_01KHG5HpCqPxS7RqamE6fBZ8",
+          "tool_result_event_id": "evt_01M8J0FY1R83BDD7G0CEG0NJN1",
+          "command_digest": "419021bec18b972b5b5e9ec44658eeb4996f504eeab3cda4c8f051a4bbd9f6b4",
+          "command_normalization": "same_python_ast_and_pinned_shell_frame",
+          "model_connection_id": "mcn_699c8e51528e4438a359acfd4dced40f",
+          "served_model": "claude-sonnet-5-5",
+          "effort_verification": "explicit_launch_argument_and_supported_served_model",
+          "provider_internal_reasoning_verified": false
+        },
+        "payload_digest": "3012292770bda427b937f03e073adb907cee168d21d47f838b6922e704ee4719",
+        "citation_index_present": false
+      },
+      {
+        "stage": "investigation_review",
+        "session_id": "ses_2155c006940c4215859a7651fc2f9379",
+        "turn_id": "run_5d27e6d3f2a846f89e986a7396ab085e",
+        "started_at": "2026-11-28T21:37:39.635Z",
+        "finished_at": "2026-11-28T21:38:21.330Z",
+        "proof": {
+          "verified_by_platform": true,
+          "harness": "claude-code",
+          "model": "opus",
+          "effort": "high",
+          "session_id": "ses_2155c006940c4215859a7651fc2f9379",
+          "turn_id": "run_5d27e6d3f2a846f89e986a7396ab085e",
+          "agent_id": "agent_837fd64a4a404e4cb7083dcd96b8d1be",
+          "harness_release": "claude-code-2.1.289-9162edd4",
+          "runtime": "aranarium-aws",
+          "proof_kind": "first_tool_claude_code_process_arguments",
+          "process_id": 8,
+          "tool_use_id": "toolu_011LgrcoXCtBgEZnocWQtfAr",
+          "tool_result_event_id": "evt_01M8J1FF0858MQKQEJATVPXBQG",
+          "command_digest": "419021bec18b972b5b5e9ec44658eeb4996f504eeab3cda4c8f051a4bbd9f6b4",
+          "command_normalization": "same_python_ast_and_pinned_shell_frame",
+          "model_connection_id": "mcn_699c8e51528e4438a359acfd4dced40f",
+          "served_model": "claude-opus-5-5",
+          "effort_verification": "explicit_launch_argument_and_supported_served_model",
+          "provider_internal_reasoning_verified": false
+        },
+        "payload_digest": "d05b605f302fc922c7cfcee1d003e48ec8855250e62aeb3fd47229401c228253",
+        "citation_index_present": true
+      },
+      {
+        "stage": "researching:alternatives",
+        "session_id": "ses_83422c4aaa7241a59b82ac8d2cf23ea6",
+        "turn_id": "run_b26ae4af66334733a6526e3d496e6272",
+        "started_at": "2026-11-28T21:29:40.413Z",
+        "finished_at": "2026-11-28T21:30:16.429Z",
+        "proof": {
+          "verified_by_platform": true,
+          "harness": "claude-code",
+          "model": "sonnet",
+          "effort": "low",
+          "session_id": "ses_83422c4aaa7241a59b82ac8d2cf23ea6",
+          "turn_id": "run_b26ae4af66334733a6526e3d496e6272",
+          "agent_id": "agent_b52cb7974bfc43ca870eb62dbc3bd6cf",
+          "harness_release": "claude-code-2.1.289-9162edd4",
+          "runtime": "aranarium-aws",
+          "proof_kind": "first_tool_claude_code_process_arguments",
+          "process_id": 7,
+          "tool_use_id": "toolu_01XGVm99CmonCKNbEL1e58aQ",
+          "tool_result_event_id": "evt_01M8J10TQZAJ7SD6EQWK3S91PY",
+          "command_digest": "419021bec18b972b5b5e9ec44658eeb4996f504eeab3cda4c8f051a4bbd9f6b4",
+          "command_normalization": "same_python_ast_and_pinned_shell_frame",
+          "model_connection_id": "mcn_699c8e51528e4438a359acfd4dced40f",
+          "served_model": "claude-sonnet-5-5",
+          "effort_verification": "explicit_launch_argument_and_supported_served_model",
+          "provider_internal_reasoning_verified": false
+        },
+        "payload_digest": "30119fe0d38214a67cdad309adf5888fea52f3334044ce564bbf40008e075b98",
+        "citation_index_present": false
+      },
+      {
+        "stage": "researching:constraints",
+        "session_id": "ses_9494ee9f6a5648ef8a7d262648b189d7",
+        "turn_id": "run_cb9034928adc43659502686a91b576de",
+        "started_at": "2026-11-28T21:24:01.927Z",
+        "finished_at": "2026-11-28T21:24:35.677Z",
+        "proof": {
+          "verified_by_platform": true,
+          "harness": "claude-code",
+          "model": "sonnet",
+          "effort": "low",
+          "session_id": "ses_9494ee9f6a5648ef8a7d262648b189d7",
+          "turn_id": "run_cb9034928adc43659502686a91b576de",
+          "agent_id": "agent_b52cb7974bfc43ca870eb62dbc3bd6cf",
+          "harness_release": "claude-code-2.1.289-9162edd4",
+          "runtime": "aranarium-aws",
+          "proof_kind": "first_tool_claude_code_process_arguments",
+          "process_id": 7,
+          "tool_use_id": "toolu_01S5vtSVFgYBaiVniusss8gg",
+          "tool_result_event_id": "evt_01M8J0PP696715WW9QSY7APRZ6",
+          "command_digest": "419021bec18b972b5b5e9ec44658eeb4996f504eeab3cda4c8f051a4bbd9f6b4",
+          "command_normalization": "same_python_ast_and_pinned_shell_frame",
+          "model_connection_id": "mcn_699c8e51528e4438a359acfd4dced40f",
+          "served_model": "claude-sonnet-5-5",
+          "effort_verification": "explicit_launch_argument_and_supported_served_model",
+          "provider_internal_reasoning_verified": false
+        },
+        "payload_digest": "c52908c55d827a1cd1ad2e75a35462d36271400fbcbee3f045eb8fa980305bb8",
+        "citation_index_present": false
+      },
+      {
+        "stage": "researching:current_system",
+        "session_id": "ses_1896048050524874abb54ee75ae37656",
+        "turn_id": "run_0f73f212c7db49c3ac2ce18205d98eeb",
+        "started_at": "2026-11-28T21:22:12.749Z",
+        "finished_at": "2026-11-28T21:22:38.897Z",
+        "proof": {
+          "verified_by_platform": true,
+          "harness": "claude-code",
+          "model": "sonnet",
+          "effort": "low",
+          "session_id": "ses_1896048050524874abb54ee75ae37656",
+          "turn_id": "run_0f73f212c7db49c3ac2ce18205d98eeb",
+          "agent_id": "agent_b52cb7974bfc43ca870eb62dbc3bd6cf",
+          "harness_release": "claude-code-2.1.289-9162edd4",
+          "runtime": "aranarium-aws",
+          "proof_kind": "first_tool_claude_code_process_arguments",
+          "process_id": 7,
+          "tool_use_id": "toolu_01YUfvA9Jenz5x8uddcrAPwB",
+          "tool_result_event_id": "evt_01M8J0K4W2MMTVJ935N28GC88F",
+          "command_digest": "419021bec18b972b5b5e9ec44658eeb4996f504eeab3cda4c8f051a4bbd9f6b4",
+          "command_normalization": "same_python_ast_and_pinned_shell_frame",
+          "model_connection_id": "mcn_699c8e51528e4438a359acfd4dced40f",
+          "served_model": "claude-sonnet-5-5",
+          "effort_verification": "explicit_launch_argument_and_supported_served_model",
+          "provider_internal_reasoning_verified": false
+        },
+        "payload_digest": "a4630d622c9dc47fabf49323aeda9635e190d73265191d5c0e4218dd03a199e9",
+        "citation_index_present": false
+      },
+      {
+        "stage": "researching:risks",
+        "session_id": "ses_152691e0044e4e4280b8bad6a6887dd2",
+        "turn_id": "run_561b3a2f4e194d6aba426b4c9eaf8e3f",
+        "started_at": "2026-11-28T21:24:40.214Z",
+        "finished_at": "2026-11-28T21:25:11.044Z",
+        "proof": {
+          "verified_by_platform": true,
+          "harness": "claude-code",
+          "model": "sonnet",
+          "effort": "low",
+          "session_id": "ses_152691e0044e4e4280b8bad6a6887dd2",
+          "turn_id": "run_561b3a2f4e194d6aba426b4c9eaf8e3f",
+          "agent_id": "agent_b52cb7974bfc43ca870eb62dbc3bd6cf",
+          "harness_release": "claude-code-2.1.289-9162edd4",
+          "runtime": "aranarium-aws",
+          "proof_kind": "first_tool_claude_code_process_arguments",
+          "process_id": 7,
+          "tool_use_id": "toolu_01EDuEeMMNMnKus7bqtyRZNS",
+          "tool_result_event_id": "evt_01M8J0QN20ETPEPJ7YKXC81963",
+          "command_digest": "419021bec18b972b5b5e9ec44658eeb4996f504eeab3cda4c8f051a4bbd9f6b4",
+          "command_normalization": "same_python_ast_and_pinned_shell_frame",
+          "model_connection_id": "mcn_699c8e51528e4438a359acfd4dced40f",
+          "served_model": "claude-sonnet-5-5",
+          "effort_verification": "explicit_launch_argument_and_supported_served_model",
+          "provider_internal_reasoning_verified": false
+        },
+        "payload_digest": "cbb44379db13aaf024a40ebb8c94825bcadd06e55bb1aec7d05e902402a56849",
+        "citation_index_present": false
+      },
+      {
+        "stage": "synthesizing",
+        "session_id": "ses_0542cdc1c6644c7b935a1f751612fdf7",
+        "turn_id": "run_16a4627589094e39a25e0d64128748b5",
+        "started_at": "2026-11-28T21:32:35.544Z",
+        "finished_at": "2026-11-28T21:33:51.899Z",
+        "proof": {
+          "verified_by_platform": true,
+          "harness": "claude-code",
+          "model": "sonnet",
+          "effort": "high",
+          "session_id": "ses_0542cdc1c6644c7b935a1f751612fdf7",
+          "turn_id": "run_16a4627589094e39a25e0d64128748b5",
+          "agent_id": "agent_696712237d5e4d31b1f156fc6d9147da",
+          "harness_release": "claude-code-2.1.289-9162edd4",
+          "runtime": "aranarium-aws",
+          "proof_kind": "first_tool_claude_code_process_arguments",
+          "process_id": 7,
+          "tool_use_id": "toolu_01D6M6JxhNrEWMPgNetLNJox",
+          "tool_result_event_id": "evt_01M8J1657TPABCDP00YY3MDSVA",
+          "command_digest": "419021bec18b972b5b5e9ec44658eeb4996f504eeab3cda4c8f051a4bbd9f6b4",
+          "command_normalization": "same_python_ast_and_pinned_shell_frame",
+          "model_connection_id": "mcn_699c8e51528e4438a359acfd4dced40f",
+          "served_model": "claude-sonnet-5-5",
+          "effort_verification": "explicit_launch_argument_and_supported_served_model",
+          "provider_internal_reasoning_verified": false
+        },
+        "payload_digest": "860bcdd63beb39c66bd74b9465e879ab17bdda059cf53762fb6fe438f4ae1f8a",
+        "citation_index_present": false
+      }
+    ],
+    "native_turns": [
+      {
+        "session_id": "ses_825ca2a68dc6424c852a948d5cedf91e",
+        "turn_id": "run_844bdc919e28474bbecef0f29127a378",
+        "tokens": 138911,
+        "accepted": true
+      },
+      {
+        "session_id": "ses_1896048050524874abb54ee75ae37656",
+        "turn_id": "run_0f73f212c7db49c3ac2ce18205d98eeb",
+        "tokens": 102981,
+        "accepted": true
+      },
+      {
+        "session_id": "ses_f99413834fce40d18c10e3ae4cda5bdf",
+        "turn_id": "run_0cc9e2ba9b6846d08ec71e35197cbc72",
+        "tokens": 102946,
+        "accepted": false
+      },
+      {
+        "session_id": "ses_9494ee9f6a5648ef8a7d262648b189d7",
+        "turn_id": "run_cb9034928adc43659502686a91b576de",
+        "tokens": 102848,
+        "accepted": true
+      },
+      {
+        "session_id": "ses_152691e0044e4e4280b8bad6a6887dd2",
+        "turn_id": "run_561b3a2f4e194d6aba426b4c9eaf8e3f",
+        "tokens": 138926,
+        "accepted": true
+      },
+      {
+        "session_id": "ses_ac0601ad16594d41b90a5353113693c0",
+        "turn_id": "run_f8940a2db8034722b4fb34ba2724c2e1",
+        "tokens": 109620,
+        "accepted": false
+      },
+      {
+        "session_id": "ses_83422c4aaa7241a59b82ac8d2cf23ea6",
+        "turn_id": "run_b26ae4af66334733a6526e3d496e6272",
+        "tokens": 150886,
+        "accepted": true
+      },
+      {
+        "session_id": "ses_0542cdc1c6644c7b935a1f751612fdf7",
+        "turn_id": "run_16a4627589094e39a25e0d64128748b5",
+        "tokens": 213990,
+        "accepted": true
+      },
+      {
+        "session_id": "ses_2155c006940c4215859a7651fc2f9379",
+        "turn_id": "run_5d27e6d3f2a846f89e986a7396ab085e",
+        "tokens": 317014,
+        "accepted": true
+      }
+    ],
+    "all_paid_usage_accounted_once": true,
+    "citations_checked_by_connection": {
+      "ak-dev": 7,
+      "ak-prod": 7,
+      "atlassian-rovo": 4,
+      "grafana-prod": 1,
+      "vmcluster-prod": 1,
+      "backstage-prod": 1
+    },
+    "citations_checked_by_environment": {
+      "DEV": 7,
+      "PROD": 10,
+      "SHARED": 4
+    },
+    "capture_run": "run_77b8257ce18f487bb1a206b668be2541",
+    "MCP_snapshots": 7,
+    "source_catalog_digest": "e6417038b61d09b87b125c102c36e4bebdba1ade5f335a9ccacf50025947f63a",
+    "source_metadata": [
+      {
+        "id": "a99e30fe81cbb0f9da6fa5361818b31b30ade0cb00c4e272ea460de10c9235b8",
+        "kind": null,
+        "path": "docs/INVESTIGATE-MCP.md",
+        "environment": null,
+        "connection_id": null,
+        "server_id": null,
+        "server_url": null,
+        "tool": null,
+        "request_digest": null,
+        "arguments_digest": null,
+        "selector": null,
+        "captured_at": null,
+        "expires_at": null,
+        "snapshot_digest": null,
+        "response_digest": null,
+        "schema_digest": null,
+        "catalog_digest": null,
+        "coverage": null
+      },
+      {
+        "id": "d3a961e434a1e380a6b9f6eabc2829ec3a889df2eb56d7e19203d9374674da23",
+        "kind": "mcp",
+        "path": "mcp://atlassian-rovo/getAccessibleAtlassianResources",
+        "environment": "SHARED",
+        "connection_id": "mcpc_6922425fd6a845f4b604a8663ab06385",
+        "server_id": "mcp_cec818f18a63466a92c26b43993eb2b4",
+        "server_url": "https://mcp.atlassian.com/v2/mcp",
+        "tool": "getAccessibleAtlassianResources",
+        "request_digest": "029b36c91481a2147c34ea87af1e98a50d54eaa8dbecaa884a9d0f796818a832",
+        "arguments_digest": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+        "selector": "",
+        "captured_at": 1795900763,
+        "expires_at": 1795987163,
+        "snapshot_digest": "f47b55e4ce90d0f213ca836c4cbbaf67ff58150ffa6387acabd3cc296707ba19",
+        "response_digest": "ce371681d0e45084db8b15788b1906597657be1d5a3d7b743eb9c9fe98bac22e",
+        "schema_digest": "7a014b717a77aac971ea0ab5c0ff47bb13e6cae7ef9442d9dedb15ce36381b15",
+        "catalog_digest": "8040eb64b376e3ab3069758409a14c195a251a6914c8a0429f9f7347b5fb5069",
+        "coverage": {
+          "excerpt_complete": false,
+          "selected_lines": 68,
+          "selector_is_root": true,
+          "upstream_completeness": "not_asserted"
+        }
+      },
+      {
+        "id": "7280879bd9ab4fa90fa4c566e57e2f745d2cc00f7440aa279ec318cfb7c4c3fd",
+        "kind": "mcp",
+        "path": "mcp://atlassian-rovo/searchJiraIssuesUsingJql",
+        "environment": "SHARED",
+        "connection_id": "mcpc_6922425fd6a845f4b604a8663ab06385",
+        "server_id": "mcp_cec818f18a63466a92c26b43993eb2b4",
+        "server_url": "https://mcp.atlassian.com/v2/mcp",
+        "tool": "searchJiraIssuesUsingJql",
+        "request_digest": "7ea216af47f8b8b881b0bfd9ac2673474ef90a407dbe03e1479d3b7b6a70e38b",
+        "arguments_digest": "5f5f6ae727415594b6c01b92481fa1948e2eea5dfcbd632c0ff577d758692689",
+        "selector": "",
+        "captured_at": 1795900763,
+        "expires_at": 1795987163,
+        "snapshot_digest": "e1a9a982b27546ecd9bae7617d7a8e05b7c21558f64f079e68eff730bec01e59",
+        "response_digest": "ec39ed3da91dd616d0b1d6188701902321eb2755029a234f41488dc1ad9ee39b",
+        "schema_digest": "ecd1ec73bec7b725fb21d500afa7f8cb155e1db44b3fd335761061584efb67cd",
+        "catalog_digest": "8040eb64b376e3ab3069758409a14c195a251a6914c8a0429f9f7347b5fb5069",
+        "coverage": {
+          "excerpt_complete": true,
+          "selected_lines": 7,
+          "selector_is_root": true,
+          "upstream_completeness": "not_asserted"
+        }
+      },
+      {
+        "id": "fd96f27e27211d15d4974b3062e2ab3cd229feec220d622422e09f1a9b0ffb72",
+        "kind": "mcp",
+        "path": "mcp://ak-dev/list_workspaces",
+        "environment": "DEV",
+        "connection_id": "mcpc_b692cbf768e14262a510f49b15337ded",
+        "server_id": "mcp_bdfecb0459e84bb0b2f0cf87047e484b",
+        "server_url": "https://agents-knowledge.infrateam-dev.xyz/mcp",
+        "tool": "list_workspaces",
+        "request_digest": "4a78ae3c48f561e54c8cb5bb904462f0bbb155dbf63162aaae0de49a886a21f8",
+        "arguments_digest": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+        "selector": "",
+        "captured_at": 1795900764,
+        "expires_at": 1795987164,
+        "snapshot_digest": "9ed5670caf7868e3cf5481144cc573ac9ea01bcf183bbf5a314540bb8440da3a",
+        "response_digest": "3c18ea221f52e9508bcc2173c117becfe78796123c030d9c9d109207d7aa38fb",
+        "schema_digest": "416fba24765467687aa1835342a29741371ca192faa40dab1ab24da1544d9b1b",
+        "catalog_digest": "8040eb64b376e3ab3069758409a14c195a251a6914c8a0429f9f7347b5fb5069",
+        "coverage": {
+          "excerpt_complete": true,
+          "selected_lines": 3,
+          "selector_is_root": true,
+          "upstream_completeness": "not_asserted"
+        }
+      },
+      {
+        "id": "97384c4b4e45b5d492429d8510932171f67d74fa2e9a60459d93df1c8d36f7d8",
+        "kind": "mcp",
+        "path": "mcp://ak-prod/list_workspaces",
+        "environment": "PROD",
+        "connection_id": "mcpc_27eec2a3866b4c26b04bba961bae9159",
+        "server_id": "mcp_8492db3630294a228f9742098bdb88a0",
+        "server_url": "https://agents-knowledge.infrateam.xyz/mcp",
+        "tool": "list_workspaces",
+        "request_digest": "39649e6c25a378dc6a7ce666b2d515560b912e222eeae8c64a7cb2f3d9cbd99b",
+        "arguments_digest": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+        "selector": "",
+        "captured_at": 1795900764,
+        "expires_at": 1795987164,
+        "snapshot_digest": "9b7c750a94b5b606d149d5b165a6afa9c6c58ba282a78494ff5f227f5d736c1a",
+        "response_digest": "90e3fdbea105224fb6d35e9a1ce1dec203dfa896cdbef3353532d757fcbaa405",
+        "schema_digest": "416fba24765467687aa1835342a29741371ca192faa40dab1ab24da1544d9b1b",
+        "catalog_digest": "8040eb64b376e3ab3069758409a14c195a251a6914c8a0429f9f7347b5fb5069",
+        "coverage": {
+          "excerpt_complete": true,
+          "selected_lines": 3,
+          "selector_is_root": true,
+          "upstream_completeness": "not_asserted"
+        }
+      },
+      {
+        "id": "9b56372e30c500f95a269db051bc585554f2385e725e6d16e77c979cefe81d82",
+        "kind": "mcp",
+        "path": "mcp://grafana-prod/list_datasources",
+        "environment": "PROD",
+        "connection_id": "mcpc_e33ecc0ae7154059b9b17efe5e967331",
+        "server_id": "mcp_1344b2e627b04128830b01f1cd759383",
+        "server_url": "https://toolhive.infrateam.xyz/grafana-prod/mcp",
+        "tool": "list_datasources",
+        "request_digest": "1fd775396db5463c33deda11a83ff6231f4cfe170dcde60674b74da1c1a21bac",
+        "arguments_digest": "649c187d840a97ceebfecf4a5e8a1121655263c52487be7d5cd1970fe17e1bd3",
+        "selector": "",
+        "captured_at": 1795900764,
+        "expires_at": 1795987164,
+        "snapshot_digest": "d231f0feb7b0f91e88a3e55d846f8f159fa89ecce34bd8e1f7dcf9408774c6a8",
+        "response_digest": "260e98eb6a02307c23f28a4595ee3d2426d8b37f1b42c0d9ac296cb7f2d35e95",
+        "schema_digest": "834a893f486d1b2b92e50b6b1c001567eab93e2e91478c48885f4c7b3299993a",
+        "catalog_digest": "8040eb64b376e3ab3069758409a14c195a251a6914c8a0429f9f7347b5fb5069",
+        "coverage": {
+          "excerpt_complete": true,
+          "selected_lines": 20,
+          "selector_is_root": true,
+          "upstream_completeness": "not_asserted"
+        }
+      },
+      {
+        "id": "72d9239cff595e89256b4f268f323737b9b882a72d900a99eb85dbdedeebcf7a",
+        "kind": "mcp",
+        "path": "mcp://vmcluster-prod/query",
+        "environment": "PROD",
+        "connection_id": "mcpc_729b8150e4074b0f9164946e27998b40",
+        "server_id": "mcp_bb7dad460a5b4dcdb39d4c4b72e06465",
+        "server_url": "https://toolhive.infrateam.xyz/vmcluster-prod/mcp",
+        "tool": "query",
+        "request_digest": "f72731c627d8cd4496128d580e008ac2cdc29f892faa891fe11886a25a61af65",
+        "arguments_digest": "8a0359097bec015b03ac5aa9a967b8d7b48dce9f1ba185d430d9d56b02569d17",
+        "selector": "",
+        "captured_at": 1795900765,
+        "expires_at": 1795987165,
+        "snapshot_digest": "c8d6d91bb10e7358980812383d486941e11152839319c750e02a1f4bd1b8f212",
+        "response_digest": "102832079cbd78b5926fbf42edbfe6fee9d635ca613a4511f5d8a0a5145d466c",
+        "schema_digest": "72d8330c13a7e6cc3dc953e178118c198aaef687bcd8f3309ba85ba1419a2f91",
+        "catalog_digest": "8040eb64b376e3ab3069758409a14c195a251a6914c8a0429f9f7347b5fb5069",
+        "coverage": {
+          "excerpt_complete": true,
+          "selected_lines": 20,
+          "selector_is_root": true,
+          "upstream_completeness": "not_asserted"
+        }
+      },
+      {
+        "id": "32cabe301ec9bf5b97549bea0a718cdf2305865cca2a4a3dee2dd75b46fb55d7",
+        "kind": "mcp",
+        "path": "mcp://backstage-prod/validate-entity",
+        "environment": "PROD",
+        "connection_id": "mcpc_948ef97eb40d41f5a0b25f1e0240937b",
+        "server_id": "mcp_95b80624a5db45f0b6b10959fa09a4e5",
+        "server_url": "https://toolhive.infrateam.xyz/backstage-prod/mcp",
+        "tool": "validate-entity",
+        "request_digest": "60bcfce59c1db6121330b3637f9caf39443bdfcc3daed22ba4ea1bc7f2015423",
+        "arguments_digest": "67615bc0bc6613cc0e3b27534ed6e9c8e9f7ecfe32ba9a264b70c75cd2f264b4",
+        "selector": "",
+        "captured_at": 1795900765,
+        "expires_at": 1795987165,
+        "snapshot_digest": "03d55282a0cfa036e7ba7f7bf25423b04e98714cc7934317feff67650445fa07",
+        "response_digest": "06a6373670a94dbb2fb986ecf48200b3c4ec54377c412b46d70e147bcb9e4793",
+        "schema_digest": "979d3061c3f6a6316e1a75f5ae0718c4b307005740a0aef5e78471758d1a4cae",
+        "catalog_digest": "8040eb64b376e3ab3069758409a14c195a251a6914c8a0429f9f7347b5fb5069",
+        "coverage": {
+          "excerpt_complete": true,
+          "selected_lines": 19,
+          "selector_is_root": true,
+          "upstream_completeness": "not_asserted"
+        }
+      }
+    ],
+    "overlap": [],
+    "raw_backend_payloads_in_report": false,
+    "independent_review": true
+  },
+  "replays": {
+    "stable": true,
+    "operations": [
+      "completed_identical_prepare",
+      "completed_tick"
+    ],
+    "native_session_turn_ids": [
+      [
+        "ses_825ca2a68dc6424c852a948d5cedf91e",
+        "run_844bdc919e28474bbecef0f29127a378"
+      ],
+      [
+        "ses_1896048050524874abb54ee75ae37656",
+        "run_0f73f212c7db49c3ac2ce18205d98eeb"
+      ],
+      [
+        "ses_f99413834fce40d18c10e3ae4cda5bdf",
+        "run_0cc9e2ba9b6846d08ec71e35197cbc72"
+      ],
+      [
+        "ses_9494ee9f6a5648ef8a7d262648b189d7",
+        "run_cb9034928adc43659502686a91b576de"
+      ],
+      [
+        "ses_152691e0044e4e4280b8bad6a6887dd2",
+        "run_561b3a2f4e194d6aba426b4c9eaf8e3f"
+      ],
+      [
+        "ses_ac0601ad16594d41b90a5353113693c0",
+        "run_f8940a2db8034722b4fb34ba2724c2e1"
+      ],
+      [
+        "ses_83422c4aaa7241a59b82ac8d2cf23ea6",
+        "run_b26ae4af66334733a6526e3d496e6272"
+      ],
+      [
+        "ses_0542cdc1c6644c7b935a1f751612fdf7",
+        "run_16a4627589094e39a25e0d64128748b5"
+      ],
+      [
+        "ses_2155c006940c4215859a7651fc2f9379",
+        "run_5d27e6d3f2a846f89e986a7396ab085e"
+      ]
+    ],
+    "source_catalog_digest": "e6417038b61d09b87b125c102c36e4bebdba1ade5f335a9ccacf50025947f63a",
+    "review_digest": "e7918252883f54806c58deb073443ec488ddaed345d16cab55cb5b1558241ece",
+    "same_capture_timestamps": true,
+    "same_tokens": 1378122,
+    "new_paid_turns": 0,
+    "new_MCP_tool_result_captures": 0
+  },
+  "native_environment_rejection": {
+    "status": "failed",
+    "run_id": "run_2ba9f8ebedca4c9fac4d594e2d244164",
+    "rejected": "ak-dev with PROD label",
+    "admitted_evidence": false,
+    "unknown_native_turns": 0
+  },
+  "negative_service_v1": {
+    "run_id": "0ff07598-bde3-4d60-929c-a84ad06fb9c9",
+    "state": "blocked",
+    "reason": "Invalid worker result JSON",
+    "observed_tokens": 205335,
+    "native_turns": 2,
+    "unknown_native_turns": 0
+  },
+  "future_session_effort": {
+    "adr": "https://github.com/airslate-common/litellm-acp-platform/blob/main/docs/decisions/0077-a-session-has-its-own-effort.md",
+    "blob": "fcad33e069240550dd1e244252b56c77298f2a07",
+    "declared_in_live_LAP_capabilities": false,
+    "dynamic_session_effort_enabled": false,
+    "migration_contract": "docs/INVESTIGATE-MCP.md",
+    "current_proof": "pinned private-Claude agent variant, native process arguments and served-model telemetry"
+  },
+  "unavailable_discovery": [
+    {
+      "connection": "pipeline-github",
+      "returncode": 1,
+      "tools": 0,
+      "error_code": "not_found"
+    },
+    {
+      "connection": "grafana-dev",
+      "returncode": 1,
+      "tools": 0,
+      "error_code": null
+    },
+    {
+      "connection": "vmcluster-dev",
+      "returncode": 1,
+      "tools": 0,
+      "error_code": null
+    },
+    {
+      "connection": "backstage-dev",
+      "returncode": 1,
+      "tools": 0,
+      "error_code": null
+    },
+    {
+      "connection": "langfuse-dev",
+      "returncode": 1,
+      "tools": 0,
+      "error_code": null
+    },
+    {
+      "connection": "langfuse-prod",
+      "returncode": 1,
+      "tools": 0,
+      "error_code": "mcp_connection_not_usable"
+    }
+  ],
+  "automations": [
+    {
+      "id": "aut_a4c51e456cf34206b0f6424f7f000359",
+      "name": "pipeline-github-app-read-probe-v1",
+      "status": "paused"
+    },
+    {
+      "id": "aut_5b17ddca92424243b1feb5aa8732a7a0",
+      "name": "pipeline-native-broker-1474663859-v1",
+      "status": "paused"
+    },
+    {
+      "id": "aut_c7077fff758947d2b9413f5eb9ddbd8d",
+      "name": "pipeline-native-broker-1474663859-v2",
+      "status": "paused"
+    },
+    {
+      "id": "aut_144094f5a49446a1b4de7f8f531d55d9",
+      "name": "pipeline-native-broker-1474663859-v3",
+      "status": "paused"
+    },
+    {
+      "id": "aut_2ea6d08b772f41d5a9fa236cb19f93d8",
+      "name": "pipeline-controller",
+      "status": "paused"
+    },
+    {
+      "id": "aut_e98e1ccb28594a938ec7d9815bda7cd5",
+      "name": "pipeline-native-broker-1474663859-v4",
+      "status": "paused"
+    },
+    {
+      "id": "aut_3a938ace3b15451585f1ed87f166625f",
+      "name": "pipeline-recovery-store-v1",
+      "status": "paused"
+    },
+    {
+      "id": "aut_f7e1268b1afe4af5a24d942a5e993166",
+      "name": "pipeline-native-broker-1474663859-v5",
+      "status": "paused"
+    },
+    {
+      "id": "aut_c6f07e880ec84a5b89be65fcfdf2ecf0",
+      "name": "pipeline-native-broker-1474663859-v6",
+      "status": "paused"
+    },
+    {
+      "id": "aut_f9fdd52da91645df87973a0030ddec26",
+      "name": "pipeline-native-broker-1474663859-v7",
+      "status": "paused"
+    },
+    {
+      "id": "aut_25092aee432946ceade2ea4c6bc2a2d7",
+      "name": "pipeline-native-broker-1474663859-v8",
+      "status": "paused"
+    },
+    {
+      "id": "aut_be7d79c9081f4cbcaabdc088e601b151",
+      "name": "pipeline-native-broker-1474663859-v9",
+      "status": "paused"
+    },
+    {
+      "id": "aut_0631ecd7ec2b4ae9a166f9f9b2b9ed77",
+      "name": "pipeline-native-broker-1474663859-v10-staged",
+      "status": "paused"
+    },
+    {
+      "id": "aut_56e599d0747448479acb75f385baf23e",
+      "name": "pipeline-epic-service-recovery-v1-staged",
+      "status": "paused"
+    },
+    {
+      "id": "aut_7fd83fe573ae469e9cc85078a08d9b22",
+      "name": "pipeline-native-broker-1474663859-v11",
+      "status": "paused"
+    },
+    {
+      "id": "aut_36f681afc0314a1da669c65c0f7e2232",
+      "name": "pipeline-plan-read-diagnostic-v1",
+      "status": "paused"
+    },
+    {
+      "id": "aut_1ee6cbd4ae774aa78ee66f8cc8c99277",
+      "name": "pipeline-native-broker-1474663859-v12",
+      "status": "paused"
+    },
+    {
+      "id": "aut_36b47cb10c754e6bae7dc15d670e0fee",
+      "name": "pipeline-native-broker-1474663859-v13",
+      "status": "paused"
+    },
+    {
+      "id": "aut_87f62b4cfdb54045ac7449685191853e",
+      "name": "pipeline-native-broker-1474663859-v14",
+      "status": "paused"
+    },
+    {
+      "id": "aut_33e6c3a8267041e4ba26326d2dcf93bb",
+      "name": "pipeline-native-broker-1474663859-v15",
+      "status": "paused"
+    },
+    {
+      "id": "aut_3725cac20b4a46e398a005b0199da7bf",
+      "name": "pipeline-investigate-staged",
+      "status": "paused"
+    },
+    {
+      "id": "aut_be700e7e2ba241e99dc611f6025db54d",
+      "name": "pipeline-investigation-recovery-v1-staged",
+      "status": "paused"
+    },
+    {
+      "id": "aut_d1ddffaa83ba4d999566b0b761b5ba75",
+      "name": "pipeline-native-broker-1474663859-v16",
+      "status": "paused"
+    },
+    {
+      "id": "aut_16b0404a96d54b63ab9039fd6802b5cd",
+      "name": "pipeline-native-broker-1474663859-v17",
+      "status": "paused"
+    }
+  ],
+  "pilot_selected": false,
+  "jira_mutations": 0,
+  "investigation_GitHub_mutations": 0,
+  "main_head": "dbe5e20955dee07fab2a7bc9ab93aa0bcd1b0451",
+  "source_PR1": "open",
+  "raw_backend_payloads_in_report": false,
+  "limits": [
+    "Source environment labels identify the MCP/index origin, not global entity health or parity; samples and partial windows do not imply completeness.",
+    "The six inactive connections still failed discovery and remain outside grants; no DEV/PROD fallback.",
+    "Malformed native JSON remains a hard block; bounded payload corrections do not reset unknown launches or budgets.",
+    "This MCP service did not demonstrate overlapping research turns; bounded parallelism and signed crash restoration have fixture coverage, and prior delivery/epic live evidence is separate.",
+    "Private token limits include cached usage and guard admission; they are not a hard USD/provider cap.",
+    "ADR0077 same-session effort changes are planned, not enabled before both platform/runtime halves are deployed and verified."
+  ]
+}

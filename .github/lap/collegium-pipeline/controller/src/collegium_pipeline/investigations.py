@@ -644,11 +644,14 @@ class Investigations:
     def status(self, root):
         doc = self.load(root)
         workers = []
+        recovery = []
         for row in self.journal.connection.execute(
             "SELECT id,source_id,state,pending_intent FROM runs WHERE source_id LIKE ?",
             (root + ":%",),
         ):
             for event in self.journal.events(row["id"]):
+                if event["kind"] == "checkpoint_recovered":
+                    recovery.append({"job": row["id"], **event["data"]})
                 if event["kind"] == "launched":
                     workers.append(
                         {
@@ -662,6 +665,8 @@ class Investigations:
             "run_id": root,
             **doc,
             "workers": workers,
+            "recovery_receipts": recovery
+            + [e["data"] for e in self.journal.events(root) if e["kind"] == "checkpoint_recovered"],
             "evidence_catalog": [
                 {
                     k: s.get(k)
