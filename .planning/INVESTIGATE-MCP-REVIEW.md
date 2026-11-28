@@ -28,3 +28,11 @@ Native preflight correction: the control-key MCP-stub metadata route returned403
 Removed that redundant personal API dependency; the controller now uses only its pinned
 automation grants, URL metadata and native attempt-scoped tools/list. Added a regression
 asserting no /api/mcp-stubs request. No permission expansion or fallback was introduced.
+
+Live quote correction follow-up: repeated Markdown line-count errors justified a
+controller-derived citation_lines index (including explicit blank/non-citable lines).
+The source catalog, snapshots and strict quote gates remain unchanged. Existing jobs
+retain their original admitted packet when, and only when, every non-presentation field
+matches; a presentation index cannot hide changed intake, feedback or revision. Three
+new regressions cover offsets/blank lines, old in-flight replay without a duplicate,
+and refusal of context drift.44 focused investigation tests pass.

@@ -146,3 +146,12 @@ When both platform/runtime halves are deployed, the next migration must:
 This is the migration contract, not an enabled dynamic-effort implementation. Its live
 acceptance must cover low→high in the same session, applied echo, busy/queued turns,
 resend/restart recovery, unsupported harnesses and context loss before reducing variants.
+
+### Citation presentation index
+
+New jobs receive `context.citation_lines`: each immutable source ID maps to exact line
+numbers, quote strings and whether the line is nonblank/citable. This is a derived view
+of the captured text, not another source or an altered snapshot. Blank Markdown lines
+retain their offsets. Existing in-flight jobs keep the exact packet they were admitted
+with, after all non-presentation fields are checked; an upgrade never rewrites their
+prompt or bypasses the quote validator.

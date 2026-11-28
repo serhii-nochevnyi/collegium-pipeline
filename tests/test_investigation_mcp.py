@@ -18,6 +18,7 @@ from collegium_pipeline.domain import PolicyError, digest
 from collegium_pipeline.investigation_cloud import dispatch
 from collegium_pipeline.investigation_mcp import ENVIRONMENTS, McpSources, verify_snapshot
 from collegium_pipeline.investigation_policy import cited
+from collegium_pipeline.investigation_workers import citation_lines
 from collegium_pipeline.investigations import Investigations
 from collegium_pipeline.platform import agent_digest
 from collegium_pipeline.recovery import WriteAhead, restore_checkpoint
@@ -147,6 +148,54 @@ class McpEvidenceTests(unittest.TestCase):
         self.assertEqual(verify_snapshot(source, self.artifacts), source)
         self.assertEqual(cited(self.claim(source), [source])["environments"], ["DEV"])
         self.assertEqual(self.clients["ak-dev"].call.call_count, 1)
+
+    def test_citation_index_preserves_blank_lines_and_original_offsets(self):
+        source = {"id": "source", "start": 7, "text": "alpha\n\nbeta"}
+        self.assertEqual(
+            citation_lines([source])["source"],
+            [
+                {"line": 7, "quote": "alpha", "citable": True},
+                {"line": 8, "quote": "", "citable": False},
+                {"line": 9, "quote": "beta", "citable": True},
+            ],
+        )
+        self.assertNotIn("citation_lines", source)
+
+    def test_legacy_inflight_packet_is_observed_without_rewriting_or_duplicate(self):
+        f = test_investigations.InvestigationTests()
+        f.setUp()
+        try:
+            original = f.engine.jobs.execute_packet
+
+            def legacy(*args, **kwargs):
+                args = list(args)
+                args[5]["context"].pop("citation_lines", None)
+                return original(*args, **kwargs)
+
+            with patch.object(f.engine.jobs, "execute_packet", side_effect=legacy):
+                f.engine.step(f.root)
+            result = f.engine.step(f.root)
+            self.assertIsNotNone(result["assessment"])
+            self.assertEqual(f.http.created, 1)
+            f.until("ready_for_decision")
+            self.assertEqual(f.http.created, 7)
+        finally:
+            f.tearDown()
+
+    def test_citation_view_upgrade_cannot_hide_changed_intake(self):
+        f = test_investigations.InvestigationTests()
+        f.setUp()
+        try:
+            f.engine.step(f.root)
+            doc = f.engine.load(f.root)
+            doc["intake"]["constraints"].append("Changed after native launch")
+            f.engine.save(f.root, doc)
+            result = f.engine.step(f.root)
+            self.assertEqual(result["state"], "blocked")
+            self.assertIn("changed beyond", result["reason"])
+            self.assertEqual(f.http.created, 1)
+        finally:
+            f.tearDown()
 
     def test_entire_request_set_validates_before_network(self):
         for request in [

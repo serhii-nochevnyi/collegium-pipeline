@@ -4,9 +4,20 @@ import json
 from dataclasses import asdict
 
 from .delivery_workers import NativeJobs, checkout_command
-from .domain import Task
+from .domain import PolicyError, Task
 from .effort import probe_command
 from .investigation_policy import binding_key
+
+
+def citation_lines(sources):
+    """A derived presentation index; original source IDs/text remain unchanged."""
+    return {
+        source["id"]: [
+            {"line": source["start"] + index, "quote": line, "citable": bool(line.strip())}
+            for index, line in enumerate(source["text"].splitlines())
+        ]
+        for source in sources
+    }
 
 
 class InvestigationJobs(NativeJobs):
@@ -68,6 +79,21 @@ class InvestigationJobs(NativeJobs):
                 "payload": {},
             },
         }
+        # Upgrades may add this derived view, but cannot rewrite an existing job's
+        # admitted packet. Compare every other field before retaining its exact bytes.
+        guide = citation_lines(context["sources"])
+        existing = self.journal.connection.execute(
+            "SELECT task FROM runs WHERE source_id=?", (root + ":" + job_key,)
+        ).fetchone()
+        if existing:
+            original = json.loads(json.loads(existing["task"])["requirements"])
+            comparable = {**original, "context": dict(original["context"])}
+            old_guide = comparable["context"].pop("citation_lines", None)
+            if comparable != packet or (old_guide is not None and old_guide != guide):
+                raise PolicyError("Investigation job changed beyond its derived citation view")
+            packet = original
+        else:
+            packet["context"] = {**context, "citation_lines": guide}
         return self.execute_packet(
             root, job_key, stage, head, head, packet, binding, selection, checkout
         )
