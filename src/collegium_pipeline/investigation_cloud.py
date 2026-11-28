@@ -60,7 +60,7 @@ def recovery_service_checked(engine, root):
     ).fetchone()
     if (
         task["source"] != "text"
-        or task["source_id"] != RECOVERY_SERVICE
+        or task["source_id"] not in {RECOVERY_SERVICE, "investigate-mcp-recovery-service-v2"}
         or doc["state"] != "researching"
         or not doc["assessment"]
         or doc["research"]

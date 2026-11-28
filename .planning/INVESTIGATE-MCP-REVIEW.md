@@ -36,3 +36,20 @@ retain their original admitted packet when, and only when, every non-presentatio
 matches; a presentation index cannot hide changed intake, feedback or revision. Three
 new regressions cover offsets/blank lines, old in-flight replay without a duplicate,
 and refusal of context drift.44 focused investigation tests pass.
+
+Native acceptance completed: installed v8 reaches ready_for_decision; all six MCP
+connections contribute verified citations, DEV/PROD/SHARED labels pass, incorrect DEV
+as PROD fails natively, and completed replays preserve all IDs/snapshots/tokens.
+Independent usage audit accounts all nine native turns. All24 automations paused.
+See reports/INVESTIGATE-MCP.md; no raw backend payloads are included in machine evidence.
+# 2026-11-29 citation-shape follow-up
+
+The recovery service exposed repeat invalid Git-only environments:[] output. Exact
+quote/environment gates remain unchanged. Added controller-derived valid examples
+for both forms and actionable omit-the-key feedback. Existing packets retain exact
+bytes; every existing derived field is checked, all other fields still compare
+strictly. Legacy packets both with and without citation_lines are covered, as are
+corrupt examples, wrong labels and the still-rejected empty Git environment field.
+The first synthetic case retains all three paid attempts and may only close blocked;
+the explicitly named v2 case tests the corrected guidance with fresh immutable intake.
+No budget reset or reused identity, no pilot/Jira write. 50 investigation tests pass.

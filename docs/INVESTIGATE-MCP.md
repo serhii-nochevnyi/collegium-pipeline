@@ -157,9 +157,15 @@ with, after all non-presentation fields are checked; an upgrade never rewrites t
 prompt or bypasses the quote validator.
 # Manual recovery diagnostic
 
+Worker packets include controller-derived `citation_examples` beside `citation_lines`.
+Git-only claims omit `environments` entirely, including an empty list; MCP-backed
+claims carry the exact source labels. Both forms have valid captured examples.
+Upgrades retain already-admitted packets and validate every existing derived view.
+
 The installed lane also accepts `recovery-hold` with `run_id` and explicit
 `live:true`, exclusively for text source identity
-`investigate-mcp-recovery-service-v1` after accepted assessment and before any
+`investigate-mcp-recovery-service-v1` or its explicit corrected protocol test
+`investigate-mcp-recovery-service-v2` after accepted assessment and before any
 research job exists. Product identities, paused runs and repeated cuts are refused.
 The controller uses the normal research engine and independent signed checkpoint
 store. After the second successful native prompt it prints

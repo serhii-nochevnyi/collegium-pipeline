@@ -20,6 +20,33 @@ def citation_lines(sources):
     }
 
 
+def citation_examples(sources):
+    examples = []
+    for source in sources:
+        for offset, line in enumerate(source["text"].splitlines()):
+            if not line.strip():
+                continue
+            ref = {
+                "source_id": source["id"],
+                "start": source["start"] + offset,
+                "end": source["start"] + offset,
+                "quote": line,
+            }
+            claim = {"text": "A fact supported by the exact cited line.", "citations": [ref]}
+            if source.get("kind") == "mcp":
+                ref["environment"] = source["environment"]
+                claim["environments"] = [source["environment"]]
+            examples.append(claim)
+            break
+    return {
+        "git_only": "Omit claim.environments entirely, even environments:[] is invalid. "
+        "Git references also omit environment.",
+        "mcp_backed": "Each MCP reference has its exact source environment. "
+        "claim.environments is the sorted unique set of all cited MCP environments.",
+        "examples": examples,
+    }
+
+
 class InvestigationJobs(NativeJobs):
     def binding(self, selection, *, key=None):
         return super().binding(selection, key=key or binding_key(selection))
@@ -81,19 +108,25 @@ class InvestigationJobs(NativeJobs):
         }
         # Upgrades may add this derived view, but cannot rewrite an existing job's
         # admitted packet. Compare every other field before retaining its exact bytes.
-        guide = citation_lines(context["sources"])
+        presentation = {
+            "citation_lines": citation_lines(context["sources"]),
+            "citation_examples": citation_examples(context["sources"]),
+        }
         existing = self.journal.connection.execute(
             "SELECT task FROM runs WHERE source_id=?", (root + ":" + job_key,)
         ).fetchone()
         if existing:
             original = json.loads(json.loads(existing["task"])["requirements"])
             comparable = {**original, "context": dict(original["context"])}
-            old_guide = comparable["context"].pop("citation_lines", None)
-            if comparable != packet or (old_guide is not None and old_guide != guide):
+            for name, value in presentation.items():
+                old = comparable["context"].pop(name, None)
+                if old is not None and old != value:
+                    raise PolicyError("Investigation derived citation presentation changed")
+            if comparable != packet:
                 raise PolicyError("Investigation job changed beyond its derived citation view")
             packet = original
         else:
-            packet["context"] = {**context, "citation_lines": guide}
+            packet["context"] = {**context, **presentation}
         return self.execute_packet(
             root, job_key, stage, head, head, packet, binding, selection, checkout
         )

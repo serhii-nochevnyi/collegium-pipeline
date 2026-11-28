@@ -127,7 +127,10 @@ def cited(claim, sources):
     if environments and claim.get("environments") != sorted(environments):
         raise PolicyError("MCP facts must explicitly label the exact cited environment set")
     if not environments and "environments" in claim:
-        raise PolicyError("Cannot assert a service environment from Git-only evidence")
+        raise PolicyError(
+            "Git-only claims must omit environments entirely, including environments:[]; "
+            "do not add an environment to Git citations"
+        )
     return claim
 
 

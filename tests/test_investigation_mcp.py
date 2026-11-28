@@ -18,7 +18,7 @@ from collegium_pipeline.domain import PolicyError, digest
 from collegium_pipeline.investigation_cloud import dispatch
 from collegium_pipeline.investigation_mcp import ENVIRONMENTS, McpSources, verify_snapshot
 from collegium_pipeline.investigation_policy import cited
-from collegium_pipeline.investigation_workers import citation_lines
+from collegium_pipeline.investigation_workers import citation_examples, citation_lines
 from collegium_pipeline.investigations import Investigations
 from collegium_pipeline.platform import agent_digest
 from collegium_pipeline.recovery import WriteAhead, restore_checkpoint
@@ -27,6 +27,25 @@ from collegium_pipeline.transport import RemoteError
 
 
 class McpEvidenceTests(unittest.TestCase):
+    def test_citation_examples_are_valid_for_git_and_each_mcp_environment(self):
+        f = test_investigations.InvestigationTests()
+        f.setUp()
+        try:
+            sources = f.sources + [
+                self.capture(self.observation("ak-dev")),
+                self.capture(self.observation("ak-prod")),
+            ]
+            view = citation_examples(sources)
+            self.assertEqual(len(view["examples"]), 3)
+            for claim in view["examples"]:
+                cited(claim, sources)
+            self.assertNotIn("environments", view["examples"][0])
+            invalid = {**view["examples"][0], "environments": []}
+            with self.assertRaisesRegex(PolicyError, "omit environments entirely"):
+                cited(invalid, sources)
+        finally:
+            f.tearDown()
+
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
         self.artifacts = Artifacts(Path(self.temp.name) / "artifacts")
@@ -170,6 +189,7 @@ class McpEvidenceTests(unittest.TestCase):
             def legacy(*args, **kwargs):
                 args = list(args)
                 args[5]["context"].pop("citation_lines", None)
+                args[5]["context"].pop("citation_examples", None)
                 return original(*args, **kwargs)
 
             with patch.object(f.engine.jobs, "execute_packet", side_effect=legacy):
@@ -179,6 +199,44 @@ class McpEvidenceTests(unittest.TestCase):
             self.assertEqual(f.http.created, 1)
             f.until("ready_for_decision")
             self.assertEqual(f.http.created, 7)
+        finally:
+            f.tearDown()
+
+    def test_line_index_only_inflight_packet_keeps_original_without_examples(self):
+        f = test_investigations.InvestigationTests()
+        f.setUp()
+        try:
+            original = f.engine.jobs.execute_packet
+
+            def older(*args, **kwargs):
+                args = list(args)
+                args[5]["context"].pop("citation_examples")
+                return original(*args, **kwargs)
+
+            with patch.object(f.engine.jobs, "execute_packet", side_effect=older):
+                f.engine.step(f.root)
+            self.assertIsNotNone(f.engine.step(f.root)["assessment"])
+            self.assertEqual(f.http.created, 1)
+        finally:
+            f.tearDown()
+
+    def test_changed_citation_examples_cannot_be_adopted_as_a_view_upgrade(self):
+        f = test_investigations.InvestigationTests()
+        f.setUp()
+        try:
+            original = f.engine.jobs.execute_packet
+
+            def corrupt(*args, **kwargs):
+                args = list(args)
+                args[5]["context"]["citation_examples"]["git_only"] = "invent environments"
+                return original(*args, **kwargs)
+
+            with patch.object(f.engine.jobs, "execute_packet", side_effect=corrupt):
+                f.engine.step(f.root)
+            result = f.engine.step(f.root)
+            self.assertEqual(result["state"], "blocked")
+            self.assertIn("citation presentation changed", result["reason"])
+            self.assertEqual(f.http.created, 1)
         finally:
             f.tearDown()
 
