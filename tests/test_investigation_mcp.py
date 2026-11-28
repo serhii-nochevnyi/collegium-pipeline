@@ -164,6 +164,13 @@ class McpEvidenceTests(unittest.TestCase):
             self.provider.capture(self.head, [self.observation(), self.observation()])
         self.http.request.assert_not_called()
 
+    def test_capture_uses_attempt_discovery_without_personal_mcp_stub_api(self):
+        self.capture()
+        self.assertFalse(
+            any("/api/mcp-stubs/" in call.args[1] for call in self.http.request.call_args_list)
+        )
+        self.clients["ak-dev"].tools.assert_called_once()
+
     def test_no_personal_key_fallback(self):
         self.env.pop("LAP_ATTEMPT_KEY")
         self.env["LAP_API_KEY"] = "fake-personal"

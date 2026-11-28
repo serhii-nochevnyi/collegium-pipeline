@@ -3,7 +3,7 @@
 import json
 import re
 import time
-from urllib.parse import quote, urlsplit
+from urllib.parse import urlsplit
 
 from .domain import PolicyError, digest
 
@@ -255,22 +255,9 @@ class McpSources:
             raise PolicyError(
                 "MCP capture requires native attempt credentials; no personal-key fallback"
             )
-        meta, _ = self.http.request(
-            "GET",
-            "/api/mcp-stubs/"
-            + quote(name, safe="")
-            + "/tools?project_id="
-            + quote(self.config["project_id"], safe="")
-            + "&connection="
-            + self.catalog["sources"][name]["connection_id"],
-        )
+        # The native attempt proxy resolves this name through the exact controller
+        # connection pin checked by scope(); personal MCP-stub APIs are not its authority.
         pinned = self.catalog["sources"][name]
-        if (
-            meta.get("connection", {}).get("id") != pinned["connection_id"]
-            or meta.get("connection", {}).get("level") != "project"
-            or meta.get("server") != {"id": pinned["server_id"], "name": name}
-        ):
-            raise PolicyError("MCP discovery resolved a different connection")
         if self.connect is None:
             from lap_mcp import connection
 

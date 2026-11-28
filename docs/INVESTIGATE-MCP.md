@@ -112,3 +112,37 @@ acceptance at the recorded snapshot time, not an unlimited claim about current P
 Snapshots and their raw artifacts are included in the existing signed recovery journal.
 Automation schedules and stored execution/write switches remain disabled. ADR/tickets
 remain proposals; capture grants no Jira export, merge or deployment authority.
+
+## ADR-0077: session-owned effort migration
+
+[ADR-0077](https://github.com/airslate-common/litellm-acp-platform/blob/main/docs/decisions/0077-a-session-has-its-own-effort.md)
+was reviewed at blob `fcad33e069240550dd1e244252b56c77298f2a07` (accepted2026-11-28).
+The live runtime currently does not declare `session_effort`; acceptance of the ADR
+is not evidence of a deployed API. This bundle keeps its pinned private-Claude variants
+and first-tool process proof. It sends no unsupported effort field and changes no agent
+default. MCP snapshot identity and DEV/PROD validation do not depend on the future API.
+
+When both platform/runtime halves are deployed, the next migration must:
+
+1. Gate on live `session_effort:true`, harness support and the deployed API contract.
+   Set session effort at creation or between turns; a retry is the next message in the
+   same role/model session. No rejected per-turn/task override route is introduced.
+2. Keep model/role/root/source identities and independent review sessions separate.
+   An effort-only raise may reuse its session; a model switch still needs its own bound
+   model. Changing session effort must never alter shared provider-agent metadata.
+3. Replace the current fresh-single-turn acceptance contract deliberately: correlate
+   each turn/trace, checkout, result and usage to that exact turn, preserving idempotency
+   and signed recovery. Do not weaken the existing one-turn gate before these tests pass.
+4. Distinguish requested effort, pinned `config_overrides.effort` and the applied
+   `session.status_running.effort` echo. A missing/conflicting echo, including an old
+   supervisor, must not be reported as applied effort. Keep process proof as corroboration.
+5. Treat `conversation_lost` as a failed context-continuity assumption, requiring explicit
+   recovery/replan. Process restart retains the sandbox, not background tasks or MCP
+   processes. Existing controller-owned evidence artifacts remain immutable.
+6. Preserve effort across turns as ADR0077 specifies; any lowering is an explicit pipeline
+   action, not an assumed reset. Retries must not join an open turn at another effort,
+   and a resend under an existing idempotency key must retain its original pin.
+
+This is the migration contract, not an enabled dynamic-effort implementation. Its live
+acceptance must cover low→high in the same session, applied echo, busy/queued turns,
+resend/restart recovery, unsupported harnesses and context loss before reducing variants.
