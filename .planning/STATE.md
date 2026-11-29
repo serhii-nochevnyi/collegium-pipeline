@@ -1,3 +1,20 @@
+# Active DEV authenticated MCP delivery
+
+Owner confirmed OAuth; exact project discovery passes AK DEV and Atlassian
+(mcpc_1095e45d4b2342b08742d110035f9acc / mcpc_fae821ed5da54bfa85f70c1e1986d369).
+Grafana exact project connection still refuses authorization after confirmation;
+exclude it from this basic live intake and record the limitation without another
+auth prompt. User explicitly requests autonomous continuation, no questions.
+
+Build authenticated DEV catalog with9 input-schema pins across2 connections;
+all worker MCP role grants remain empty and private bindings unchanged. Publish
+new source cycles15+, show exact installation plan/hash and apply, then native
+mcp-preflight and fresh service dev-mcp-investigate-service-v1. Preserve completed
+Git-only root and epic proof. No effort retest, pilot/Jira writes/main merge or
+automation resume. New native operator history .local/dev-mcp-investigate-runs.json.
+
+--- Previous preparation and verified history follow ---
+
 # Active DEV MCP investigation — awaiting owner OAuth
 
 2026-11-29. Current request: connect DEV MCP sources and complete a live read-only

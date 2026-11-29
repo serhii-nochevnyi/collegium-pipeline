@@ -61,7 +61,7 @@
     "agents/investigation-synthesizer-opus-max.md": "6e4cf0a81008dfc4745ee6ee3098163f096e0acf1a2ab0ce8ff997a667e788e9",
     "agents/investigation-investigation_reviewer-opus-high.md": "880c4d3f0d2e35bb9dba65ec76160986b4512f7620e020521d39f671cddbf18e",
     "agents/investigation-investigation_reviewer-opus-max.md": "880c4d3f0d2e35bb9dba65ec76160986b4512f7620e020521d39f671cddbf18e",
-    "controller/integrations.json": "1f338c5fb88c787ef06018321599528495b8c1ad6c740d74a16ef54f17010b9e",
+    "controller/integrations.json": "41ce2721d8593d1e1b84acfd910fa756bc214b3dfc74cbc5829742638349e18d",
     "native_github_broker.py": "27fac44b9ba6e742660c5ef0af95584998c3fafc19c86b05671e8add6bcc20d0",
     "broker_scope.json": "678b8d876cee8beed5924e7f2545bd458c8c997c5d471e3d900b7bf68f0f3f08",
     "recovery_store.py": "648413307962319c780ce2dea822c91435a531901f7e106d9aad29e24a6a9316",
@@ -71,11 +71,11 @@
     "epic-service-broker/epic_service_broker.py": "b3b83723ceb34025e7f8c00446a041da560bb09248001a503c723ac4848054c5",
     "epic-service-broker/broker_scope.json": "32ee9ba8e3456ce67c38e8f12946384128a162b9028cbf33d130e42207fef089",
     "epic-service-broker/epic_service_scope.json": "3957970a14079e1480aa307cf40315a5e780f274efafb4f4fc1402ae1c813fdc",
-    "controller/investigation-mcp.json": "1cfd1440402f40553b2f2146b4ad4a544dba880f3c497b6ef16e12f297d38616",
+    "controller/investigation-mcp.json": "e7e04500c899814b37c52681f7127b2aa3061fb26d6d898103f7820e7e3dd5d9",
     "investigation-recovery/recovery_store.py": "648413307962319c780ce2dea822c91435a531901f7e106d9aad29e24a6a9316",
     "investigation-recovery/checkpoint_codec.py": "b7f846a0b127b4da8d1fea69b85e1e03fd87fe5fadb2a01b0ef261ef80d26ed5",
     "investigation-recovery/recovery_scope.json": "57b5a9cb262d6ebfc03551dbd10b3b46d98cf5324257ce022a3d0ee71bd27c7f",
-    "lap.yaml": "4d27e65813a7ab165b9ddb4df46ef9dd06fce8600e27e771688e3947e3037247",
+    "lap.yaml": "d0b2f2c45f587bb1cc0af589852c9b25556dec7e0738171fc8c1f292539ffcf8",
     "claims.json": "695a364e62d8a588d27f12c19e903bb9418ec6d2efc639395de0a0128278e0db"
   },
   "controller_config_digest": "41250f28c7b663f2ce0d1892f505cb18786386e2e30d72067fab44161fba9c3f"

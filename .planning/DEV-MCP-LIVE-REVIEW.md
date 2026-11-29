@@ -18,3 +18,9 @@ which requires a credential for an inherited authenticated server. Implicit look
 can expose an inherited platform candidate; it is not accepted as this project's
 evidence authority. Keep the original project connection; no duplicate connector
 is needed. Exact AK/Grafana project reads refuse mcp_authorization_required.
+
+Owner confirmation resumed: AK and Jira exact project discovery succeeds. Grafana
+refuses auth after confirmation; retain unavailable state and proceed with2 actual
+working sources. Nine schema pins, strict project ceilings, no new worker grants.
+Catalog/config/bundle validation must pass before native capture. No new effort
+campaign or product pilot; native evidence/review acceptance remains to be proven.

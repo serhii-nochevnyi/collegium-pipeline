@@ -383,7 +383,29 @@
       "description": "Configured Claude connection: project/claude-subscription"
     }
   ],
-  "connections": [],
+  "connections": [
+    {
+      "name": "pipeline-ak-dev",
+      "url": "https://agents-knowledge.infrateam-dev.xyz/mcp",
+      "tools": [
+        "get_document",
+        "get_document_tree",
+        "get_related_documents",
+        "list_collections",
+        "list_workspaces",
+        "search_docs"
+      ]
+    },
+    {
+      "name": "atlassian-rovo",
+      "url": "https://mcp.atlassian.com/v2/mcp",
+      "tools": [
+        "getAccessibleAtlassianResources",
+        "getJiraIssue",
+        "searchJiraIssuesUsingJql"
+      ]
+    }
+  ],
   "secrets": [
     {
       "name": "PIPELINE_CONTROL_KEY",
@@ -414,7 +436,9 @@
         "secrets": [
           "PIPELINE_CONTROL_KEY"
         ],
-        "mcp_servers": []
+        "mcp_servers": [
+          "atlassian-rovo"
+        ]
       }
     },
     {
@@ -534,7 +558,10 @@
           "controller/investigation-mcp.json"
         ],
         "command": "python3 controller/investigation_entry.py",
-        "mcp_servers": [],
+        "mcp_servers": [
+          "pipeline-ak-dev",
+          "atlassian-rovo"
+        ],
         "repositories": [
           {
             "url": "https://github.com/serhii-nochevnyi/collegium-pipeline",
