@@ -128,6 +128,8 @@ class EpicServiceTests(unittest.TestCase):
                     }
                 )
         engine.driver.side_effect = drivers.__getitem__
+        drivers["B"]._load.return_value["state"] = "publishing"
+        doc["nodes"]["B"].update(state="blocked", reason="Candidate has no file changes")
         engine.journal.connection = connection
         engine.journal.get.return_value = {"pending_intent": None}
         engine.journal.events.side_effect = lambda key: [
