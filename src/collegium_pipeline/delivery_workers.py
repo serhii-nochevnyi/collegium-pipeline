@@ -184,7 +184,7 @@ class NativeJobs:
             validate=stage == "validating",
             repaired=repaired,
             hold_seconds=(
-                120
+                self.config["epic_service_test"]["hold_seconds"]
                 if self.config.get("epic_service_test")
                 and stage == "planning"
                 and task.source_id

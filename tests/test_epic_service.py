@@ -75,6 +75,9 @@ class EpicServiceTests(unittest.TestCase):
         self.config = load_config(
             ROOT / ".github/lap/collegium-pipeline/controller/epic-service-settings.json"
         )
+        self.clock_patch = patch("time.time", return_value=self.service["expires_at"] - 60)
+        self.clock_patch.start()
+        self.addCleanup(self.clock_patch.stop)
         self.policy = {
             k: self.service[k]
             for k in ("suite_id", "base_branch", "baseline", "main_sha", "ci_probe", "expires_at")

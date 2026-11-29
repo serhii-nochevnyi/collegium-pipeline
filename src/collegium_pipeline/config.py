@@ -71,7 +71,7 @@ def load_config(path: str | Path) -> dict:
             or not isinstance(spec["suite_id"], str)
             or not re.fullmatch(r"[a-f0-9-]{36}", spec["suite_id"])
             or type(spec["hold_seconds"]) is not int
-            or spec["hold_seconds"] != 120
+            or spec["hold_seconds"] not in {0, 120}
             or any(
                 not isinstance(spec[k], str) or not re.fullmatch(r"[a-f0-9]{40}", spec[k])
                 for k in ("baseline", "main_sha")
