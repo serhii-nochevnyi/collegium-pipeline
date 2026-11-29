@@ -1083,7 +1083,8 @@ DEV logs at request7fe2f757-b738-958e-9d78-d731ec2506e0 show SQL25P02. Trigger:
 two prepared script helpers not yet claimed by the updated bundle. A one-time
 name isolation of zero-run paused helpers let sync plan; both original names and
 binding digests restored in finally. Explicit claims then adopted the same IDs.
-No duplicate resources, database/platform writes, controller overrides or restarts.
+No duplicate resources, direct database writes, platform deployments, controller
+overrides or restarts.
 
 Shown plancc30bfef2d6b7c90baad427926bc4473ab8fb7375e25dfd82e94f5118d228a6c applied
 source76f6070. Controller/investigate nowv5, every installed code byte verified.

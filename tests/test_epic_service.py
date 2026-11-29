@@ -14,7 +14,15 @@ from unittest.mock import Mock, patch
 from collegium_pipeline.config import config_digest, load_config
 from collegium_pipeline.delivery_workers import checkout_command
 from collegium_pipeline.domain import PolicyError, digest
-from collegium_pipeline.epic_service import baseline, fixtures, graph, observe_overlap, paths, run
+from collegium_pipeline.epic_service import (
+    baseline,
+    fixtures,
+    graph,
+    observe_overlap,
+    paths,
+    retry_locked_dependencies,
+    run,
+)
 from collegium_pipeline.recovery import mac
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -27,6 +35,120 @@ spec.loader.exec_module(guard)
 
 
 class EpicServiceTests(unittest.TestCase):
+    def test_locked_validation_uses_project_dependencies_with_original_argv(self):
+        import contextlib
+        import io
+        import shutil
+        import subprocess
+
+        argv = ["python3", "-c", "import ruff; assert ruff.READY"]
+        script = "\n".join(
+            checkout_command(
+                {"repository": "owner/repo", "validation_commands": [argv]}, "a" * 40, validate=True
+            ).splitlines()[1:-1]
+        )
+        actual_run = subprocess.run
+
+        def execute(command, **kwargs):
+            if command[0] == "git":
+                if command[1] == "clone":
+                    root = Path(command[-1])
+                    (root / "pyproject.toml").touch()
+                    (root / "uv.lock").touch()
+                return subprocess.CompletedProcess(command, 0)
+            if command == ["uv", "sync", "--locked"]:
+                root = Path(kwargs["cwd"])
+                actual_run(
+                    [sys.executable, "-m", "venv", "--without-pip", str(root / ".venv")], check=True
+                )
+                site = (
+                    root
+                    / ".venv/lib"
+                    / f"python{sys.version_info.major}.{sys.version_info.minor}"
+                    / "site-packages"
+                )
+                (site / "ruff.py").write_text("READY = True\n")
+                return subprocess.CompletedProcess(command, 0)
+            return actual_run(command, **kwargs)
+
+        with (
+            patch("subprocess.run", side_effect=execute),
+            patch("subprocess.check_output", return_value="a" * 40),
+            contextlib.redirect_stdout(io.StringIO()) as output,
+        ):
+            exec(compile(script, "locked-checkout", "exec"), {})
+        receipt = json.loads(output.getvalue().split("COLLEGIUM_CHECKOUT=", 1)[1])
+        self.addCleanup(shutil.rmtree, receipt["directory"])
+        self.addCleanup(Path(receipt["results"][0]["log_path"]).unlink)
+        self.assertEqual(receipt["dependency_setup"]["argv"], ["uv", "sync", "--locked"])
+        self.assertEqual(receipt["results"][0]["argv"], argv)
+        self.assertEqual(receipt["results"][0]["exit_code"], 0)
+
+    def test_dependency_correction_revalidates_original_commits_without_new_work(self):
+        import contextlib
+        import sqlite3
+
+        engine = Mock()
+        doc = {
+            "state": "blocked_children",
+            "nodes": {k: {"run_id": k, "state": "failed", "merged": None} for k in "ABC"},
+        }
+        engine.load.return_value = doc
+        connection = sqlite3.connect(":memory:")
+        self.addCleanup(connection.close)
+        connection.execute("CREATE TABLE runs (id TEXT,source_id TEXT)")
+        artifacts, drivers = {}, {k: Mock() for k in "ABC"}
+        drivers["C"]._load.return_value = None
+        for name in "AB":
+            head = name.lower() * 40
+            drivers[name]._load.return_value = {
+                "state": "failed",
+                "cycle": 1,
+                "plan_attempt": 0,
+                "head": head,
+                "branch": name,
+            }
+            drivers[name].workers.drain.return_value = {"pending": []}
+            for stage in ("validating", "implementing"):
+                key = name + stage
+                connection.execute(
+                    "INSERT INTO runs VALUES(?,?)", (key, name + ":0:" + stage + ":0")
+                )
+                artifacts[key] = (
+                    {
+                        "verdict": "fail",
+                        "blocking_findings": ["No module named ruff"],
+                        "commands": [{"exit_code": 1}],
+                        "revision": {"head": head},
+                    }
+                    if stage == "validating"
+                    else {
+                        "verdict": "pass",
+                        "payload": {"changes": {paths()["ABC".index(name)]: fixtures(2)[name]}},
+                    }
+                )
+        engine.driver.side_effect = drivers.__getitem__
+        engine.journal.connection = connection
+        engine.journal.get.return_value = {"pending_intent": None}
+        engine.journal.events.side_effect = lambda key: [
+            {"kind": "worker_completed", "data": {"artifact_digest": key}}
+        ]
+        engine.journal.transaction.side_effect = contextlib.nullcontext
+        engine.artifacts.get.side_effect = artifacts.__getitem__
+        engine.github_factory.side_effect = lambda child: Mock(
+            ref=lambda branch: child.lower() * 40
+        )
+        retry_locked_dependencies(engine, "root")
+        for name in "AB":
+            saved = drivers[name]._save.call_args.args[1]
+            self.assertEqual(saved["head"], name.lower() * 40)
+            self.assertEqual(saved["state"], "validating")
+            self.assertIs(saved["candidate"], artifacts[name + "implementing"])
+        self.assertEqual(doc["nodes"]["C"]["state"], "queued")
+        self.assertTrue(doc["locked_dependency_retry"])
+        retry_locked_dependencies(engine, "root")
+        engine.save.assert_called_once()
+
     def test_verbose_validation_keeps_receipt_small_and_full_log_hashed(self):
         import contextlib
         import hashlib

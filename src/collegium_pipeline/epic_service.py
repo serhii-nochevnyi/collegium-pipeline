@@ -254,6 +254,83 @@ def graph(config):
     }
 
 
+def retry_locked_dependencies(engine, root):
+    """Revalidate the same service commits after correcting locked dependency setup."""
+    doc = engine.load(root)
+    if doc.get("locked_dependency_retry"):
+        return
+    if doc["state"] != "blocked_children" or any(n["merged"] for n in doc["nodes"].values()):
+        raise PolicyError("Dependency retry requires unmerged, blocked service children")
+    if engine.driver(doc["nodes"]["C"]["run_id"])._load(doc["nodes"]["C"]["run_id"]):
+        raise PolicyError("Dependency retry cannot rewind a started dependent")
+    changes = []
+    for name in "AB":
+        child = doc["nodes"][name]["run_id"]
+        driver = engine.driver(child)
+        current = driver._load(child)
+        if (
+            not current
+            or current["state"] not in {"failed", "blocked"}
+            or current.get("pr")
+            or current["cycle"] != 1
+            or engine.journal.get(child)["pending_intent"]
+            or driver.workers.drain(child)["pending"]
+        ):
+            raise PolicyError("Dependency retry requires settled original service work")
+
+        def accepted(stage, child=child):
+            rows = engine.journal.connection.execute(
+                "SELECT id FROM runs WHERE source_id=?", (child + ":0:" + stage + ":0",)
+            ).fetchall()
+            if len(rows) != 1:
+                raise PolicyError("Original service stage is not unique")
+            done = [
+                e["data"]
+                for e in engine.journal.events(rows[0][0])
+                if e["kind"] == "worker_completed"
+            ]
+            if len(done) != 1:
+                raise PolicyError("Original service evidence is not accepted")
+            return engine.artifacts.get(done[0]["artifact_digest"])
+
+        validation, candidate = accepted("validating"), accepted("implementing")
+        findings = " ".join(validation["blocking_findings"]).replace("'", "")
+        if (
+            validation["verdict"] != "fail"
+            or "No module named ruff" not in findings
+            or not any(r["exit_code"] != 0 for r in validation.get("commands", []))
+            or validation["revision"]["head"] != current["head"]
+            or candidate["verdict"] != "pass"
+            or candidate["payload"]["changes"] != {paths()["ABC".index(name)]: fixtures(2)[name]}
+            or engine.github_factory(child).ref(current["branch"]) != current["head"]
+        ):
+            raise PolicyError("Dependency retry cannot replace another failure or revision")
+        next_key = f"{child}:1:validating:{current['plan_attempt']}"
+        if engine.journal.connection.execute(
+            "SELECT 1 FROM runs WHERE source_id=?", (next_key,)
+        ).fetchone():
+            raise PolicyError("Observe the existing corrected validation instead")
+        current.update(
+            state="validating",
+            candidate=candidate,
+            validation=None,
+            review=None,
+            reason=None,
+            feedback={"kind": "locked_dependency_retry", "head": current["head"]},
+        )
+        changes.append((child, driver, current))
+    with engine.journal.transaction():
+        for name, (child, driver, current) in zip("AB", changes, strict=True):
+            driver._save(child, current)
+            engine.journal._event(child, "service_dependency_retry", current["feedback"])
+            doc["nodes"][name].update(
+                state="validating", reason="locked dependency setup corrected"
+            )
+        doc["nodes"]["C"].update(state="queued", reason="dependencies")
+        doc.update(state="running", locked_dependency_retry=True)
+        engine.save(root, doc)
+
+
 def inspect(engine, root):
     doc = engine.load(root)
     deliveries, workers, commits, prs = {}, [], [], []
@@ -411,6 +488,7 @@ def _run(event, state, config, environ, http, hooks, guard, legacy):
         "retry-output",
         "reconcile-merges",
         "retry-integration",
+        "retry-dependencies",
     }:
         raise PolicyError("Fixed epic service mode accepts no arbitrary event fields")
     if config["execution_enabled"] or config["broker_enabled"]:
@@ -495,6 +573,14 @@ def _run(event, state, config, environ, http, hooks, guard, legacy):
                 )
                 root = engine.admit(graph(scoped))["run_id"]
                 verified_base = baseline(engine, root, key)
+                if event["mode"] == "retry-dependencies":
+                    retry_locked_dependencies(engine, root)
+                    journal.checkpoint({"kind": "tick", "run_id": root})
+                    print(
+                        "COLLEGIUM_EPIC_SERVICE_RESULT=" + json.dumps(inspect(engine, root)),
+                        flush=True,
+                    )
+                    return 0
                 if event["mode"] == "retry-integration":
                     doc = engine.load(root)
                     if not doc.get("integration_json_corrected"):
