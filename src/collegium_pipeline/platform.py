@@ -75,6 +75,7 @@ class Collegium:
         selection: Selection,
         prompt: str,
         execution_enabled=False,
+        session_owned_effort=False,
     ):
         if execution_enabled is not True:
             raise PolicyError("Live dispatch is disabled")
@@ -117,6 +118,11 @@ class Collegium:
             "acceptance": run["task"],
             "config": run["config_digest"],
         }
+        if session_owned_effort:
+            from .session_effort import SessionContinuations
+
+            SessionContinuations(self.http, binding).capability()
+            request["session_effort"] = selection.effort
         intent = journal.begin_dispatch(run_id, version, asdict(selection), digest(request))
         journal.record(
             run_id,
@@ -140,6 +146,7 @@ class Collegium:
                     "environment_id": binding.environment_id,
                     "harness": binding.harness,
                     "name": session_name(intent),
+                    **({"effort": selection.effort} if session_owned_effort else {}),
                 },
             )
             session_id = created.get("id")
@@ -169,7 +176,17 @@ class Collegium:
             journal.unknown_launch(run_id, intent)
             raise
 
-    def resume_dispatch(self, journal, run_id, *, binding, selection, prompt, execution_enabled):
+    def resume_dispatch(
+        self,
+        journal,
+        run_id,
+        *,
+        binding,
+        selection,
+        prompt,
+        execution_enabled,
+        session_owned_effort=False,
+    ):
         """Only the recorded session and idempotency key may be continued."""
         if not execution_enabled or binding.selection != selection:
             raise PolicyError("Resumed dispatch is disabled or its selection differs")
@@ -187,6 +204,11 @@ class Collegium:
             "acceptance": run["task"],
             "config": run["config_digest"],
         }
+        if session_owned_effort:
+            from .session_effort import SessionContinuations
+
+            SessionContinuations(self.http, binding).capability()
+            expected["session_effort"] = selection.effort
         if len(requests) != 1 or requests[0]["request"] != expected:
             raise PolicyError("Resumed dispatch request differs from its immutable intent")
         agent, _ = self.http.request("GET", "/api/agents/" + binding.agent_id)
@@ -222,6 +244,7 @@ class Collegium:
                     "environment_id": binding.environment_id,
                     "harness": binding.harness,
                     "name": session_name(intent),
+                    **({"effort": selection.effort} if session_owned_effort else {}),
                 },
             )
             if not isinstance(created.get("id"), str) or not created["id"]:

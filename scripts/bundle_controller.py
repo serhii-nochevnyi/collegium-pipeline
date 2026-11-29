@@ -216,7 +216,7 @@ def reconcile_controller(config, state, http, key, *, namespace="delivery", prof
     from collegium_pipeline.store import Journal
 
     state.mkdir(mode=0o700, parents=True, exist_ok=True)
-    checkpoints = Checkpoints(config, http, key, namespace=namespace)
+    checkpoints = Checkpoints(config, http, key, namespace=namespace, cache_dir=state)
     head = checkpoints.head()
     downloaded = checkpoints.get() if head else None
     origin = checkpoint_origin_profile(config, downloaded, profiles) if downloaded else config

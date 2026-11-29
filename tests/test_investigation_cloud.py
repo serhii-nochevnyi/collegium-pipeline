@@ -18,6 +18,7 @@ from collegium_pipeline.domain import PolicyError
 from collegium_pipeline.investigation_cloud import (
     RECOVERY_SERVICE,
     LostResearchReply,
+    checkpoint_service_checked,
     dispatch,
     recovery_service_checked,
 )
@@ -87,6 +88,7 @@ class InvestigationCloudTests(unittest.TestCase):
     def test_event_cannot_enable_mutations_or_skip_live_authorization(self):
         for event in (
             {"action": "investigate", "operation": "tick", "run_id": "x", "live": False},
+            {"action": "investigate", "operation": "checkpoint-hold", "run_id": "x", "live": False},
             {
                 "action": "investigate",
                 "operation": "recovery-hold",
@@ -168,6 +170,19 @@ class InvestigationCloudTests(unittest.TestCase):
         f.engine.step(root)
         with self.assertRaises(PolicyError):
             recovery_service_checked(f.engine, root)
+
+    def test_checkpoint_cut_is_only_for_a_completed_fixed_service_and_once(self):
+        f = self.fixture
+        with self.assertRaises(PolicyError):
+            checkpoint_service_checked(f.engine, f.root)
+        intake = copy.deepcopy(f.intake)
+        intake["task"]["source_id"] = "investigate-mcp-recovery-service-v2"
+        f.root = f.engine.admit(intake, f.sources)["run_id"]
+        f.until("ready_for_decision")
+        checkpoint_service_checked(f.engine, f.root)
+        f.journal.record(f.root, "checkpoint_cut_started", {"run_id": "run_cut"})
+        with self.assertRaises(PolicyError):
+            checkpoint_service_checked(f.engine, f.root)
 
     def test_fence_treats_lost_investigation_dispatch_as_unsafe(self):
         from test_bundle import BundleTests

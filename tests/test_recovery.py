@@ -538,7 +538,10 @@ class RecoveryTests(unittest.TestCase):
         from collegium_pipeline.native_broker import binding_digest
 
         source = (ROOT / "scripts/recovery_store.py").read_text()
-        legacy = source.replace(STORE_RETENTION_PATCH, "", 1)
+        start = source.index("# CHECKPOINT_DELTA_DISPATCH_BEGIN\n")
+        end = source.index("def main():", start)
+        retention = source[:start] + source[end:]
+        legacy = retention.replace(STORE_RETENTION_PATCH, "", 1)
         self.assertNotEqual(source, legacy)
         row = {
             "project_id": "project",
@@ -557,6 +560,9 @@ class RecoveryTests(unittest.TestCase):
         approved = binding_digest(row, old)
         new = copy.deepcopy(old)
         new["current"]["files"]["recovery_store.py"] = source
+        new["current"]["files"]["checkpoint_codec.py"] = (
+            ROOT / "src/collegium_pipeline/checkpoint_codec.py"
+        ).read_text()
         self.assertTrue(store_binding_matches(row, old, approved))
         self.assertTrue(store_binding_matches(row, new, approved))
         self.assertNotEqual(binding_digest(row, new), approved)
@@ -571,6 +577,7 @@ class RecoveryTests(unittest.TestCase):
         for path, value in [
             ("recovery_store.py", source + "\n# unreviewed code\n"),
             ("recovery_scope.json", '{"owner":"another"}'),
+            ("checkpoint_codec.py", "# unreviewed helper"),
         ]:
             changed = copy.deepcopy(new)
             changed["current"]["files"][path] = value

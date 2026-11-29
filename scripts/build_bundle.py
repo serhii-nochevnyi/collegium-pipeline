@@ -412,6 +412,9 @@ def build(config_path, integrations_path, output=DEFAULT_OUTPUT):
     if config.get("recovery_store"):
         recovery = config["recovery_store"]
         write("recovery_store.py", (ROOT / "scripts/recovery_store.py").read_text())
+        write(
+            "checkpoint_codec.py", (ROOT / "src/collegium_pipeline/checkpoint_codec.py").read_text()
+        )
         write("recovery_scope.json", json.dumps({"owner": recovery["owner"]}, sort_keys=True))
         claims["automation/pipeline-recovery-store-v1"] = recovery["automation_id"]
         manifest["automations"].append(
@@ -421,7 +424,7 @@ def build(config_path, integrations_path, output=DEFAULT_OUTPUT):
                 "schedule": "0 0 1 1 *",
                 "notify": "none",
                 "script": {
-                    "files": ["recovery_store.py", "recovery_scope.json"],
+                    "files": ["recovery_store.py", "checkpoint_codec.py", "recovery_scope.json"],
                     "command": "python3 recovery_store.py",
                     "executor": "aranarium",
                     "environment_ref": "custom",
@@ -489,7 +492,7 @@ def build(config_path, integrations_path, output=DEFAULT_OUTPUT):
                 service["recovery_name"],
                 service["recovery_store"],
                 {
-                    "files": ["recovery_store.py", "recovery_scope.json"],
+                    "files": ["recovery_store.py", "checkpoint_codec.py", "recovery_scope.json"],
                     "command": "python3 recovery_store.py",
                     "secrets": ["PIPELINE_CONTROL_KEY"],
                 },
@@ -537,6 +540,10 @@ def build(config_path, integrations_path, output=DEFAULT_OUTPUT):
         prefix = "investigation-recovery/"
         write(prefix + "recovery_store.py", (ROOT / "scripts/recovery_store.py").read_text())
         write(
+            prefix + "checkpoint_codec.py",
+            (ROOT / "src/collegium_pipeline/checkpoint_codec.py").read_text(),
+        )
+        write(
             prefix + "recovery_scope.json", json.dumps({"owner": recovery["owner"]}, sort_keys=True)
         )
         manifest["rules"].append(
@@ -571,7 +578,11 @@ def build(config_path, integrations_path, output=DEFAULT_OUTPUT):
             (
                 "pipeline-investigation-recovery-v1",
                 {
-                    "files": [prefix + "recovery_store.py", prefix + "recovery_scope.json"],
+                    "files": [
+                        prefix + "recovery_store.py",
+                        prefix + "checkpoint_codec.py",
+                        prefix + "recovery_scope.json",
+                    ],
                     "command": "cd investigation-recovery && python3 recovery_store.py",
                 },
             ),

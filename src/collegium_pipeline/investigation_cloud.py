@@ -20,7 +20,7 @@ from .recovery import (
     reconcile_existing,
     recovery_owner,
 )
-from .store import Journal
+from .store import CheckpointError, Journal
 from .transport import RemoteError
 
 RECOVERY_SERVICE = "investigate-mcp-recovery-service-v1"
@@ -68,6 +68,17 @@ def recovery_service_checked(engine, root):
         or started
     ):
         raise PolicyError("Recovery cut requires the untouched service research stage")
+
+
+def checkpoint_service_checked(engine, root):
+    doc = engine.load(root)
+    if (
+        doc["state"] != "ready_for_decision"
+        or doc["intake"]["task"]["source_id"] != ("investigate-mcp-recovery-service-v2")
+        or any(e["kind"] == "checkpoint_cut_started" for e in engine.journal.events(root))
+    ):
+        raise PolicyError("Checkpoint cut requires the uncut completed fixed service")
+    return doc
 
 
 def preflight(config, http, sources):
@@ -128,6 +139,7 @@ def dispatch(
         "status": {"action", "operation", "run_id"},
         "tick": {"action", "operation", "run_id", "live"},
         "recovery-hold": {"action", "operation", "run_id", "live"},
+        "checkpoint-hold": {"action", "operation", "run_id", "live"},
         "pause": {"action", "operation", "run_id"},
         "resume": {"action", "operation", "run_id"},
         "repair": {"action", "operation", "run_id"},
@@ -143,7 +155,7 @@ def dispatch(
         raise PolicyError("Unknown investigation operation or event fields")
     if config["broker_enabled"] or config["execution_enabled"]:
         raise PolicyError("Investigation requires disabled installed authority")
-    if operation in {"tick", "recovery-hold"} and event["live"] is not True:
+    if operation in {"tick", "recovery-hold", "checkpoint-hold"} and event["live"] is not True:
         raise PolicyError("Paid investigation dispatch requires explicit live=true")
     identity = hooks["cloud_identity"](environ)
     recovery_owner(config, identity)
@@ -200,11 +212,12 @@ def dispatch(
         with serial_lock(state / "journal.sqlite3"):
             journal = Journal(state / "journal.sqlite3")
             try:
+                checkpoints = Checkpoints(execution, http, key, cache_dir=state)
                 journal.before_effect = WriteAhead(
                     execution,
                     journal,
                     state / "artifacts",
-                    Checkpoints(execution, http, key),
+                    checkpoints,
                     identity,
                 ).save
                 worker_http = (
@@ -240,7 +253,30 @@ def dispatch(
                 else:
                     root = event["run_id"]
                     engine.load(root)
-                    if operation in {"tick", "recovery-hold"}:
+                    if operation == "checkpoint-hold":
+                        checkpoint_service_checked(engine, root)
+                        journal.record(root, "checkpoint_cut_started", identity)
+                        put = checkpoints.put
+
+                        def cut(value, parent):
+                            checkpoint = put(value, parent)
+                            print(
+                                "COLLEGIUM_CHECKPOINT_CUT="
+                                + json.dumps(
+                                    {
+                                        "run_id": root,
+                                        "checkpoint": checkpoint,
+                                        "checkpoint_io": checkpoints.metrics,
+                                    }
+                                ),
+                                flush=True,
+                            )
+                            time.sleep(120)
+                            raise CheckpointError("Committed checkpoint acknowledgment withheld")
+
+                        checkpoints.put = cut
+                        journal.checkpoint({"kind": "tick", "run_id": root})
+                    elif operation in {"tick", "recovery-hold"}:
                         if operation == "recovery-hold":
                             recovery_service_checked(engine, root)
                         reconcile_existing(
@@ -292,6 +328,9 @@ def dispatch(
                             "jira_writes": 0,
                             "github_mutations": 0,
                             "pilot_selected": False,
+                            "checkpoint_io": checkpoints.metrics
+                            if isinstance(checkpoints.metrics, dict)
+                            else {},
                         }
                     ),
                     flush=True,
