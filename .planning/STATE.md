@@ -1,3 +1,20 @@
+# Active DEV MCP investigation — awaiting owner OAuth
+
+2026-11-29. Current request: connect DEV MCP sources and complete a live read-only
+investigate. Prepared exact project connections pipeline-ak-dev, pipeline-grafana-dev
+and atlassian-rovo; all actual discoveries return mcp_authorization_required.
+Owner console sign-ins requested asynchronously. Optional LangfuseDEV needs its
+own LANGFUSE_AUTH. No PROD credentials copied, no native MCP capture or paid
+investigation turns started. Existing completed Git-only and epic roots preserved.
+
+Local DEV catalog/integrations record pending sources with zero tools. DEV Grafana
+environment allowlist + existing invalid-name fixture updated. MCP21/bundle30 tests
+and Ruff pass. Docs/plan/review prepared; authenticated installation/live acceptance
+remain pending. See docs/DEV-MCP-LIVE.md and .planning/DEV-MCP-LIVE-PLAN.md.
+All automations remain paused; no pilot, Jira writes, main merge or effort retest.
+
+--- Previous verified scope and chronological history follow ---
+
 # Current DEV sync and epic — verified 2026-11-29
 
 Latest requested scope complete: DEV installation sync recovered, bundle installed,

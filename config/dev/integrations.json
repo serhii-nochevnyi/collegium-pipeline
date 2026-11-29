@@ -1,6 +1,60 @@
 {
-  "connections": [],
-  "status": [],
-  "bindings": {},
+  "connections": [
+    {
+      "name": "pipeline-ak-dev",
+      "url": "https://agents-knowledge.infrateam-dev.xyz/mcp",
+      "tools": []
+    },
+    {
+      "name": "pipeline-grafana-dev",
+      "url": "https://toolhive.infrateam-dev.xyz/grafana/mcp",
+      "tools": []
+    },
+    {
+      "name": "atlassian-rovo",
+      "url": "https://mcp.atlassian.com/v2/mcp",
+      "tools": []
+    }
+  ],
+  "status": [
+    {
+      "need": "pipeline-ak-dev",
+      "url": "https://agents-knowledge.infrateam-dev.xyz/mcp",
+      "connection_id": "mcpc_1095e45d4b2342b08742d110035f9acc",
+      "state": "needs_auth",
+      "authenticated_discovery": false,
+      "allowed_tools": []
+    },
+    {
+      "need": "pipeline-grafana-dev",
+      "url": "https://toolhive.infrateam-dev.xyz/grafana/mcp",
+      "connection_id": "mcpc_daad7b6d341340e9ba52a6df7e68cc4f",
+      "state": "needs_auth",
+      "authenticated_discovery": false,
+      "allowed_tools": []
+    },
+    {
+      "need": "atlassian-rovo",
+      "url": "https://mcp.atlassian.com/v2/mcp",
+      "connection_id": "mcpc_fae821ed5da54bfa85f70c1e1986d369",
+      "state": "needs_auth",
+      "authenticated_discovery": false,
+      "allowed_tools": []
+    }
+  ],
+  "bindings": {
+    "pipeline-ak-dev": {
+      "target": "project/pipeline-ak-dev",
+      "connection_id": "mcpc_1095e45d4b2342b08742d110035f9acc"
+    },
+    "pipeline-grafana-dev": {
+      "target": "project/pipeline-grafana-dev",
+      "connection_id": "mcpc_daad7b6d341340e9ba52a6df7e68cc4f"
+    },
+    "atlassian-rovo": {
+      "target": "project/atlassian-rovo",
+      "connection_id": "mcpc_fae821ed5da54bfa85f70c1e1986d369"
+    }
+  },
   "role_connections": {}
 }

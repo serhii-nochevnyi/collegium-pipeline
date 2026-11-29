@@ -12,6 +12,8 @@ ENVIRONMENTS = {
     "ak-dev": "DEV",
     "pipeline-ak-dev": "DEV",
     "ak-prod": "PROD",
+    "grafana-dev": "DEV",
+    "pipeline-grafana-dev": "DEV",
     "grafana-prod": "PROD",
     "vmcluster-prod": "PROD",
     "backstage-prod": "PROD",

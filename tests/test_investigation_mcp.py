@@ -258,7 +258,7 @@ class McpEvidenceTests(unittest.TestCase):
     def test_entire_request_set_validates_before_network(self):
         for request in [
             self.observation(environment="PROD"),
-            self.observation(connection="grafana-dev"),
+            self.observation(connection="unreviewed-dev"),
             self.observation(tool="delete_dashboard"),
             self.observation(selector="/invalid~"),
             self.observation(line_limit=True),
