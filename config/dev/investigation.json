@@ -25,7 +25,7 @@
         "effort": "low",
         "reason": "investigation_policy/v1"
       },
-      "approved_agent_digest": "b65e7e4a3a401a66a8278e1d99dcee50e77766810f5af4ba57f3db63f419b793",
+      "approved_agent_digest": "acdf944734d7948c1e7c4c6734f10f1ed874f591bc5a15c1deb46770c5a9e4d7",
       "harness": "claude-code",
       "model_connection_id": "mcn_5762c2a37ea94487aa89a16fd5661241"
     },
@@ -41,7 +41,7 @@
         "effort": "low",
         "reason": "investigation_policy/v1"
       },
-      "approved_agent_digest": "87c09a3e3d3bbacdedf64f1b224a497cb070285d24cac8b72eb4d5f62bb476c2",
+      "approved_agent_digest": "14a368a6d8886b564141f5db1970d920821cf2eddc5f0177d7e221e2c1d6b85d",
       "harness": "claude-code",
       "model_connection_id": "mcn_5762c2a37ea94487aa89a16fd5661241"
     },
@@ -57,7 +57,7 @@
         "effort": "high",
         "reason": "investigation_policy/v1"
       },
-      "approved_agent_digest": "d0350c834048bb8574981acede1561a06705848aa5c19fac662a6a16f4179a4f",
+      "approved_agent_digest": "d261cbded1fbe8bb18fef1a3d6ccb82e27050f976cdc6c6070bcb37c1f511402",
       "harness": "claude-code",
       "model_connection_id": "mcn_5762c2a37ea94487aa89a16fd5661241"
     },
@@ -73,7 +73,7 @@
         "effort": "high",
         "reason": "investigation_policy/v1"
       },
-      "approved_agent_digest": "b96b3b6b8cef641f6a521e385a05a671e96c3899a0c903f32ff7feac74f50a0b",
+      "approved_agent_digest": "a566ac4d4d9661e630dd6e2ea7ab2c1de98428f278830bcf1348ef61a047b2ac",
       "harness": "claude-code",
       "model_connection_id": "mcn_5762c2a37ea94487aa89a16fd5661241"
     },
@@ -89,7 +89,7 @@
         "effort": "max",
         "reason": "investigation_policy/v1"
       },
-      "approved_agent_digest": "ccb3cdc40bf2825026c160ce3440caebca0886cfb7413bcc3f1da15fc3a49907",
+      "approved_agent_digest": "7a3b79cc311a37289702ab904a15b6b0e60eb5364f94f55e7a4ebec3181b2b35",
       "harness": "claude-code",
       "model_connection_id": "mcn_5762c2a37ea94487aa89a16fd5661241"
     },
@@ -105,7 +105,7 @@
         "effort": "high",
         "reason": "investigation_policy/v1"
       },
-      "approved_agent_digest": "812c569d34f1be8800afae5b825ba59f0b8ede3749e22d00f7fc2bd02b1f5687",
+      "approved_agent_digest": "9c29346a30ec05760fba08679aa3611b628d52f8e269ad37f4609c1eb60b3f6a",
       "harness": "claude-code",
       "model_connection_id": "mcn_5762c2a37ea94487aa89a16fd5661241"
     },
@@ -121,7 +121,7 @@
         "effort": "high",
         "reason": "investigation_policy/v1"
       },
-      "approved_agent_digest": "ed08961875e514530e9a2a396cbb25a14fd493b6f6e51bc2e3aeac63cdab66cf",
+      "approved_agent_digest": "26fb0e08fdc076ef28d99fc8f74f31a2b0a2162941fa81a2a636072fdc5c6a02",
       "harness": "claude-code",
       "model_connection_id": "mcn_5762c2a37ea94487aa89a16fd5661241"
     },
@@ -137,7 +137,7 @@
         "effort": "max",
         "reason": "investigation_policy/v1"
       },
-      "approved_agent_digest": "0fbf125663bc74a9c5233abb7c12f88f5db52ab50b16b817df63c7282d0b2747",
+      "approved_agent_digest": "975e84015ae0a6060869d53a83192fb81cf2b99d148c05cc52f637a4ebad2f35",
       "harness": "claude-code",
       "model_connection_id": "mcn_5762c2a37ea94487aa89a16fd5661241"
     },
@@ -153,7 +153,7 @@
         "effort": "high",
         "reason": "investigation_policy/v1"
       },
-      "approved_agent_digest": "f6dd056a65a7eba3f6117b45701dd055b4ea162902274cd6a821ff7bab2cddd6",
+      "approved_agent_digest": "b03b92755ffa9f2b0374e728e47511ace42b205a3890cc8bea82634338862adf",
       "harness": "claude-code",
       "model_connection_id": "mcn_5762c2a37ea94487aa89a16fd5661241"
     },
@@ -169,7 +169,7 @@
         "effort": "max",
         "reason": "investigation_policy/v1"
       },
-      "approved_agent_digest": "a9e11cd23dea4d5ce9328eaaa6f7c053d665ca3b64ad2a7590d4fffdaf503510",
+      "approved_agent_digest": "38316b4aa1f3c03919df7ac2b205646dd3a50d18516e5572b5934221b47c2056",
       "harness": "claude-code",
       "model_connection_id": "mcn_5762c2a37ea94487aa89a16fd5661241"
     }
@@ -223,12 +223,12 @@
   "broker_allow_paused_triggers": true,
   "native_broker": {
     "automation_id": "aut_d6b094e1b64949fca3391a72a4de8709",
-    "approved_digest": "69c2af9652f3928b343ae5a69ce070180529a6d7e7708c1512c31d1bd441dc22"
+    "approved_digest": "f5a90ea833d95738ed54248bfcc267d46066910a947eeb8e85ad9985aea65d94"
   },
   "recovery_store": {
     "automation_id": "aut_03bc71a48d1b4fb8ad56919b54ee1421",
     "owner": "aut_3195601070a74fa087f40cb1177c322f",
-    "approved_digest": "5a2069c60b0899e3324dc5ab272a119ee303c90f567dc5f784805cf400a6431c"
+    "approved_digest": "b05487af9d944bd1dc6a85721fcb9b3b55051ab65bfcf2995aaa5585966df43d"
   },
   "investigation": {
     "schema_version": "investigation-policy/v1",
