@@ -68,7 +68,7 @@ def main():
             )
         )
         return
-    http = local_platform()
+    http = local_platform(server=config["server"])
     rows, _ = http.request("GET", "/api/automations?project_id=" + config["project_id"])
     existing = [r for r in rows["automations"] if r["name"] == body["name"]]
     if len(existing) > 1:

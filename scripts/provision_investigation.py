@@ -28,9 +28,15 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--apply", action="store_true")
     parser.add_argument("--refresh", action="store_true")
+    parser.add_argument("--base-config", default=str(ROOT / "config/claude-service.json"))
+    parser.add_argument("--config", help="Investigation settings; defaults beside base config")
     args = parser.parse_args()
-    base = load_config(ROOT / "config/claude-service.json")
-    path = ROOT / "config/investigation.json"
+    base = load_config(args.base_config)
+    path = (
+        Path(args.config)
+        if args.config
+        else Path(args.base_config).resolve().parent / "investigation.json"
+    )
     if not args.apply and not args.refresh:
         print(
             json.dumps(
@@ -45,7 +51,7 @@ def main():
             )
         )
         return
-    http = local_platform()
+    http = local_platform(server=base["server"])
     if args.refresh:
         config = load_config(path)
         previous = json.loads(path.read_text())
@@ -66,7 +72,7 @@ def main():
             row, _ = http.request("GET", "/api/agents/" + binding["agent_id"])
             selection = binding["selection"]
             if (
-                row.get("model") != selection["model"]
+                row.get("model") != binding["api_model"]
                 or row.get("config", {}).get("effort") != selection["effort"]
                 or row.get("model_connection_id") != base["model_connection_id"]
                 or row.get("harness") != "claude-code"
@@ -129,6 +135,9 @@ def main():
         expected_files = {
             "investigation-recovery/recovery_store.py": (
                 ROOT / "scripts/recovery_store.py"
+            ).read_text(),
+            "investigation-recovery/checkpoint_codec.py": (
+                ROOT / "src/collegium_pipeline/checkpoint_codec.py"
             ).read_text(),
             "investigation-recovery/recovery_scope.json": json.dumps(
                 {"owner": recovery["owner"]}, sort_keys=True
@@ -211,6 +220,9 @@ def main():
         "investigation-recovery/recovery_store.py": (
             ROOT / "scripts/recovery_store.py"
         ).read_text(),
+        "investigation-recovery/checkpoint_codec.py": (
+            ROOT / "src/collegium_pipeline/checkpoint_codec.py"
+        ).read_text(),
         "investigation-recovery/recovery_scope.json": json.dumps(
             {"owner": controller["id"]}, sort_keys=True
         ),
@@ -250,8 +262,19 @@ def main():
             "source_paths": ["src/collegium_pipeline/", "tests/", "docs/", "README.md", "SPEC.md"],
         },
     )
-    identity = command_json(["lap", "whoami", "--json"])
-    agents = command_json(["lap", "agents", "ls", "--project", base["project_id"], "--json"])
+    identity = command_json(["lap", "--server", base["server"], "whoami", "--json"])
+    agents = command_json(
+        [
+            "lap",
+            "--server",
+            base["server"],
+            "agents",
+            "ls",
+            "--project",
+            base["project_id"],
+            "--json",
+        ]
+    )
     rows = agents["agents"] if isinstance(agents, dict) else agents
     old = load_config(path) if path.exists() else None
     for selection in variants():
@@ -265,9 +288,11 @@ def main():
             "space_id": base["space_id"],
             "project_id": base["project_id"],
             "runtime": "aranarium-aws",
-            "environment": "penv_abd958a7f24748afbd55ae6580112147",
+            "environment": "project-default",
             "harness": "claude-code",
-            "model": selection.model,
+            "model": "anthropic/claude-" + selection.model + "-5-5"
+            if base["model_connection"] == "platform/litellm"
+            else selection.model,
             "model_connection": base["model_connection"],
             "max_runtime_minutes": 5,
             "system": (ROOT / "agents/investigation-worker.md").read_text()
@@ -304,7 +329,7 @@ def main():
             "project_id": base["project_id"],
             "runtime": "aranarium-aws",
             "environment_id": "base",
-            "api_model": selection.model,
+            "api_model": body["model"],
             "selection": asdict(selection),
             "approved_agent_digest": agent_digest(row),
             "harness": "claude-code",

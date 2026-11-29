@@ -240,9 +240,14 @@ def runtime_evidence(observation: dict, binding, *, session_id, turn_id):
         if not isinstance(models, dict) or len(models) != 1:
             raise PolicyError("Claude served-model telemetry is absent or ambiguous")
         served = next(iter(models))
-        if not served.startswith("claude-" + binding.api_model + "-") or process[
-            "effort"
-        ] not in CLAUDE_EFFORT_LEVELS.get(served, set()):
+        served_name = served.split("/")[-1]
+        alias = binding.api_model.split("/")[-1]
+        matches = (
+            served_name == alias
+            if alias.startswith("claude-")
+            else served_name.startswith("claude-" + alias + "-")
+        )
+        if not matches or process["effort"] not in CLAUDE_EFFORT_LEVELS.get(served_name, set()):
             raise PolicyError("Claude served model or its effort support is not approved")
         evidence.update(
             served_model=served,

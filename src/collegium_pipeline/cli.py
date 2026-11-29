@@ -126,8 +126,13 @@ def main(argv=None, *, recovery=None):
                         coordinator = Delivery(
                             config,
                             journal,
-                            github_broker(config, local_platform(), journal, args.run_id),
-                            local_platform(),
+                            github_broker(
+                                config,
+                                local_platform(server=config["server"]),
+                                journal,
+                                args.run_id,
+                            ),
+                            local_platform(server=config["server"]),
                             args.artifacts,
                         )
                         if recovery is not None:
@@ -168,7 +173,9 @@ def main(argv=None, *, recovery=None):
                     raise ValueError("Timeout must be positive")
                 Path(args.journal).parent.mkdir(mode=0o700, parents=True, exist_ok=True)
                 journal = Journal(args.journal)
-                runner = Runner(config, journal, local_platform(), args.artifacts)
+                runner = Runner(
+                    config, journal, local_platform(server=config["server"]), args.artifacts
+                )
                 try:
                     run_id = args.run_id or runner.prepare_readiness(args.task_id)
                     deadline = time.monotonic() + args.timeout

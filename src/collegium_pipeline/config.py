@@ -5,6 +5,7 @@ import math
 import re
 from pathlib import Path
 
+from .credentials import DEV_SERVER, MCP_ENDPOINTS
 from .domain import PolicyError, digest
 
 FIELDS = {
@@ -95,14 +96,20 @@ def load_config(path: str | Path) -> dict:
         raise PolicyError("Unknown model policy")
     if config.get("model_policy") == "claude" and (
         not isinstance(config.get("model_connection"), str)
-        or not config["model_connection"].startswith("project/")
+        or not (
+            config["model_connection"].startswith("project/")
+            or (
+                config.get("server") == DEV_SERVER
+                and config["model_connection"] == "platform/litellm"
+            )
+        )
         or not isinstance(config.get("model_connection_id"), str)
         or not config["model_connection_id"].startswith("mcn_")
     ):
         raise PolicyError("Claude requires an explicit project model connection and identity")
-    if config.get("server") != "https://agentic-platform.infrateam.xyz":
+    if config.get("server") not in MCP_ENDPOINTS:
         raise PolicyError("No credentials are forwarded to an unverified server")
-    if config.get("mcp_endpoint") != "https://agentic-platform-mcp.infrateam.xyz/mcp":
+    if config.get("mcp_endpoint") != MCP_ENDPOINTS[config["server"]]:
         raise PolicyError("Unverified Collegium MCP endpoint")
     for field in ("space_id", "project_id", "github_connection_id", "repository", "base_branch"):
         if not isinstance(config.get(field), str) or not config[field].strip():

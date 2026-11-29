@@ -31,7 +31,17 @@ def doctor(config: dict) -> dict:
         return {"user_id": row["user_id"], "space_grant": True}
 
     def project():
-        data = command_json(["lap", "projects", "--space", config["space_id"], "--json"])
+        data = command_json(
+            [
+                "lap",
+                "--server",
+                config["server"],
+                "projects",
+                "--space",
+                config["space_id"],
+                "--json",
+            ]
+        )
         row = next((r for r in data["projects"] if r["id"] == config["project_id"]), None)
         if row is None or row.get("archived"):
             raise ValueError("Configured project is unavailable or archived")
@@ -48,6 +58,8 @@ def doctor(config: dict) -> dict:
         row = command_json(
             [
                 "lap",
+                "--server",
+                config["server"],
                 "github-connections",
                 "check",
                 "https://github.com/" + config["repository"],
@@ -65,7 +77,7 @@ def doctor(config: dict) -> dict:
         return {"access": "read" if profile == "readiness" else "contributor"}
 
     def workers():
-        http = local_platform()
+        http = local_platform(server=config["server"])
         for role in config["workers"]:
             if ":" in role:
                 base, effort = role.split(":", 1)
@@ -108,7 +120,9 @@ def doctor(config: dict) -> dict:
     if config.get("broker_transport") == "collegium_script":
         check(
             "broker_managed_scope",
-            lambda: ScriptTransport(config, local_platform(), None, None).scope(),
+            lambda: ScriptTransport(
+                config, local_platform(server=config["server"]), None, None
+            ).scope(),
         )
     elif "broker_enabled" in config:
         check(

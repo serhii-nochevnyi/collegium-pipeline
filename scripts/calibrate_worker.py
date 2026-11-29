@@ -31,7 +31,7 @@ def calibrate(config, role, journal, artifact_directory, output, *, attempt="v1"
     )
     run_id = journal.admit(task, config_digest(config), purpose="calibration")
     run = journal.get(run_id)
-    platform = Collegium(local_platform())
+    platform = Collegium(local_platform(server=config["server"]))
     launches = [e["data"] for e in journal.events(run_id) if e["kind"] == "launched"]
     if run["state"] == "calibration_passed":
         receipt = {"run_id": run_id, **launches[-1]}

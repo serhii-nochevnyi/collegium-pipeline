@@ -16,7 +16,7 @@ from collegium_pipeline.store import Journal
 
 
 def publish(config, journal, artifacts, receipt_directory, output):
-    http = local_platform()
+    http = local_platform(server=config["server"])
     workers = {}
     for role in config["workers"]:
         receipt = json.loads(

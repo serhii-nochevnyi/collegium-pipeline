@@ -232,6 +232,20 @@ class ClaudeTests(unittest.TestCase):
     def test_claude_dispatch_is_explicit(self):
         self.dispatch(self.agent, self.binding)
 
+    def test_gateway_model_id_keeps_logical_route_and_native_stage_evidence(self):
+        from dataclasses import replace
+
+        api_model = "anthropic/claude-opus-5-5"
+        binding = replace(self.binding, api_model=api_model)
+        observed = copy.deepcopy(self.observation)
+        observed["events"][2]["content"] = observed["events"][2]["content"].replace(
+            '"model": "opus"', '"model": "' + api_model + '"'
+        )
+        observed["events"][-1]["usage"]["models"] = {api_model: {}}
+        proof = runtime_evidence(observed, binding, session_id="session", turn_id="turn")
+        self.assertEqual(proof["model"], "opus")
+        self.assertEqual(proof["served_model"], api_model)
+
     def test_claude_fixer_escalates_without_losing_private_connection(self):
         profile = {
             "model_policy": "claude",

@@ -17,9 +17,20 @@ ROLES = ("planner", "plan_reviewer", "executor", "code_reviewer", "fixer", "sent
 def provision(config_path, readiness=False, version=2, broker_workers=False):
     path = Path(config_path)
     config = load_config(path)
-    http = local_platform()
-    identity = command_json(["lap", "whoami", "--json"])
-    listing = command_json(["lap", "agents", "ls", "--project", config["project_id"], "--json"])
+    http = local_platform(server=config["server"])
+    identity = command_json(["lap", "--server", config["server"], "whoami", "--json"])
+    listing = command_json(
+        [
+            "lap",
+            "--server",
+            config["server"],
+            "agents",
+            "ls",
+            "--project",
+            config["project_id"],
+            "--json",
+        ]
+    )
     known = {a["name"]: a for a in listing["agents"]}
     system = (Path(__file__).resolve().parents[1] / "agents/worker.md").read_text()
     bindings = {}
@@ -47,9 +58,15 @@ def provision(config_path, readiness=False, version=2, broker_workers=False):
             "project_id": config["project_id"],
             "space_id": config["space_id"],
             "runtime": "aranarium-aws",
-            "environment": "penv_abd958a7f24748afbd55ae6580112147",
+            "environment": "project-default",
             "harness": "claude-code" if claude else "codex",
-            "model": selection.model if claude else "openai/" + selection.model,
+            "model": (
+                "anthropic/claude-" + selection.model + "-5-5"
+                if config.get("model_connection") == "platform/litellm"
+                else selection.model
+            )
+            if claude
+            else "openai/" + selection.model,
             "model_connection": config["model_connection"] if claude else "platform/litellm",
             "system": (
                 (Path(__file__).resolve().parents[1] / "agents/claude-worker.md").read_text()

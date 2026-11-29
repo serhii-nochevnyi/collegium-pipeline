@@ -40,8 +40,8 @@ def validate_catalog(catalog):
         or catalog["schema_version"] != "investigation-mcp/v1"
     ):
         raise PolicyError("Invalid MCP evidence catalog")
-    if set(catalog["sources"]) != set(ENVIRONMENTS):
-        raise PolicyError("MCP evidence requires the six reviewed connection identities")
+    if set(catalog["sources"]) - set(ENVIRONMENTS):
+        raise PolicyError("MCP evidence contains an unreviewed connection name")
     for name, row in catalog["sources"].items():
         if (
             set(row) != {"connection_id", "server_id", "url", "environment", "tools"}

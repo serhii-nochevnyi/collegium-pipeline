@@ -10,6 +10,7 @@ import zipfile
 from pathlib import Path
 
 from collegium_pipeline.config import load_config
+from collegium_pipeline.credentials import DEV_SERVER
 from collegium_pipeline.domain import PolicyError, digest
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -47,15 +48,31 @@ def validate_integrations(integrations):
             raise PolicyError(f"MCP role {role} names an undeclared connection")
 
 
-def build(config_path, integrations_path, output=DEFAULT_OUTPUT):
+def build(config_path, integrations_path, output=None, *, profiles_dir=None):
     config = load_config(config_path)
+    profiles = (
+        Path(profiles_dir) if profiles_dir is not None else Path(config_path).resolve().parent
+    )
     integrations = json.loads(Path(integrations_path).read_text())
     validate_integrations(integrations)
     # Collegium rejects an empty manifest toolset; absence means every tool.
     # Keep pending needs in the catalog, outside agent grants and manifest bindings.
     connections = [c for c in integrations["connections"] if c["tools"]]
     active_needs = {c["name"] for c in connections}
-    output = Path(output)
+    model_need = (
+        "claude-dev"
+        if config["model_connection"] == "platform/litellm"
+        else "claude-code-subscription"
+    )
+    output = (
+        Path(output)
+        if output is not None
+        else (
+            ROOT / ".github/lap/collegium-pipeline-dev"
+            if config["server"] == DEV_SERVER
+            else DEFAULT_OUTPUT
+        )
+    )
     output.mkdir(parents=True, exist_ok=True)
     files = {}
 
@@ -82,9 +99,9 @@ def build(config_path, integrations_path, output=DEFAULT_OUTPUT):
                 "name": name,
                 "system_file": prompt_path,
                 "harness": "claude-code",
-                "model": selection["model"],
+                "model": binding["api_model"],
                 "effort": selection["effort"],
-                "model_connection": "claude-code-subscription",
+                "model_connection": model_need,
                 "max_runtime_minutes": 5,
                 "rules": ["pipeline-quality"],
                 "repositories": [
@@ -154,7 +171,7 @@ def build(config_path, integrations_path, output=DEFAULT_OUTPUT):
     }
     # Generated runtime data stays compact within the executor's code.files ceiling.
     write("controller/settings.json", json.dumps(settings, sort_keys=True, separators=(",", ":")))
-    policy = json.loads((ROOT / "config/epic-policy.json").read_text())
+    policy = json.loads((profiles / "epic-policy.json").read_text())
     working = policy.pop("working_broker", None)
     if set(policy) != {"epic", "scheduling"}:
         raise PolicyError("Epic policy cannot override worker, repository or execution authority")
@@ -193,7 +210,7 @@ def build(config_path, integrations_path, output=DEFAULT_OUTPUT):
         json.dumps(epic_settings, sort_keys=True, separators=(",", ":")),
     )
     load_config(output / "controller/epic-settings.json")
-    service_path = ROOT / "config/epic-service.json"
+    service_path = profiles / "epic-service.json"
     service = json.loads(service_path.read_text()) if service_path.exists() else None
     if service:
         from collegium_pipeline.epic_service import paths
@@ -218,15 +235,21 @@ def build(config_path, integrations_path, output=DEFAULT_OUTPUT):
         )
         load_config(output / "controller/epic-service-settings.json")
         script_files.append("controller/epic-service-settings.json")
-        archived = ROOT / "config/epic-service-v1-settings.json"
+        archived = profiles / "epic-service-v1-settings.json"
         if archived.exists():
             write("controller/epic-service-v1-settings.json", archived.read_text())
             load_config(output / "controller/epic-service-v1-settings.json")
             script_files.append("controller/epic-service-v1-settings.json")
-    investigation_path = ROOT / "config/investigation.json"
+    investigation_path = profiles / "investigation.json"
     investigation = load_config(investigation_path) if investigation_path.exists() else None
     if investigation:
         from collegium_pipeline.investigation_policy import binding_key, variants
+
+        if any(
+            investigation[k] != config[k]
+            for k in ("server", "space_id", "project_id", "github_connection_id", "repository")
+        ):
+            raise PolicyError("Investigation profile must belong to the same platform project")
 
         if set(investigation["workers"]) != {binding_key(s) for s in variants()}:
             raise PolicyError("Investigation requires every immutable model/effort variant")
@@ -262,9 +285,9 @@ def build(config_path, integrations_path, output=DEFAULT_OUTPUT):
                     "name": name,
                     "system_file": prompt,
                     "harness": "claude-code",
-                    "model": selection.model,
+                    "model": binding["api_model"],
                     "effort": selection.effort,
-                    "model_connection": "claude-code-subscription",
+                    "model_connection": model_need,
                     "max_runtime_minutes": 5,
                     "rules": ["pipeline-investigation-quality"],
                     "mcp_servers": [],
@@ -317,8 +340,8 @@ def build(config_path, integrations_path, output=DEFAULT_OUTPUT):
         "rules": [{"name": "pipeline-quality", "file": "rules/quality.md"}],
         "model_connections": [
             {
-                "name": "claude-code-subscription",
-                "description": "Owner's private Claude subscription; never the shared gateway",
+                "name": model_need,
+                "description": "Configured Claude connection: " + config["model_connection"],
             }
         ],
         "connections": connections,
@@ -518,7 +541,7 @@ def build(config_path, integrations_path, output=DEFAULT_OUTPUT):
         recovery = investigation["recovery_store"]
         from collegium_pipeline.investigation_mcp import validate_catalog
 
-        mcp_catalog = json.loads((ROOT / "config/investigation-mcp.json").read_text())
+        mcp_catalog = json.loads((profiles / "investigation-mcp.json").read_text())
         validate_catalog(mcp_catalog)
         for name, pinned in mcp_catalog["sources"].items():
             connection = next((c for c in connections if c["name"] == name), None)
@@ -629,6 +652,13 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--config", default="config/claude-service.json")
     parser.add_argument("--integrations", default="config/integrations.json")
-    parser.add_argument("--output", default=str(DEFAULT_OUTPUT))
+    parser.add_argument("--output", help="Defaults to a separate DEV or PROD bundle folder")
+    parser.add_argument(
+        "--profiles-dir", help="Epic/investigation profiles; defaults to the config folder"
+    )
     args = parser.parse_args()
-    print(json.dumps(build(args.config, args.integrations, args.output)))
+    print(
+        json.dumps(
+            build(args.config, args.integrations, args.output, profiles_dir=args.profiles_dir)
+        )
+    )

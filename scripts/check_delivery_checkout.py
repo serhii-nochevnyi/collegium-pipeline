@@ -42,7 +42,7 @@ def main():
     )
     root = journal.admit(task, config_digest(config), purpose="calibration")
     artifacts = Artifacts(folder / "delivery-diagnostic-artifacts")
-    jobs = NativeJobs(config, journal, local_platform(), artifacts)
+    jobs = NativeJobs(config, journal, local_platform(server=config["server"]), artifacts)
     bound = [e["data"] for e in journal.events(root) if e["kind"] == "checkout_revision"]
     if not bound:
         head = Github(config["repository"]).read("/commits/" + config["base_branch"])["sha"]

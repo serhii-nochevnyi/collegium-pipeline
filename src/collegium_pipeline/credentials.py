@@ -10,6 +10,10 @@ from .transport import JsonHttp
 
 SERVER = "https://agentic-platform.infrateam.xyz"
 DEV_SERVER = "https://agentic-platform.infrateam-dev.xyz"
+MCP_ENDPOINTS = {
+    SERVER: "https://agentic-platform-mcp.infrateam.xyz/mcp",
+    DEV_SERVER: "https://agentic-platform-mcp.infrateam-dev.xyz/mcp",
+}
 
 
 def local_platform(timeout=150, *, server=SERVER):

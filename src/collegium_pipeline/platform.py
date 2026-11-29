@@ -87,6 +87,8 @@ class Collegium:
         aliases = {selection.model}
         if binding.harness == "codex":
             aliases.add("openai/" + selection.model)
+        elif selection.model in {"sonnet", "opus"}:
+            aliases.add("anthropic/claude-" + selection.model + "-5-5")
         if binding.api_model not in aliases:
             raise PolicyError("Worker model alias is not approved")
         if binding.harness == "claude-code" and not binding.model_connection_id:

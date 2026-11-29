@@ -2,6 +2,11 @@
 
 Source and bundle repository: [serhii-nochevnyi/collegium-pipeline](https://github.com/serhii-nochevnyi/collegium-pipeline). No product pilot or Jira ticket has been selected.
 
+Active development targets **Collegium DEV**. Profiles and bundle sources are separate
+from the installed PROD version; effort is accepted and normal end-to-end service
+flows take priority. See [DEV setup and next acceptance](docs/DEV.md). Automations
+stay paused and the product pilot remains deferred.
+
 The controller coordinates stage workers, model/effort policy, durable receipts, independent review and a separate GitHub App PR broker. It is packaged with its workers as a Collegium **Bundle**, whose source is [.github/lap/collegium-pipeline](.github/lap/collegium-pipeline). Separate lanes handle single tickets, dependency-aware epic delivery and read-only investigation with bounded parallel research.
 
 Eight Claude Code variants use the owner's existing private `project/claude-code-subscription`. All eight passed live model/effort calibration, including Sonnet low/high/medium and Opus high/max; Claude also passed an exact private-repository checkout. Historical Codex profiles and reports are retained separately.

@@ -17,11 +17,18 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--config", default="config/claude-service.json")
     parser.add_argument("--apply", action="store_true")
+    parser.add_argument("--owner", help="Controller automation ID that owns this store")
     args = parser.parse_args()
     config = load_config(args.config)
+    owner = args.owner or config.get("recovery_store", {}).get("owner")
+    if not owner:
+        if config["server"] != "https://agentic-platform.infrateam.xyz":
+            parser.error("--owner is required for a new DEV recovery store")
+        owner = OWNER
     files = {
         "recovery_store.py": (ROOT / "scripts/recovery_store.py").read_text(),
-        "recovery_scope.json": json.dumps({"owner": OWNER}, sort_keys=True),
+        "checkpoint_codec.py": (ROOT / "src/collegium_pipeline/checkpoint_codec.py").read_text(),
+        "recovery_scope.json": json.dumps({"owner": owner}, sort_keys=True),
     }
     body = {
         "name": "pipeline-recovery-store-v1",
@@ -44,7 +51,7 @@ def main():
                 {
                     "name": body["name"],
                     "status": "paused",
-                    "owner": OWNER,
+                    "owner": owner,
                     "repositories": [],
                     "secrets": body["secrets"],
                     "applied": False,
@@ -52,7 +59,7 @@ def main():
             )
         )
         return
-    http = local_platform()
+    http = local_platform(server=config["server"])
     found, _ = http.request("GET", "/api/automations?project_id=" + config["project_id"])
     found = [r for r in found["automations"] if r["name"] == body["name"]]
     if len(found) > 1:
@@ -66,7 +73,7 @@ def main():
         raise PolicyError("Checkpoint service differs; review an explicit update")
     binding = {
         "automation_id": row["id"],
-        "owner": OWNER,
+        "owner": owner,
         "approved_digest": binding_digest(row, code),
     }
     if config.get("recovery_store") and config["recovery_store"] != binding:
