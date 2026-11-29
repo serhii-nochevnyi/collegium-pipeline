@@ -5,7 +5,7 @@ import os
 import sys
 from pathlib import Path
 
-_BUNDLE_RUNTIME_SHA256 = "12610a17b96f501b66e478c85eca503c3ce028d4e0a4c2c4ac142a50da01e6c6"
+_BUNDLE_RUNTIME_SHA256 = "c15510d2810b9f97c133b303e245b4bbf8300ece907040829de36b7e1e7f2a11"
 _BUNDLE_RUNTIME = None
 
 
@@ -55,32 +55,44 @@ def verify_control(config, integrations, http):
     from collegium_pipeline.platform import agent_digest
 
     needs = {s["need"]: s for s in integrations["status"] if s["allowed_tools"]}
-    for binding in config["workers"].values():
+    verified = set()
+    for role, binding in config["workers"].items():
+        role_needs = needs
+        if "role_connections" in integrations:
+            role_needs = {
+                name: needs[name]
+                for name in integrations["role_connections"].get(role.split(":", 1)[0], [])
+                if name in needs
+            }
         agent, _ = http.request("GET", "/api/agents/" + binding["agent_id"])
         if agent_digest(agent) != binding["approved_agent_digest"]:
             raise PolicyError("Installed worker differs from the refreshed binding")
         refs = agent.get("references", {}).get("mcp", [])
-        if len(refs) != len(needs) or any(
-            r["name"] not in needs
+        if len(refs) != len(role_needs) or any(
+            r["name"] not in role_needs
             or r["level"] != "project"
-            or r["id"] != needs[r["name"]]["connection_id"]
+            or r["id"] != role_needs[r["name"]]["connection_id"]
             for r in refs
         ):
             raise PolicyError("Installed MCP connection identities differ")
         toolsets = [t for t in agent["config"].get("tools", []) if t["type"] == "mcp_toolset"]
-        if len(toolsets) != len(needs) or any(
-            t["mcp_server_name"] not in needs
+        if len(toolsets) != len(role_needs) or any(
+            t["mcp_server_name"] not in role_needs
             or t["default_config"] != {"enabled": False}
             or t["configs"]
-            != {name: {"enabled": True} for name in needs[t["mcp_server_name"]]["allowed_tools"]}
+            != {
+                name: {"enabled": True}
+                for name in role_needs[t["mcp_server_name"]]["allowed_tools"]
+            }
             for t in toolsets
         ):
             raise PolicyError("Installed MCP tool ceilings differ")
+        verified.update(role_needs)
     ScriptTransport(config, http, None, None).scope()
     return {
         "control_key_valid": True,
         "worker_bindings_verified": len(config["workers"]),
-        "mcp_connections_verified": len(needs),
+        "mcp_connections_verified": len(verified),
         "app_broker_scope_verified": True,
         "agent_started": False,
         "execution_enabled": config["execution_enabled"],

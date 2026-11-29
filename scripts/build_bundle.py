@@ -218,7 +218,7 @@ def build(config_path, integrations_path, output=None, *, profiles_dir=None):
             native_broker=service["native_broker"],
             recovery_store=service["recovery_store"],
             epic_service_test={
-                "hold_seconds": 120,
+                "hold_seconds": service.get("hold_seconds", 120),
                 **{k: service[k] for k in ("suite_id", "baseline", "main_sha", "expires_at")},
                 "revision": service.get("revision", 1),
             },
@@ -300,7 +300,7 @@ def build(config_path, integrations_path, output=None, *, profiles_dir=None):
     runtime_integrations = {
         k: v
         for k, v in integrations.items()
-        if k not in {"bindings", "role_connections", "connections"}
+        if k not in {"bindings", "connections"}
     }
     runtime_integrations["status"] = [
         {k: v for k, v in row.items() if k not in {"title", "reason", "auth_type"}}

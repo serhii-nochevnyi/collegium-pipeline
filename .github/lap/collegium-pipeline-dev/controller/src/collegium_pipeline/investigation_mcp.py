@@ -10,6 +10,7 @@ from .domain import PolicyError, digest
 ENVIRONMENTS = {
     "atlassian-rovo": "SHARED",
     "ak-dev": "DEV",
+    "pipeline-ak-dev": "DEV",
     "ak-prod": "PROD",
     "grafana-prod": "PROD",
     "vmcluster-prod": "PROD",
