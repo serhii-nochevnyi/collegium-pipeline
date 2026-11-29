@@ -60,12 +60,26 @@ print("COLLEGIUM_CHECKOUT="+json.dumps(out,sort_keys=True))
             "import base64,hashlib,json,subprocess,tempfile",
         )
         script = script.replace(
+            "results=[]\n",
+            "import os\nfrom pathlib import Path\n"
+            "run_env=dict(os.environ)\nsetup=None\n"
+            'if (Path(d)/"uv.lock").is_file() and (Path(d)/"pyproject.toml").is_file():\n'
+            ' setup_argv=["uv","sync","--locked"]\n'
+            " subprocess.run(setup_argv,cwd=d,timeout=120,check=True,\n"
+            "  stdout=subprocess.PIPE,stderr=subprocess.STDOUT)\n"
+            ' run_env["PATH"]=str(Path(d)/".venv/bin")+os.pathsep+run_env.get("PATH","")\n'
+            ' setup={"argv":setup_argv,"environment":".venv"}\n'
+            "results=[]\n",
+            1,
+        )
+        script = script.replace(
             "  r=subprocess.run(argv,cwd=d,timeout=120,check=False)\n"
             '  results.append({"argv":argv,"exit_code":r.returncode})',
             "  with tempfile.NamedTemporaryFile(\n"
             '   prefix="collegium-validation-",delete=False) as log:\n'
             "   try:\n    r=subprocess.run(\n"
-            "     argv,cwd=d,timeout=120,check=False,stdout=log,stderr=subprocess.STDOUT)\n"
+            "     argv,cwd=d,env=run_env,timeout=120,check=False,\n"
+            "     stdout=log,stderr=subprocess.STDOUT)\n"
             "    code=r.returncode\n"
             "   except subprocess.TimeoutExpired:\n    code=124\n"
             "   log.flush()\n   name=log.name\n"
@@ -75,6 +89,10 @@ print("COLLEGIUM_CHECKOUT="+json.dumps(out,sort_keys=True))
             "    checksum.update(chunk)\n    size+=len(chunk)\n"
             '  results.append({"argv":argv,"exit_code":code,"log_path":name,\n'
             '   "log_bytes":size,"log_sha256":checksum.hexdigest()})',
+        )
+        script = script.replace(
+            'out={"head":actual,"directory":d,"results":results}',
+            'out={"head":actual,"directory":d,"results":results,"dependency_setup":setup}',
         )
     if hold_seconds:
         if (
