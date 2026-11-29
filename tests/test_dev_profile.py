@@ -55,7 +55,7 @@ class DevProfileTests(unittest.TestCase):
             self.assertEqual(result["automations"], 2)
             manifest = json.loads((output / "lap.yaml").read_text())
             self.assertTrue(all(a["start"] == "paused" for a in manifest["automations"]))
-            self.assertTrue(all(a["model_connection"] == "claude-dev" for a in manifest["agents"]))
+            self.assertTrue(all(a["model_connection"] == "litellm" for a in manifest["agents"]))
             self.assertTrue(
                 all(a["model"].startswith("anthropic/claude-") for a in manifest["agents"])
             )

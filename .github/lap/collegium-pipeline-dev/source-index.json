@@ -70,7 +70,7 @@
     "investigation-recovery/recovery_store.py": "648413307962319c780ce2dea822c91435a531901f7e106d9aad29e24a6a9316",
     "investigation-recovery/checkpoint_codec.py": "b7f846a0b127b4da8d1fea69b85e1e03fd87fe5fadb2a01b0ef261ef80d26ed5",
     "investigation-recovery/recovery_scope.json": "57b5a9cb262d6ebfc03551dbd10b3b46d98cf5324257ce022a3d0ee71bd27c7f",
-    "lap.yaml": "d10b40e9f0921eecd11ee38b4200866af0e39ede82e57f71ba6f6105cad59079",
+    "lap.yaml": "75600595f5beaaab8a8dad7cee8b126a6542512a1466aa4f0a6d562bf4f37570",
     "claims.json": "5d78ec56b4563f7dfd8625bd793cd6ef763918b55d0b0e10df0e542bb8fa61c2"
   },
   "controller_config_digest": "ff94b402dd1a7dabcbe30e343a9bb41afcf9b1a5d0405ce9e594c2b7e4b55408"

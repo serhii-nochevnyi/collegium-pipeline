@@ -59,11 +59,7 @@ def build(config_path, integrations_path, output=None, *, profiles_dir=None):
     # Keep pending needs in the catalog, outside agent grants and manifest bindings.
     connections = [c for c in integrations["connections"] if c["tools"]]
     active_needs = {c["name"] for c in connections}
-    model_need = (
-        "claude-dev"
-        if config["model_connection"] == "platform/litellm"
-        else "claude-code-subscription"
-    )
+    model_need = config["model_connection"].split("/")[-1]
     output = (
         Path(output)
         if output is not None

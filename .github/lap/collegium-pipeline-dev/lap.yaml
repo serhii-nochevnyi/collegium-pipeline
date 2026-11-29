@@ -12,7 +12,7 @@
       "harness": "claude-code",
       "model": "opus",
       "effort": "high",
-      "model_connection": "claude-code-subscription",
+      "model_connection": "claude-subscription",
       "max_runtime_minutes": 5,
       "rules": [
         "pipeline-quality"
@@ -32,7 +32,7 @@
       "harness": "claude-code",
       "model": "opus",
       "effort": "high",
-      "model_connection": "claude-code-subscription",
+      "model_connection": "claude-subscription",
       "max_runtime_minutes": 5,
       "rules": [
         "pipeline-quality"
@@ -52,7 +52,7 @@
       "harness": "claude-code",
       "model": "sonnet",
       "effort": "low",
-      "model_connection": "claude-code-subscription",
+      "model_connection": "claude-subscription",
       "max_runtime_minutes": 5,
       "rules": [
         "pipeline-quality"
@@ -72,7 +72,7 @@
       "harness": "claude-code",
       "model": "opus",
       "effort": "high",
-      "model_connection": "claude-code-subscription",
+      "model_connection": "claude-subscription",
       "max_runtime_minutes": 5,
       "rules": [
         "pipeline-quality"
@@ -92,7 +92,7 @@
       "harness": "claude-code",
       "model": "sonnet",
       "effort": "low",
-      "model_connection": "claude-code-subscription",
+      "model_connection": "claude-subscription",
       "max_runtime_minutes": 5,
       "rules": [
         "pipeline-quality"
@@ -112,7 +112,7 @@
       "harness": "claude-code",
       "model": "sonnet",
       "effort": "medium",
-      "model_connection": "claude-code-subscription",
+      "model_connection": "claude-subscription",
       "max_runtime_minutes": 5,
       "rules": [
         "pipeline-quality"
@@ -132,7 +132,7 @@
       "harness": "claude-code",
       "model": "sonnet",
       "effort": "high",
-      "model_connection": "claude-code-subscription",
+      "model_connection": "claude-subscription",
       "max_runtime_minutes": 5,
       "rules": [
         "pipeline-quality"
@@ -152,7 +152,7 @@
       "harness": "claude-code",
       "model": "opus",
       "effort": "max",
-      "model_connection": "claude-code-subscription",
+      "model_connection": "claude-subscription",
       "max_runtime_minutes": 5,
       "rules": [
         "pipeline-quality"
@@ -172,7 +172,7 @@
       "harness": "claude-code",
       "model": "sonnet",
       "effort": "low",
-      "model_connection": "claude-code-subscription",
+      "model_connection": "claude-subscription",
       "max_runtime_minutes": 5,
       "rules": [
         "pipeline-investigation-quality"
@@ -192,7 +192,7 @@
       "harness": "claude-code",
       "model": "sonnet",
       "effort": "low",
-      "model_connection": "claude-code-subscription",
+      "model_connection": "claude-subscription",
       "max_runtime_minutes": 5,
       "rules": [
         "pipeline-investigation-quality"
@@ -212,7 +212,7 @@
       "harness": "claude-code",
       "model": "sonnet",
       "effort": "high",
-      "model_connection": "claude-code-subscription",
+      "model_connection": "claude-subscription",
       "max_runtime_minutes": 5,
       "rules": [
         "pipeline-investigation-quality"
@@ -232,7 +232,7 @@
       "harness": "claude-code",
       "model": "opus",
       "effort": "high",
-      "model_connection": "claude-code-subscription",
+      "model_connection": "claude-subscription",
       "max_runtime_minutes": 5,
       "rules": [
         "pipeline-investigation-quality"
@@ -252,7 +252,7 @@
       "harness": "claude-code",
       "model": "opus",
       "effort": "max",
-      "model_connection": "claude-code-subscription",
+      "model_connection": "claude-subscription",
       "max_runtime_minutes": 5,
       "rules": [
         "pipeline-investigation-quality"
@@ -272,7 +272,7 @@
       "harness": "claude-code",
       "model": "sonnet",
       "effort": "high",
-      "model_connection": "claude-code-subscription",
+      "model_connection": "claude-subscription",
       "max_runtime_minutes": 5,
       "rules": [
         "pipeline-investigation-quality"
@@ -292,7 +292,7 @@
       "harness": "claude-code",
       "model": "opus",
       "effort": "high",
-      "model_connection": "claude-code-subscription",
+      "model_connection": "claude-subscription",
       "max_runtime_minutes": 5,
       "rules": [
         "pipeline-investigation-quality"
@@ -312,7 +312,7 @@
       "harness": "claude-code",
       "model": "opus",
       "effort": "max",
-      "model_connection": "claude-code-subscription",
+      "model_connection": "claude-subscription",
       "max_runtime_minutes": 5,
       "rules": [
         "pipeline-investigation-quality"
@@ -332,7 +332,7 @@
       "harness": "claude-code",
       "model": "opus",
       "effort": "high",
-      "model_connection": "claude-code-subscription",
+      "model_connection": "claude-subscription",
       "max_runtime_minutes": 5,
       "rules": [
         "pipeline-investigation-quality"
@@ -352,7 +352,7 @@
       "harness": "claude-code",
       "model": "opus",
       "effort": "max",
-      "model_connection": "claude-code-subscription",
+      "model_connection": "claude-subscription",
       "max_runtime_minutes": 5,
       "rules": [
         "pipeline-investigation-quality"
@@ -379,7 +379,7 @@
   ],
   "model_connections": [
     {
-      "name": "claude-code-subscription",
+      "name": "claude-subscription",
       "description": "Configured Claude connection: project/claude-subscription"
     }
   ],
