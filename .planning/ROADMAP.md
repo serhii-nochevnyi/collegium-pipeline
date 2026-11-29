@@ -11,7 +11,7 @@ checks. This iteration prioritizes basic user flows and a usable conveyor.
    correction → validation/review → green CI, ready_for_acceptance. PR9, one repair.
 3. [x] Normal DEV epic A/B→C with configured working scopes and parallel independent
    tickets, then integration checks. Use service work, not a product pilot.
-4. [ ] Normal DEV investigate with Git/MCP evidence and a reviewed proposal; combine
+4. [x] Normal DEV investigate with Git/MCP evidence and a reviewed proposal; combine
    it with task/epic intake instead of another isolated effort test.
 5. [ ] DEV Jira/MCP connections and read mapping in combined normal scenarios;
    convenient manual start/status/resume and a consolidated readiness report.
@@ -23,3 +23,7 @@ those campaigns. No main merge, deploy, Jira writes or automation resumes are im
 fixture merges into the isolated service base were explicitly authorized.
 
 Evidence: reports/DEV-BASELINE.md and reports/dev-baseline-verification.json.
+
+MCP basic acceptance now verified with actual AK DEV and Jira SHARED snapshots,
+Git evidence and independent review. Grafana/Langfuse DEV remain pending separate
+connection prerequisites; no PROD equivalence or full catalog readiness is claimed.

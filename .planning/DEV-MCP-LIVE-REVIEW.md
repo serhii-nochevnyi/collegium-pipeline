@@ -24,3 +24,9 @@ refuses auth after confirmation; retain unavailable state and proceed with2 actu
 working sources. Nine schema pins, strict project ceilings, no new worker grants.
 Catalog/config/bundle validation must pass before native capture. No new effort
 campaign or product pilot; native evidence/review acceptance remains to be proven.
+
+Live acceptance: rootd92cb7cd-d95a-42c1-92df-3a6fa78937e0 ready_for_decision. Native capture2
+backend responses, Git blob/excerpt and citation environments verified. All
+7 unique paid stages pass; independent review binds exact artifacts. Native
+source reads verified snapshots, no raw response export or model replay. All
+paused/private/PROD boundaries remain intact. Optional connections are explicit.

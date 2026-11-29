@@ -1,3 +1,24 @@
+# Current DEV MCP investigate — verified
+
+Native rootd92cb7cd-d95a-42c1-92df-3a6fa78937e0 is ready_for_decision, decision_approved=false,
+delivered=false. Installed investigate/controllerv8, sourced48a834ad928a979f5db0ba12b93060a690e5074,
+CI46309848849 green367. Exact installed automation files verified. Native MCP
+preflight9schema pins/2project connections passes; actual capture2reads yields
+AKDEV+JiraSHARED snapshots plus frozen Git protocol. 7 unique completed private
+worker sessions; independent final review and citations verified, actual research
+overlap. Usage2401817 observed tokens. No local engine or paid replay.
+
+Grafana auth still refused after owner confirmation; not an admitted source.
+LangfuseDEV needs separate key. No new questions: user explicitly requested
+autonomous normal-path continuation. All10DEV/27PROD paused,18private pins each
+and PROD runtime unchanged. No effort/fault campaign, pilot/Jira writes/main merge.
+Old Git-only and epic roots preserved. New report docs/DEV-MCP-LIVE.md +
+reports/dev-mcp-live-verification.json. Native histories .local/dev-mcp-investigate-*.
+Next basic work remains DEV Jira read mapping/manual operator UX/consolidated
+readiness; pilot only when owner asks. Source publication appends new cycles only.
+
+--- Previous progress and verification history follow ---
+
 # Active DEV authenticated MCP delivery
 
 Owner confirmed OAuth; exact project discovery passes AK DEV and Atlassian
