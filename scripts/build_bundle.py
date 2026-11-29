@@ -298,9 +298,7 @@ def build(config_path, integrations_path, output=None, *, profiles_dir=None):
             )
             claims["agent/" + name] = binding["agent_id"]
     runtime_integrations = {
-        k: v
-        for k, v in integrations.items()
-        if k not in {"bindings", "connections"}
+        k: v for k, v in integrations.items() if k not in {"bindings", "connections"}
     }
     runtime_integrations["status"] = [
         {k: v for k, v in row.items() if k not in {"title", "reason", "auth_type"}}
