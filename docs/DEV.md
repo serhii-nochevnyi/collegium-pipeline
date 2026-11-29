@@ -47,3 +47,29 @@ fixed service PR → checks → correction → green scenario, without new crash
 Investigate and epic profiles are added from DEV prerequisites, without reading or
 claiming PROD lane objects. The DEV integration catalog initially grants no MCPs;
 this is visible staging, not a claim that Jira/MCP acceptance has passed.
+
+## Verified baseline
+
+DEV installation and private model/control bindings now pass native verification.
+The basic service delivery reached ready_for_acceptance in PR9 after real red CI,
+one correction, full validation/independent final review and green CI. Schedules
+remain paused; see [DEV baseline evidence](../reports/DEV-BASELINE.md).
+Next normal acceptance is epic A/B→C and investigate/Jira/MCP composition.
+
+## Current combined service acceptance
+
+The DEV epic service profile is `config/dev/epic-service.json`. It keeps A and B
+independent, C dependent on both, and signed fixture merges confined to its isolated
+service branch. Normal service planners use no artificial hold. The final probe PR
+to main is never merged. Its baseline includes the deterministic unit-fixture clock
+fix so the existing frozen historical authorization dates do not break service CI.
+
+MCP connections may be available to investigate without being granted to delivery
+workers. The runtime retains explicit role grants; fixer variants share their base
+role's grants. A failed OAuth read is a connection prerequisite, never evidence.
+The project-owned `pipeline-ak-dev` requires sign-in through the DEV console.
+
+Installation changes still require a concrete server plan and its exact digest.
+If DEV sync fails before producing a plan, keep the installed controller unchanged,
+retain the request ID, and resume sync after the platform issue is resolved. Do not
+claim the staged epic profile is installed or bypass sync with controller overrides.

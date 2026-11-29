@@ -1,3 +1,171 @@
+# Current DEV baseline — verified 2026-11-29
+
+User direction: develop on DEV with private Claude, effort accepted, normal basic
+flows first. Edge/interruption/busy campaigns deferred to next iteration. Pilot
+not chosen, no Jira writes/merge/deploy; keep automations paused.
+
+DEV project prj_9b04bbed49c94de99377ca21d628799f; private Claude
+project/claude-subscription mcn_5762c2a37ea94487aa89a16fd5661241; separate project
+PIPELINE_CONTROL_KEY. Installation ins_1e243534272d447dbecb8018b8706c3d applied
+f1529e908bb24c2ceccd0c475236792b83e3c6a9 (CI46270161981 GREEN,364tests).
+18 worker bindings verified, DEV runtime source .github/lap/collegium-pipeline-dev,
+profiles config/dev/. Native control run389390... passed from controller v4.
+
+Normal DEV service completed ready_for_acceptance/delivered=false. Root
+51a95410-8642-4e3b-8002-49b0110ce1d4; PR9 OPEN/unmerged; initialheadfce9041...
+CI46270776477RED; repairedhead48c8b83f3ad93cc4d4f37db7912855ea35b3c658
+CI46270949997GREEN. Eight accepted native stages,892321tokens, one repair,
+two App commits, only tests/test_live_service.py. Normal controller runs4f15ec...
+and76e4c181... succeeded, no fault/effort campaign. Operator history
+.local/dev-basic-controller-runs.json. All work completed; do not resubmit service.
+
+PROD source pointer also advanced to f1529e9 without body changes. Verify installed
+runtime bytes rather than assuming source-pointer identity: PROD controllers still
+v33/v12 and match original PROD bundle byte for byte; private bindings unchanged.
+No PROD writes were issued by this iteration. Schedules stay paused.
+
+Next basic work: DEV epic A/B→C with actual working paths, then Git/MCP investigate
+and Jira read mapping in combined normal cases. DEV MCP catalog is explicitly empty;
+no claim of completed DEV integrations. See .planning/ROADMAP.md and reports/DEV-BASELINE.md.
+Source App publisher v23 aut_7e71f57291f9482c9a8349172e470982;
+.local/dev-source-publish-v23.json, .local/dev-source-fixes-publish.sqlite3,
+cycle0f152 completed. New payloads need new cycles; never change old batch0.
+No local commits/branches/worktrees; preserve the dirty checkout and history.
+
+--- Historical bootstrap / previous verified states follow ---
+
+DEV service first normal bounded controller run completed (no interruption):
+run_4f15ec4ceedd427e9a59acaa4c626bc4 succeeded, same root51a95410-8642-4e3b-8002-49b0110ce1d4.
+Service PR9 https://github.com/serhii-nochevnyi/collegium-pipeline/pull/9 open/unmerged;
+initial fce9041f2e604bff53e7e7be427740bcfcb9bd9d CI46270776477 RED;
+repair48c8b83f3ad93cc4d4f37db7912855ea35b3c658 CI46270949997 GREEN.
+Cycle1/one repair,673356acceptedtokens, six accepted workers so far. Statevalidating:
+existing normal post-repair validation and independent final code review remain.
+A second normal run was just submitted via .local/dev-basic-service-operator.py run;
+observe its original identity in .local/dev-basic-controller-runs.json, do not resubmit.
+No crash/effort tests. Continue until ready_for_acceptance before reporting completed.
+All schedules paused; no pilot/Jira write/merge, PROD untouched.
+
+DEV normal service is RUNNING from installed f1529e9 controller v4:
+automation run_4f15ec4ceedd427e9a59acaa4c626bc4, service root51a95410-8642-4e3b-8002-49b0110ce1d4.
+Native verify-control passed run_389390764b7e49e29aa69f4ddb2d4d0b: key valid,
+8 private delivery workers pinned, App scope verified, switches false, MCP0.
+Normal planning/plan review/implementation completed; last status validating,
+cycle0 initial service head fce9041f2e604bff53e7e7be427740bcfcb9bd9d,357239tokens.
+Planner ses_0e592e5708a84325a38154056d8f56ac/run_3091dcbada0f4aedad652386cab1feb4;
+plan review ses_f894f922567c4590bc75d964c3041ba4/run_31d5b9f03e4140a8a71c31eaeb510c6b;
+executor ses_2ca2c14e8c8b44cbae03f8980676b445/run_5bb875d926d34e72b24b6fada8f4286b.
+Resume operator observe; do not submit another run while this native run is active.
+Continue to actual service PR red CI → fix → green, all automation schedules paused.
+No extra effort or interruption tests. PROD remains ab2f43e/all27paused.
+
+DEV follow-up source f1529e908bb24c2ceccd0c475236792b83e3c6a9 (CI46270161981 green)
+fixes absent tools in no-MCP control verification. Applied/verify-control process97828
+is active; planned hash0d16cf6d9c5ab6e79b8d1a931cf45aa8013d641a83b32530df62b7d45656f411.
+Source fix publisher v23 aut_7e71f57291f9482c9a8349172e470982 config.local/dev-source-publish-v23.json;
+root89402c94-374c-4976-8fde-869114bc3f55, cycle0 completed in .local/dev-source-fixes-commit-0.json.
+Preflight GET timeout before any broker_rpc intent was verified with empty helper runs,
+then same operation resumed with explicit broker_not_started receipt; no duplicate action.
+.next new fixes only use NEW cycle numbers, never change completed batch0.
+Native DEV operator .local/dev-basic-service-operator.py verify-control | run | inspect |
+finalize | observe; history .local/dev-basic-controller-runs.json. run starts normal service
+with manual paused automation; never local controller. After verify passes, invoke run.
+No paid service/model turns have started yet. Keep effort accepted and no edge campaign.
+
+DEV bootstrap follow-up: first native verify-control run_e23fe3f519e043568d059801d1137f52
+failed before dispatch on absent config.tools for a no-MCP worker. Fixed with optional
+empty toolset in scripts/bundle_controller.py; no paid work started. New scoped DEV
+source publisher v23 has prefixes for source/scripts/config/dev/DEV-bundle only,
+.local/dev-source-publish-v23.json, helper aut id in that file after provisioning.
+Publishing fixes phase .local/publish-dev-source-fixes.py; preserve v22 cycles0..3.
+Source currently3d3ac922... applied on DEV and CI46269849872green. Next sync/apply fix,
+repeat verify-control, then normal service-test. No effort/boundary-case campaign.
+
+# Active DEV baseline — 2026-11-29
+
+Owner direction: develop on DEV, effort accepted, normal combined flows first;
+no new effort/edge/crash campaign. Automations paused and pilot deferred.
+DEV project prj_9b04bbed49c94de99377ca21d628799f; separate env control secret now
+exists and private model connection project/claude-subscription
+mcn_5762c2a37ea94487aa89a16fd5661241. Eighteen prepared worker IDs are in config/dev/.
+Controller aut_cd5c949c35584609b8b286ef01da9946; broker aut_d6b094e1b64949fca3391a72a4de8709;
+recovery aut_b7822d7fa26b46c8b0a71468a457287c; investigation owner/store in its DEVconfig.
+No paid DEV pipeline turns yet. DEV bundle .github/lap/collegium-pipeline-dev.
+
+DEV installation ins_1e243534272d447dbecb8018b8706c3d applied source310b402,
+plan4572475e...; verified binding refresh is active before any service admission.
+Source publication via DEV App publisher v22 aut_a1914676e5c24819bc66df98c140fb2c,
+config .local/dev-source-publish-v22.json, frozen cycles0=31660cb,1=db287f4,
+2=310b40207319c28fe19b2b1168d6f49d8d5f5be0 on existing PR1 branch. CI364 green
+at db287f4/run46269292036; latest source CI46269575295 GREEN (364tests).
+Original v21 local publication failed compression preflight before any commit RPC;
+preserved root/journal and batch files; no GitHub mutation from that attempt.
+
+DEV explicit model bind API failed DB request c669dd9e-d74b-938f-8173-6d1e07d85c20.
+Manifest now names actual claude-subscription so auto-discovery can bind it normally.
+Reinstall command reports template_installed for the existing not_installed record;
+use installations sync/plan on SAME id. Current sync plan retrieval is active.
+.next helper .local/resolve-dev-install-plan.py chooses bundle values (drop overrides),
+keeps project_environment, then show exact plan+hash before authorized apply.
+After apply run .local/refresh-dev-installed-bindings.py, rebuild/publish NEW cycle3
+(never alter old cycles), sync/apply controller binding refresh, then native
+verify-control and normal service-test run → PR/red checks/fix/green (no new crash).
+PROD installation/source stays ab2f43e, all27 PROD autos paused. No local commits,
+branches, merge, pilot/Jira write. Preserve dirty worktree and historical state below.
+
+--- Previous verified state ---
+
+# Current status — 2026-11-29
+
+Checkpoint optimization + DEV session effort VERIFIED. Installed source
+ab2f43ebbdaaced7c911b7514b53aeec9207506f (CI361; delivery33/investigate12/stores3).
+Exact bundle and historical admission pins verified; all27 automations paused,
+all18 private PROD Claude workers unchanged, no pilot/Jira write/merge.
+
+Root d12a2d28-8b36-4e27-9028-24a7bd40054a remains ready_for_decision,
+decision_approved=false/delivered=false; same7 paid turns/1066923tokens,
+same results and DEV/PROD evidence. Native checkpoint cut run_43f385ab81814a1abcf20b272faad754
+canceled after store commit before localack; recovery run_bb837eb85ec6460995d31700234c2913
+and replay run_30d7f5fda51649e493b107283d7b10c5 retain identities and one new receipt.
+All18 agent histories unchanged (120turns). Repeat cut run_8f8ef32e52304ba3b3b6b9598e92794b
+refused the persisted one-shot marker. No new paid investigation stages.
+Warm checkpoint upload5956bytes versus full2010987 (head+apply2calls), cached
+recovery download5956bytes. Aggregate staging budget4500000bytes stays beneath
+observed native5MB write cap; oversize refuses effects and preserves readable head.
+Cold/large changes still multipart; no general throughput claim.
+
+DEV separate project prj_9b04bbed49c94de99377ca21d628799f; user-authorized existing
+platform/litellm with anthropic/claude-sonnet-5-5, no PROD credential copied.
+Session ses_77a2204f30d34420b10e64ea93127e4b completed low→high→low, native
+pin/runtimeecho/process match eachturn; PID7→50→87, remembered marker preserved,
+agent config unchanged. Known third-operation replay0HTTP, exactly3turns.
+SessionContinuations and dispatch opt-in packaged; PROD capability gate remains,
+fresh independent review validation unchanged. Native MCP subagent/message effort
+doors now verified separately on DEV; see the note below. Six pending MCP
+connections remain outside granted tools.
+
+Evidence: reports/CHECKPOINT-OPTIMIZATION.md, reports/checkpoint-optimization-verification.json,
+reports/SESSION-EFFORT.md, reports/session-effort-verification.json.
+Source publisher v20 aut_d449057799cf4c3895bb9dd21f88df80 retains frozen checkpoint-opt
+cycles0/1; do not rewrite publication identities or dirty local main checkout.
+No local commits/branches/worktrees created. Main dbe5e209... unchanged, PR1 open.
+
+## DEV native platform MCP effort — verified 2026-11-29
+
+Parent agent_b6c23f41ab924d218f73c7a515d15f1c, session
+ses_689b838f3107423d80a8d615c43aa51d, three completed medium turns.
+One actual run_sub_agent created child ses_059a67e27021404290a2ea14c01667f2;
+four actual send_platform_session_message calls returned to the same child,
+including across parent turns. Sequence high→low→high→omitted(high)→null(agent low),
+PID7→45→81→81→117. Immutable native pins, runtime echoes and process probes match;
+all five child answers remember first-turn marker absent from later prompts.
+Both agent digests/default efforts unchanged; old REST session/three turns preserved.
+All27 PROD automations paused, DEV0; no pilot/Jira/GitHub writes or PROD changes.
+No bundle update required. Pending/busy sends and lost-MCP-reply recovery untested.
+Evidence reports/MCP-SESSION-EFFORT.md and reports/mcp-session-effort-verification.json.
+
+--- Historical progress follows ---
+
 # Live epic service revision2 replan pending — 2026-11-28
 
 Installed controller v18 source1c4bc82d6dbfb7f38a722f3215c2f54eacbecaec.
@@ -681,3 +849,213 @@ The owner corrected the destination to their personal account, serhii-nochevnyi.
 The correct platform App is airslate-agentic-platform, owned by airslate-common; its public GitHub App ID is 4976598. A native code-only read probe proved repository REST 200 but GraphQL 403 with managed egress credentials. The new native broker helper therefore uses repository REST and a Git protocol expected-head lease, never token export or GraphQL. Its scope guards have five local tests. The source baseline now passes 73 tests. Native broker transport wiring and live service PR/CI are still unfinished.
 
 Bootstrapping the new remote's source, CODEOWNERS and CI is authorized by the owner's request to create/use this remote for the service test. Prior bench defaults against remote writes are superseded only for this explicitly named repository and test; no product repository mutation or merge is authorized. Historical profiles/proofs are retained unchanged.
+
+
+## 2026-11-28 — Installed epic live verification complete
+
+Installed controller v22 at `90b289290bcdc0d6bb23c5e14d4315bdd250169c`. Live fixed A/B → C verified:
+real overlap, cancelled-controller signed checkpoint restore with same 2 native turns,
+C after actual merges, all3service PRs merged to isolated base, combined validation/review
+and exact-head quality green on `5805b160c9bc147ed2e530158b7b7bea9cd0e4b7`. Two ready replays preserve
+all session/commit/PR identities.289 tests pass. All 20 automations paused;
+main unchanged, no Jira/product pilot. See reports/EPIC-LIVE-SERVICE.md and JSON evidence.
+Known boundary: REST2026 squash/rebase without accepted-head ancestry stays blocked.
+
+
+## 2026-11-28 — Investigation bundle verified
+
+Installed source `a85e025938a775d1a293ab59ef7503a9ea6e2313`: delivery controller v26,
+investigation controller v5, separate signed store v1 and 10 new private-Claude variants.
+315 CI tests pass;26 investigation tests and 23 recovery regressions pass. Existing 8
+private delivery bindings and historical service digest 48ffb787… remain unchanged.
+All 23 project automations paused; all packaged execution/broker flags false.
+
+Native service `11f671e8-ee63-4be2-aa18-0113884a800b` reaches ready_for_decision after
+one synthesis correction. Explicit repair preserved assessment, 4 research artifacts
+and 6 original session/turn IDs. Four research perspectives include 13.918s real overlap.
+Independent Opus/high review passes all 6 artifact-bound checks.7 accepted stages,
+8 native turns;936928 observed tokens (including the rejection/cache) reconciled once.
+Actual Sonnet low/high and Opus high verified through private connection/process proof.
+Two terminal replays preserve every native identity/artifact/token count, no new paid
+turn. A separate quote-typo service run remains terminal/blocked as negative evidence.
+No pilot/Jira export, no investigation GitHub mutation, main unchanged, source PR1 open.
+Git-only registered evidence and per-lane capacity remain explicit limits. Max routing
+has configuration/fixture coverage; live cancellation was not repeated for this slice.
+See reports/INVESTIGATE.md and reports/investigation-verification.json.
+
+
+## 2026-11-28 — Investigation MCP sources verified
+
+Installed `a59786b59269ed9eb1793fb368d63364eeff2ac3`: investigation v8, delivery
+controller v29, six native MCP grants and 76 schema pins. 333 CI tests,44 focused
+investigation tests and29 bundle tests pass. All18 private-Claude bindings and
+historical config digests unchanged. All24 project automations paused, all stored
+execution/broker flags false. Main unchanged; source PR1 open; no pilot/Jira export.
+
+Native service `1fa959d9-1e4b-4f5a-b041-09cc0788e54f` reaches ready_for_decision:
+seven real MCP snapshots across six connections, four research perspectives, synthesis
+and independent review. Authenticated audit verifies DEV7/PROD10/SHARED4 citations,
+actual Sonnet low/high and Opus high, seven accepted stages across nine native turns.
+1,378,122 observed tokens (including two citation corrections/cache) accounted once.
+Completed prepare+tick replays preserve snapshots/timestamps/IDs/digests with no paid
+turns. Native ak-dev→PROD request refused before evidence admission. Original malformed
+service run stays terminal/blocked, two native turns retained, no uncertain replacement.
+
+Citation line index added without weakening gates; in-flight v7 synthesis retained its
+packet through v8, new review uses the index. ADR0077 pinned/read; live LAP capabilities
+still do not declare session_effort. Migration contract recorded, dynamic effort disabled.
+Remaining six MCP entries still fail discovery; no environment fallback. This service
+has no measured research overlap; signed MCP crash restoration is fixture-covered.
+See reports/INVESTIGATE-MCP.md and reports/investigate-mcp-verification.json.
+
+
+## 2026-11-29 — Native investigation recovery drill in progress
+
+User requested continued delivery with standing paused/no-pilot limits. Ticketless
+Shipyard bench inline, no extra delegated agents. Scoped recovery-hold diagnostic
+and metadata-only recovery_receipts implemented. 47 investigation,23 recovery and29
+bundle tests pass; remote CI46198551275 passes336 tests at source
+1771021d2efb60ca7c041da876ff9a5db65e17ef. Plan
+ca066add271e960cb676dee92068ddccf0371ef30df4ef9f632080fdbb438a3c applied:
+investigate v9/delivery v30, 18 unchanged private-Claude pins, all25 automations paused.
+Live runtime0.89.0 still omits session_effort; immutable variants remain authoritative.
+
+Paused narrow publisher v18 aut_2fe39f0d09c345a2b746929f4085ff33, pin
+bf761e06b6eee8484a47608b5a9a8de04a8395d8ec014aaa0dcfe36fd3c19e31, config
+.local/inv-recovery-publish-v18.json. Frozen mcprecovery cycles0=df79a28,1=1771021;
+never rewrite these payloads/admissions. Existing source PR1 open, main unchanged.
+.local/inv-recovery-drive.py only submits/observes/cancels native automation; it never
+imports/runs the investigation coordinator locally. Live root
+3188922f-383b-4d95-a9f8-5be25b8f00be has fresh AK DEV/PROD snapshots and pinned
+Git evidence. History .local/inv-recovery-runs.json and .local/inv-recovery-result.json
+are authoritative. Resume observation of the SAME known run after observer errors,
+never replace uncertain submissions. Initial paid assessment started. Upcoming cut
+is only after accepted assessment, before any research job; it withholds the second
+successful prompt reply and waits120s for actual Cancel. Ordinary tick must restore
+the original signed checkpoint, snapshots and both workers. Native proof, completed
+replay and final report remain pending. Driver unified exec session17026 currently active.
+
+
+### Recovery drill citation protocol correction
+
+First service3188922f remains blocked after three native Sonnet/low assessment
+turns (204229 observed tokens, verified once). Repeated invalid Git-only
+environments:[] was rejected; the gate and attempt budget were not relaxed.
+Original driver17026 stopped, no pilot/product action. New derived citation_examples
+and explicit omit-the-key feedback tested alongside exact old-packet preservation.
+50 investigation tests and29 bundle tests pass. Existing v17 scoped publisher
+recoveryclaims cycle0=5263981d5b03c4cdae4d6211234f0be81069acb1; no new broker/grants.
+CI46199590415 passes339 tests. Reviewed plan
+f31f1e71294c6403040dcd5dab5942e9d7490820562df12a1fa6d3cb59a10f8d applied:
+delivery31/investigate10; all25 paused,18 private pins and historical profiles unchanged.
+Explicit corrected-protocol service-v2 is prepared with fresh sourcehead/snapshots;
+never overwrite source-v1 intake or reuse its admission. Native history remains
+.local/inv-recovery-runs.json; observe known run before anything else. Updated
+read-only verifier targets .local/inv-recovery-v2-admission.json. Cut/cancel/recovery
+and final replay still pending. Source main and PR1 merge state unchanged.
+
+
+### Corrected service native assessment accepted
+
+Native v10 service root d12a2d28-8b36-4e27-9028-24a7bd40054a accepted assessment on its
+first attempt (standard complexity,113121 observed tokens). Git-only claims omit
+environments; actual native packet carries citation_examples. Manual driver unified
+exec58661 is active; next operation is recovery-hold, then ordinary tick/reconcile.
+Native history .local/inv-recovery-runs.json remains authoritative. Do not start a
+second operator submission while the known hold is running. Operator will collect
+a-running/b-running/a-running and cancel exactly the marked controller run, not
+the independent paid worker turns. All25 automations remain paused.
+
+
+### Native cut and overlap observed
+
+Installed v10 controller run run_fd72d7ce480c4ce891dd2e4fa542a550 was cancelled at
+COLLEGIUM_INVESTIGATION_RECOVERY_CUT, after both native research prompts succeeded
+and before the second reply was journaled. Ordered authenticated reads proved
+a-running / b-running / a-running. Exact workers: [{"session_id": "ses_c28bcf8e3f46467c8684cbf4d921fb7a", "turn_id": "run_220abdaffb074d8b85b152a8633d81a0"}, {"session_id": "ses_af4c23b2dbae4c869a1cade4443100b2", "turn_id": "run_6db37ef321c64277b6c8396c62b2c14e"}].
+The isolated worker turns were not cancelled/replaced. Normal tick is now restoring
+the independent signed checkpoint. Current history entry 12
+remote run run_48857d29a1c84ed4869dd0ffd6aae886 must be observed, never resubmitted.
+Snapshot preservation, accepted results and completed replay remain pending.
+
+
+### Native investigation restoration verified
+
+Ordinary tick12 run_48857d29a1c84ed4869dd0ffd6aae886 succeeded after signed
+restore from the cancelled hold. Receipt joins the original att203f064… and
+checkpoint e51c316edcb70123ed322052f0c3d5a17bc7873be0b0cf46819dae852efe3ca7.
+Restored status has exactly the same two original research sessions/turns, initial
+assessment session and unchanged source catalog3b8c21ea…. No new paid turns during
+restore; both MCP snapshots/times/hashes preserved. Independent native observations
+verify Sonnet/high for both,118.613s turn overlap and successful120s wait tools.
+Evidence .local/inv-recovery-restore-proof.json and -cut-workers-proof.json.
+Current root d12a2d28… is researching; driver58661 still active. Full acceptance,
+terminal replay, repeated cut refusal and final metadata report remain pending.
+Initial report reports/INVESTIGATE-RECOVERY.md explicitly says in progress.
+
+
+### Corrected research accepted
+
+Native root d12a2d28-8b36-4e27-9028-24a7bd40054a has accepted all four
+research perspectives after recovery, without any payload correction. Five paid
+turns,540017 observed tokens so far; synthesis/independent review remain pending.
+Original held research pair is accepted with the original session/turn identities.
+Prepared final-tick/repeat-cut events are inert files; run them only AFTER complete
+acceptance and after current driver58661 terminates. Do not submit while its known
+automation run is active. Final verifier/finalizer scripts are prepared under.local.
+
+
+### Native storage quota failure — same run retained
+
+Controller native run18 run_f93aae40155a45f99a86240793410d8a failed final checkpoint
+after synthesis. Store run_ce4c2d3ba56e4d0ebe5ccd02cb84f7cd chunk14 exited0 but
+state_not_saved: write endpoint413 state_too_large,5MB; actual automation config
+state_bytes=52428800. No reviewer started. Driver58661 terminated on known failure.
+Do not replace the six paid turns or reset root d12a2d28… . All native source evidence
+and held-pair recovery remain verified. Pending retention-only fix prunes unreadable
+grandparent before new chunks, keeping current head readable. Exact hashesb05eae08…
+to914619ee… compatibility keeps frozen store binding/config digests, with every
+other code/scope byte pinned. 26 recovery +50 investigation +29 bundle tests pass.
+Source publication/CI/plan/apply/native status of SAME root pending. Source config
+files are unchanged; replan/admission would be wrong for this maintenance fix.
+
+
+### Retention fix installed; original synthesis retained
+
+Source0cbc60c80775f86a250dc8b8bb0bf5b89d44fba1 via paused publisher v19
+aut_7bea85534e794c3486b336cd59265c2b, pind1ef6e202816767996422a041c40940e77870d19ed6432d1eaacd56f4be8b600.
+Frozen retention cycle0; never change that payload/admission. CI46202319710 passes342.
+Plan71dd14afb4a09f11a7d21ba2bbb09b7e4ea839b7a56e178bd0f7d24b9eedb700 applied,
+maincontroller32/investigate11/stores2. All26paused;18private worker pins and
+historical config profiles unchanged. Store actual raw code digests changed only
+under exact reviewed source914619ee… compatibility against oldb05eae08… .
+Same-root native status19 run_2403baba030e47a691f6c5c964628dfa succeeds at v11:
+d12a2d28… is investigation_review,6 original paid turns,783176 observed tokens.
+Synthesis and original MCP catalog preserved; no paid replay or new admission.
+.local/inv-retention-preserved.json is the checkpoint failure resumption receipt.
+Restart manual observer driver only from this known successful status; new writes
+must pass the retained-head upload before starting reviewer. Full completion and
+terminal replay remain pending; all live identities remain in native history.
+
+### 2026-11-29 — DEV normal epic/investigate iteration
+
+User scope: normal A/B→C and investigate/MCP, private DEV Claude; no additional
+edge/fault/effort campaigns. All DEV automations remain paused; no pilot selected.
+
+Source 3d803207a5e250a5d19dc997ad3be75aabc57a3d / CI46280282658 green. DEV service
+base PR10 / caa83e0005a4cd42b4e108811e0a157ac25beb7e / CI46280177194 green. The
+fresh epic broker/store and scoped config are prepared; epic NOT admitted yet.
+Native DEV installation remains f1529e9, controller v4. Sync repeatedly fails
+HTTP500/platform database, before any pending plan (latest request ID
+ a541fd85-ad2f-996c-919d-e35288e5e79f). Do not bypass with direct controller edits.
+
+Project MCP pipeline-ak-dev (mcpc_1095e45d4b2342b08742d110035f9acc) registered with
+six read tools; owner OAuth sign-in pending; authenticated discovery refuses access.
+Do not substitute PROD credentials or count that refusal as MCP evidence.
+
+Separate native Git-only DEV investigate root 032fbe84-a081-43f4-9f72-0b9eaf5fb6c9
+is researching after accepted assessment. Driver .local/dev-basic-investigate-drive.py
+only observes/submits original remote ticks; does not execute the engine locally.
+Native history .local/dev-basic-investigate-runs.json. Original assessment111258
+observed tokens; two research sessions launched. Preserve the root/sessions; no
+replacement or new effort test. Terminal evidence will supersede this progress note.

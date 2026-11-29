@@ -636,6 +636,21 @@ class BundleTests(unittest.TestCase):
         self.assertFalse(result["agent_started"])
         self.assertNotIn("fixture-vault-key", out.getvalue())
 
+    def test_investigation_connections_do_not_grant_delivery_workers_access(self):
+        root, config, agents, http = self.control_fixture()
+        integrations = json.loads((root / "integrations.json").read_text())
+        self.assertTrue(any(s["allowed_tools"] for s in integrations["status"]))
+        integrations["role_connections"] = {}
+        for binding in config["workers"].values():
+            agent = agents["/api/agents/" + binding["agent_id"]]
+            agent["references"]["mcp"] = []
+            agent["config"]["tools"] = []
+            binding["approved_agent_digest"] = agent_digest(agent)
+        with patch("collegium_pipeline.native_broker.ScriptTransport.scope"):
+            result = ENTRY_MODULE["verify_control"](config, integrations, http)
+        self.assertEqual(result["worker_bindings_verified"], 8)
+        self.assertEqual(result["mcp_connections_verified"], 0)
+
     def test_control_verification_rejects_event_credentials_missing_key_and_drift(self):
         root, _, agents, http = self.control_fixture()
         for event, environ in (
