@@ -1,0 +1,87 @@
+{
+  "server": "https://agentic-platform.infrateam-dev.xyz",
+  "project_id": "prj_9b04bbed49c94de99377ca21d628799f",
+  "agent_id": "agent_7e35035331784c68abc502a29368ebbe",
+  "agent_digest": "fa6c37a1372f3f99a252504e17d1bffe6448a91cb903cece1cfc571e7475e54c",
+  "model_connection": "platform/litellm",
+  "model": "anthropic/claude-sonnet-5-5",
+  "session_id": "ses_77a2204f30d34420b10e64ea93127e4b",
+  "sequence": [
+    {
+      "session_id": "ses_77a2204f30d34420b10e64ea93127e4b",
+      "turn_id": "run_9d056a906e9d42d8900e04b7fcc2024a",
+      "execution_id": "run_01M8KE4SEHFR53KG063F3BB83N",
+      "requested_effort": "low",
+      "pin": {
+        "level": "low",
+        "sent": "low",
+        "source": "session"
+      },
+      "echo": "low",
+      "process_id": 7,
+      "process_effort": "low",
+      "process_model": "anthropic/claude-sonnet-5-5",
+      "served_model": "anthropic/claude-sonnet-5-5",
+      "probe_tool_use_id": "toolu_011p9dFh4MVSGT5D8X9MFB3p",
+      "conversation_lost": false,
+      "usage_verified": true,
+      "observed_token_delta": 42955,
+      "memory_verified": true
+    },
+    {
+      "session_id": "ses_77a2204f30d34420b10e64ea93127e4b",
+      "turn_id": "run_26be0cd296bf4df6bcdff136a348603b",
+      "execution_id": "run_01M8KE9K8CDPXRGVWC6FY0HRS2",
+      "requested_effort": "high",
+      "pin": {
+        "level": "high",
+        "sent": "high",
+        "source": "session"
+      },
+      "echo": "high",
+      "process_id": 50,
+      "process_effort": "high",
+      "process_model": "anthropic/claude-sonnet-5-5",
+      "served_model": "anthropic/claude-sonnet-5-5",
+      "probe_tool_use_id": "toolu_01ACXL5jwCTkpp7z3d67A8Pz",
+      "conversation_lost": false,
+      "usage_verified": true,
+      "observed_token_delta": 45053,
+      "memory_verified": true
+    },
+    {
+      "session_id": "ses_77a2204f30d34420b10e64ea93127e4b",
+      "turn_id": "run_73b27d2ee78946b9afa5c21678512fce",
+      "execution_id": "run_01M8KEC4653ZE2YMKS0K4129EE",
+      "requested_effort": "low",
+      "pin": {
+        "level": "low",
+        "sent": "low",
+        "source": "session"
+      },
+      "echo": "low",
+      "process_id": 87,
+      "process_effort": "low",
+      "process_model": "anthropic/claude-sonnet-5-5",
+      "served_model": "anthropic/claude-sonnet-5-5",
+      "probe_tool_use_id": "toolu_01DWCGmtStcNGU6VGP2tz1Vw",
+      "conversation_lost": false,
+      "usage_verified": true,
+      "observed_token_delta": 47151,
+      "memory_verified": true
+    }
+  ],
+  "session_count": 1,
+  "turn_count": 3,
+  "configuration_unchanged": true,
+  "known_receipt_replay": {
+    "same_turn_id": true,
+    "http_calls": 0
+  },
+  "tested_transport": "REST session create, PATCH and prompt_async",
+  "not_live_tested": [
+    "run_sub_agent effort",
+    "send_platform_session_message effort"
+  ],
+  "prod_effort_activation": false
+}

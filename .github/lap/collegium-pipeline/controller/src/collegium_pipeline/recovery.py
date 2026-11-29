@@ -30,6 +30,18 @@ STORE_RETENTION_PATCH = (
 """
 )
 
+OPTIMIZED_SCRIPT_SHA = "d266a8ad8d8ee66d7940fc065ef92a3a7fe560f869058884955114dd116bcd19"
+OPTIMIZED_CODEC_SHA = "0bce41c6eb1ddf52712b49b764a83a86a090221275b267def488a93dcfbad826"
+
+
+def optimized_store_files(files):
+    scripts = [v for k, v in files.items() if Path(k).name == "recovery_store.py"]
+    codecs = [v for k, v in files.items() if Path(k).name == "checkpoint_codec.py"]
+    return len(scripts) == len(codecs) == 1 and (
+        hashlib.sha256(scripts[0].encode()).hexdigest() == OPTIMIZED_SCRIPT_SHA
+        and hashlib.sha256(codecs[0].encode()).hexdigest() == OPTIMIZED_CODEC_SHA
+    )
+
 
 def store_binding_matches(row, code, approved):
     """Accept only the exact reviewed retention fix under an existing v1 store pin.
@@ -41,6 +53,21 @@ def store_binding_matches(row, code, approved):
         return True
     files = dict(code["current"]["files"])
     changed = False
+    if optimized_store_files(files):
+        for name, body in list(files.items()):
+            if Path(name).name == "checkpoint_codec.py":
+                del files[name]
+            if Path(name).name == "recovery_store.py":
+                start = body.index("# CHECKPOINT_DELTA_DISPATCH_BEGIN\n")
+                end = body.index("def main():", start)
+                legacy = body[:start] + body[end:]
+                if hashlib.sha256(legacy.encode()).hexdigest() != (
+                    "914619ee256fba0cf87aa6f61c5635173b0db12cedb10d10d49804c072ddb7be"
+                ):
+                    raise PolicyError("Incremental store compatibility differs")
+                files[name] = legacy
+        if binding_digest(row, {"current": {"files": files}}) == approved:
+            return True
     for name, body in files.items():
         if Path(name).name != "recovery_store.py" or hashlib.sha256(body.encode()).hexdigest() != (
             "914619ee256fba0cf87aa6f61c5635173b0db12cedb10d10d49804c072ddb7be"
@@ -149,7 +176,15 @@ def unpack(data):
 
 class Checkpoints:
     def __init__(
-        self, config, http, key, *, namespace="delivery", clock=time.monotonic, pause=time.sleep
+        self,
+        config,
+        http,
+        key,
+        *,
+        namespace="delivery",
+        clock=time.monotonic,
+        pause=time.sleep,
+        cache_dir=None,
     ):
         self.config, self.http, self.key = config, http, key
         if namespace not in {"delivery", "diagnostic", "service"}:
@@ -161,6 +196,10 @@ class Checkpoints:
         self.path = "/api/automations/" + self.binding["automation_id"]
         self.clock, self.pause = clock, pause
         self.checked = False
+        self.optimized = False
+        self.remote_index = None
+        self.cache_dir = Path(cache_dir) if cache_dir is not None else None
+        self.metrics = {"rpc_calls": 0, "full_bytes": 0, "transferred_bytes": 0}
 
     def scope(self):
         if self.checked:
@@ -187,9 +226,11 @@ class Checkpoints:
         ):
             raise PolicyError("Recovery store scope/code differs from its binding")
         self.checked = True
+        self.optimized = optimized_store_files(code["current"]["files"])
 
     def call(self, action, **fields):
         self.scope()
+        self.metrics["rpc_calls"] += 1
         event = {
             "action": action,
             "owner": self.binding["owner"],
@@ -243,6 +284,15 @@ class Checkpoints:
                         or result.get("namespace") != self.namespace
                     ):
                         raise PolicyError("Checkpoint response authentication differs")
+                    if result.get("refused"):
+                        raise PolicyError("Checkpoint refused: " + str(result["refused"]))
+                    if self.optimized and result.get("index") and result.get("head"):
+                        from . import checkpoint_codec as codec
+
+                        self.remote_index = {
+                            "checkpoint": result["head"]["checkpoint"],
+                            "value": codec.unpack(base64.b64decode(result["index"], validate=True)),
+                        }
                     return result
             self.pause(1)
         raise PolicyError(
@@ -254,6 +304,8 @@ class Checkpoints:
         return self.call("head")["head"]
 
     def put(self, value, parent):
+        if hasattr(self, "scope"):
+            self.scope()
         raw = canonical(value)
         if len(raw) > MAX_RAW:
             raise PolicyError("Recovery state exceeds the uncompressed checkpoint bound")
@@ -261,6 +313,48 @@ class Checkpoints:
         if len(data) > MAX_COMPRESSED:
             raise PolicyError("Recovery state exceeds the compressed checkpoint bound")
         identity = hashlib.sha256(data).hexdigest()
+        if getattr(self, "optimized", False) and value.get("schema_version") == "checkpoint/v1":
+            from . import checkpoint_codec as codec
+
+            known = self.remote_index
+            if parent is not None and (not known or known["checkpoint"] != parent):
+                actual = self.head()
+                if not actual or actual["checkpoint"] != parent:
+                    raise PolicyError("Checkpoint parent changed before transfer")
+                known = self.remote_index
+            if identity == parent and known and known["checkpoint"] == parent:
+                self.metrics["duplicate_skips"] = self.metrics.get("duplicate_skips", 0) + 1
+                return identity
+            change = codec.delta(
+                value, known["value"] if known and known["checkpoint"] == parent else None
+            )
+            transfer = codec.pack(change)
+            self.metrics["full_bytes"] += len(data)
+            self.metrics["transferred_bytes"] += len(transfer)
+            fields = {
+                "checkpoint": identity,
+                "parent": parent,
+                "full_size": len(data),
+                "size": len(transfer),
+                "transfer_digest": codec.sha(transfer),
+            }
+            if len(transfer) <= CHUNK:
+                result = self.call("apply", **fields, data=base64.b64encode(transfer).decode())
+            else:
+                result = self.call("delta_begin", **fields)
+                if not result.get("committed"):
+                    for n in range((len(transfer) + CHUNK - 1) // CHUNK):
+                        self.call(
+                            "delta_chunk",
+                            checkpoint=identity,
+                            parent=parent,
+                            index=n,
+                            data=base64.b64encode(transfer[n * CHUNK : (n + 1) * CHUNK]).decode(),
+                        )
+                    result = self.call("delta_finish", checkpoint=identity, parent=parent)
+            if not result.get("committed") or result["head"]["checkpoint"] != identity:
+                raise PolicyError("Incremental checkpoint was not adopted")
+            return identity
         result = self.call("begin", checkpoint=identity, parent=parent, size=len(data))
         if not result.get("committed"):
             for index in range((len(data) + CHUNK - 1) // CHUNK):
@@ -281,6 +375,12 @@ class Checkpoints:
             raise PolicyError("No independent recovery checkpoint")
         if type(head["size"]) is not int or not 0 < head["size"] <= MAX_COMPRESSED:
             raise PolicyError("Invalid recovery size")
+        if (
+            getattr(self, "optimized", False)
+            and self.remote_index
+            and (self.remote_index["checkpoint"] == head["checkpoint"])
+        ):
+            return self._get_delta(head)
         data = b"".join(
             base64.b64decode(
                 self.call("read", checkpoint=head["checkpoint"], index=index)["data"], validate=True
@@ -290,6 +390,59 @@ class Checkpoints:
         if len(data) != head["size"] or hashlib.sha256(data).hexdigest() != head["checkpoint"]:
             raise PolicyError("Checkpoint download digest differs")
         return head["checkpoint"], unpack(data)
+
+    def _get_delta(self, head):
+        from . import checkpoint_codec as codec
+        from .artifacts import Artifacts
+
+        base = {"schema_version": "checkpoint/v1", "journal": "", "artifacts": {}}
+        if self.cache_dir is not None:
+            path = self.cache_dir / "journal.sqlite3"
+            if path.is_file():
+                with tempfile.TemporaryDirectory() as folder:
+                    source = sqlite3.connect(path)
+                    backup = sqlite3.connect(Path(folder) / "copy.sqlite3")
+                    try:
+                        source.backup(backup)
+                    finally:
+                        backup.close()
+                        source.close()
+                    base["journal"] = base64.b64encode(
+                        (Path(folder) / "copy.sqlite3").read_bytes()
+                    ).decode()
+            artifacts = Artifacts(self.cache_dir / "artifacts")
+            for path in artifacts.directory.glob("*.json"):
+                base["artifacts"][path.stem] = artifacts.get(path.stem)
+        known = codec.index(base)
+        if len(codec.canonical(known)) > CHUNK:
+            base = {"schema_version": "checkpoint/v1", "journal": "", "artifacts": {}}
+            known = codec.index(base)
+        first = self.call("read_delta", checkpoint=head["checkpoint"], known=known, index=0)
+        size = first["size"]
+        if type(size) is not int or not 0 < size <= MAX_COMPRESSED:
+            raise PolicyError("Invalid delta download size")
+        parts = [first]
+        for n in range(1, (size + CHUNK - 1) // CHUNK):
+            parts.append(
+                self.call("read_delta", checkpoint=head["checkpoint"], known=known, index=n)
+            )
+        if any(
+            p["head"] != head
+            or p["size"] != size
+            or p["transfer_digest"] != first["transfer_digest"]
+            for p in parts
+        ):
+            raise PolicyError("Delta download changed while reading")
+        data = b"".join(base64.b64decode(p["data"], validate=True) for p in parts)
+        if len(data) != size or codec.sha(data) != first["transfer_digest"]:
+            raise PolicyError("Delta download digest differs")
+        value = codec.apply(base, codec.unpack(data))
+        full = codec.pack(value)
+        if len(full) != head["size"] or codec.sha(full) != head["checkpoint"]:
+            raise PolicyError("Reconstructed recovery checkpoint differs")
+        self.metrics["transferred_bytes"] += size
+        self.metrics["full_bytes"] += len(full)
+        return head["checkpoint"], value
 
 
 class WriteAhead:
@@ -693,7 +846,7 @@ def restore_checkpoint(
         bool(config.get("investigation"))
         and data.get("action") == "investigate"
         and data.get("operation")
-        in {"prepare", "tick", "pause", "resume", "repair", "recovery-hold"}
+        in {"prepare", "tick", "pause", "resume", "repair", "recovery-hold", "checkpoint-hold"}
     )
     if getattr(checkpoints, "namespace", "delivery") == "service":
         allowed = data in (

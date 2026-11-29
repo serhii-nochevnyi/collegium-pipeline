@@ -131,6 +131,19 @@ def handle(event, root, owner, key):
     return result
 
 
+# CHECKPOINT_DELTA_DISPATCH_BEGIN
+legacy_handle = handle
+
+
+def handle(event, root, owner, key):
+    try:
+        from checkpoint_codec import store_dispatch
+    except ModuleNotFoundError:
+        from collegium_pipeline.checkpoint_codec import store_dispatch
+    return store_dispatch(legacy_handle, event, root, owner, key)
+
+
+# CHECKPOINT_DELTA_DISPATCH_END
 def main():
     settings = json.loads(Path("recovery_scope.json").read_text())
     event = json.loads(Path("/job/event.json").read_text())["data"]

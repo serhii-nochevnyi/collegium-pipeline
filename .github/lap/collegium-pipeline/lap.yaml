@@ -651,6 +651,7 @@
       "script": {
         "files": [
           "recovery_store.py",
+          "checkpoint_codec.py",
           "recovery_scope.json"
         ],
         "command": "python3 recovery_store.py",
@@ -704,6 +705,7 @@
         "size": "small",
         "files": [
           "recovery_store.py",
+          "checkpoint_codec.py",
           "recovery_scope.json"
         ],
         "command": "python3 recovery_store.py",
@@ -766,6 +768,7 @@
         ],
         "files": [
           "investigation-recovery/recovery_store.py",
+          "investigation-recovery/checkpoint_codec.py",
           "investigation-recovery/recovery_scope.json"
         ],
         "command": "cd investigation-recovery && python3 recovery_store.py"
