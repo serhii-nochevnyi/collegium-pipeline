@@ -1,3 +1,27 @@
+# Current DEV sync and epic — verified 2026-11-29
+
+Latest requested scope complete: DEV installation sync recovered, bundle installed,
+original service epic A/B→C ready_for_acceptance/delivered=false. Controller and
+investigate v6; runtime source8649ff54eb04daaef4510b3e09e3db1bfea088c3 / CI46284953170
+green367. Exact managed automation code bytes verified. No PROD runtime changes.
+
+Root3aff1952-d495-4196-b31a-b25a4be9c906; A/B actual parallel planning, accepted validation/review and green CI;
+signed fixture merges only into isolated suitefc9cbdfd... base. C starts after both
+merges. Final integration headb7593e6e05cf9699d5c261156ff82dcc07466dfb validates/reviews/CIgreen.
+Three child PR/commit receipts, same original root/children/candidate heads retained
+after a guarded missing-Ruff environment correction. No running supervisor work
+remains. Evidence reports/DEV-EPIC-BASIC.md + dev-epic-basic-verification.json.
+
+All10DEV/27PROD automations paused;18private worker pins each unchanged. No new
+effort/fault tests, no pilot/Jira writes/main merge. PR1 remains open. Isolated
+service merges are fixtures only; final probe PR10 is closed and unmerged.
+Future work: authenticated DEV MCP investigate/read mapping, then consolidated
+readiness. Existing Git-only investigate proof remains valid; MCP pending OAuth.
+Append only new .local publication cycles; preserve original admissions/receipts.
+No local commits/branches/worktrees; preserve dirty shared checkout.
+
+--- Previous verified states and chronological history follow ---
+
 # Current DEV baseline — verified 2026-11-29
 
 User direction: develop on DEV with private Claude, effort accepted, normal basic
@@ -1096,3 +1120,23 @@ passed; A/B implementing, C queued for both accepted merges. Native run history
 operations and signed isolated service merges. All10DEV/27PROD paused,18private
 bindings in each environment unchanged; no effort test or pilot. Preserve this
 root, checkpoint store and worker identities on continuation.
+
+### Locked dependency setup fixed; original epic resumed
+
+Normal A/B validation failed because the system Python lacked Ruff, although the
+repo declares it in uv.lock. The correct fixture code was not at fault. Automatic
+fixers reached terminal results (A failed, B no-op rejected without a new commit).
+Supervisor7994 stopped. A/B original heads f34bd7c7d5f1818f3461893dadf65bdd21fe270a /
+88bfaccdd1d5d49bb89c30644c89a8d6d0483541 remain unchanged, no child PR opened yet.
+
+Source8649ff54eb04daaef4510b3e09e3db1bfea088c3 / CI46284953170 green. Validation
+checkout now prepares uv.lock and PATH for .venv, preserving configured argv.
+Service-only retry-dependencies is guarded by accepted missing-Ruff failures,
+settled work, exact fixture candidates and same branch heads. Historical packets,
+results, usage and root/child IDs are retained. Relevant regressions pass.
+Shown plan4e8350bab054bb3d5f3c76ce9086ea44f62ee196be867fbce33eeab0c7bf2dc4 applied;
+controller/investigatev6, exact installed code bytes and helper pins verified.
+Native correction run_3cab297c0e2143998ad61a8ce431dee5 succeeds on SAME root
+3aff1952-d495-4196-b31a-b25a4be9c906. A/B back to validating, C queued. Manual
+supervisor81967 active (same .local/dev-epic-basic-drive.py); history contains all
+original operations. No effort campaign, pilot, schedule resume or main mutation.

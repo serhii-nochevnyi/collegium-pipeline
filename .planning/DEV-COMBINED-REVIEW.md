@@ -1,26 +1,33 @@
-# DEV combined basic-flow review
+# DEV sync and normal epic review — complete
 
-2026-11-29. Inline review of the normal DEV iteration; no fault/effort campaign.
+2026-11-29. Inline review and live normal-path acceptance. No fault/effort campaign.
 
-- DEV profiles/output remain separate; historical single-service admission and PROD
-  bundle bytes are not rewritten. No secret value is read.
-- Fixed epic fixtures retain exact path/graph/HMAC/CI/review gates. Normal DEV
-  planners use hold_seconds=0; old archived profiles keep 120. The isolated base
-  includes only the deterministic test-clock maintenance fix before admission.
-- Runtime integration role mapping is preserved. Delivery verification checks only
-  each role's active grants, including fixer variants; investigate-only catalog
-  entries cannot require wider delivery worker access. A focused regression passes.
-- Unit service expiry depends on its fixture clock, not the wall date. This does
-  not change the live authorization deadline or bypass it.
-- Source CI 46280282658 passes at 3d803207a5e250a5d19dc997ad3be75aabc57a3d.
-  Service-base CI 46280177194 passes at caa83e0005a4cd42b4e108811e0a157ac25beb7e.
-- Installation sync returns HTTP500 before a plan exists, including direct DEV API.
-  Do not bypass the installation protocol with manual controller code overrides.
-  Request IDs and current status are retained in private .local diagnostics.
-- Agents Knowledge DEV authenticated discovery requires the owner's OAuth sign-in.
-  No backend evidence or DEV/PROD parity is claimed from that refusal.
-- A separate installed DEV investigate run uses actual frozen Git evidence only.
-  Its terminal review is still pending; no MCP success is inferred from it.
+- Sync500 correlated with DEV Loki SQL25P02. Existing unclaimed helper name
+  collisions were isolated reversibly, original names/digests restored, then same
+  resource IDs adopted through explicit installation claims. Normal sync works.
+  Deployed rehearsal transaction error masking is documented; upstream code was
+  not changed. No controller override, DB edit, duplicate resource or secret read.
+- Validation checkout now installs the repo's locked dependencies via uv sync
+  --locked and prepends its venv to PATH, preserving declared argv, pinned checkout
+  and hashed log receipts. Actual corrected native validation exits0.
+- Service-only one-shot dependency retry requires settled work, accepted original
+  missing-Ruff failure evidence, exact fixture candidate/head and no started C or
+  merge. It restores original A/B candidate evidence for fresh validation, retaining
+  original roots/branches/commits/usage and all failed historical outcomes.
+- Two focused regression tests plus relevant delivery/epic/bundle/recovery suites
+  pass; final source CI46284953170 passes367 tests and Ruff. Installed v6 runtime
+  bytes and original helper pins match the DEV bundle; worker pins unchanged.
+- Original epic3aff1952-d495-4196-b31a-b25a4be9c906 is ready_for_acceptance.
+  Three exact candidate commits/PRs; A/B actual parallel planning; C starts after
+  both signed service merges on their combined SHA. All three child CI checks
+  pass, followed by combined validation, independent review and exact-head CI.
+  Main stays dbe5e20955dee07fab2a7bc9ab93aa0bcd1b0451.
+- Read-only final verifier confirms all21 worker jobs are unique, completed and
+  protocol-accepted on the private DEV connection. Historical failure verdicts
+  remain failures; they are not relabeled as quality passes. Total2635661tokens.
+- All10DEV/27PROD automations paused,18private pins each and PROD runtime intact.
+  Authenticated DEV MCP remains separate pending OAuth; Git-only investigate
+  proof is preserved. No pilot, Jira writes, main merge or repeated effort tests.
 
-Prepared changes are not equivalent to live acceptance. Epic and authenticated
-MCP acceptance remain open until installed execution and its actual receipts pass.
+Evidence: docs/DEV-SYNC-RECOVERY.md and docs/DEV-EPIC-BASIC.md; machine receipts
+under reports/dev-epic-basic-verification.json. Original private histories preserved.

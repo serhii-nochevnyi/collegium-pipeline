@@ -1,0 +1,25 @@
+# Current delivery roadmap
+
+Active development: Collegium DEV. Private Claude connection. Automations paused,
+product pilot deferred. Effort is accepted; reuse existing proof and normal stage
+checks. This iteration prioritizes basic user flows and a usable conveyor.
+
+1. [x] DEV installation, own control secret, private model binding, GitHub App,
+   separate config/bundle paths and eighteen configured workers.
+2. [x] Normal single-task service delivery: plan → independent plan review →
+   implementation → validation → independent code review → PR → actual red CI →
+   correction → validation/review → green CI, ready_for_acceptance. PR9, one repair.
+3. [x] Normal DEV epic A/B→C with configured working scopes and parallel independent
+   tickets, then integration checks. Use service work, not a product pilot.
+4. [ ] Normal DEV investigate with Git/MCP evidence and a reviewed proposal; combine
+   it with task/epic intake instead of another isolated effort test.
+5. [ ] DEV Jira/MCP connections and read mapping in combined normal scenarios;
+   convenient manual start/status/resume and a consolidated readiness report.
+6. [ ] Review basic-flow results and choose the pilot only when the owner asks.
+
+Next iteration: deeper interruption, busy-message, race, limit and drift scenarios.
+Keep existing quality/credential/scope gates; do not spend this iteration expanding
+those campaigns. No main merge, deploy, Jira writes or automation resumes are implied. Signed
+fixture merges into the isolated service base were explicitly authorized.
+
+Evidence: reports/DEV-BASELINE.md and reports/dev-baseline-verification.json.

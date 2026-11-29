@@ -30,3 +30,10 @@ the accepted missing-Ruff failures and settled work. It retains the original roo
 plans, packets, usage, branches and commits; C remains dependent on both merges.
 No quality verdict is changed and no new fixture/PR is created by correction itself.
 Two focused regressions and the relevant delivery/epic/bundle/recovery tests pass.
+
+Acceptance complete: original root3aff1952-d495-4196-b31a-b25a4be9c906 is
+ready_for_acceptance, all three fixture PRs merged into the isolated service base,
+final headb7593e6e05cf9699d5c261156ff82dcc07466dfb has accepted integration
+validation, independent review and green CI46287673892. Final read-only receipts
+verify actual A/B overlap, dependent C, exactly3 candidate commits/PRs and21unique
+completed native jobs. Main and paused/private environment boundaries preserved.

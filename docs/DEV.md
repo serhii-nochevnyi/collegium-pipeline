@@ -70,8 +70,24 @@ role's grants. A failed OAuth read is a connection prerequisite, never evidence.
 The project-owned `pipeline-ak-dev` requires sign-in through the DEV console.
 
 Installation changes require a concrete server plan and its exact digest. The DEV
-update is now installed (controller/investigate v5). Its earlier sync500 was caused
+update is now installed (controller/investigate v6). Its earlier sync500 was caused
 by two prepared but unclaimed script helpers colliding with the new bundle names.
 Both original IDs were adopted through explicit claims; no duplicates or manual
 controller overrides were needed. Normal sync now succeeds. See
 [DEV sync recovery](DEV-SYNC-RECOVERY.md) for the diagnosis and plan receipt.
+
+Validation checkouts of a Python repository carrying `uv.lock` now prepare its
+locked dependencies with `uv sync --locked` and execute the declared validation argv
+with `.venv/bin` on PATH. This keeps dependencies such as Ruff available to tests
+that invoke their current Python interpreter, without changing validation commands.
+A service-only dependency correction retains the original admitted children,
+commits and packets, records the failed missing-Ruff checks, and schedules fresh
+validation of those same heads. Historical results and token usage stay visible.
+
+
+## Verified normal epic
+
+The original DEV A/B→C service is ready_for_acceptance after actual parallel work,
+dependent C and final integration validation, independent review and green CI.
+See [DEV epic evidence](DEV-EPIC-BASIC.md). All automation schedules remain paused;
+authenticated MCP acceptance remains separate pending work.
