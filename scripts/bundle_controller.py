@@ -67,7 +67,7 @@ def verify_control(config, integrations, http):
             for r in refs
         ):
             raise PolicyError("Installed MCP connection identities differ")
-        toolsets = [t for t in agent["config"]["tools"] if t["type"] == "mcp_toolset"]
+        toolsets = [t for t in agent["config"].get("tools", []) if t["type"] == "mcp_toolset"]
         if len(toolsets) != len(needs) or any(
             t["mcp_server_name"] not in needs
             or t["default_config"] != {"enabled": False}
