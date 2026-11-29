@@ -1,6 +1,6 @@
 {
   "suite_id": "fc9cbdfd-b573-48fe-bfbc-41bc054fdaaa",
-  "baseline": "f1529e908bb24c2ceccd0c475236792b83e3c6a9",
+  "baseline": "caa83e0005a4cd42b4e108811e0a157ac25beb7e",
   "main_sha": "dbe5e20955dee07fab2a7bc9ab93aa0bcd1b0451",
   "revision": 2,
   "hold_seconds": 0,
@@ -15,7 +15,7 @@
   "broker_name": "pipeline-native-broker-1474663859-v10",
   "native_broker": {
     "automation_id": "aut_26639c7287a14e78af95ea8b441580c5",
-    "approved_digest": "92f1a14d53c60d1e194cecf1f0553563f60377934d2ff34ba1e858bd46a59524"
+    "approved_digest": "69a7c321c7c25581c029f4bdd6aa9692148eea71c7390274a6fefed7c117c9ef"
   },
   "recovery_name": "pipeline-epic-service-recovery-v1",
   "recovery_store": {
