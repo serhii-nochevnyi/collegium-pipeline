@@ -840,7 +840,15 @@ def restore_checkpoint(
             config.get("epic_service_test")
             and data.get("action") == "epic-service"
             and data.get("mode")
-            in {"run", "crash", "retire", "retry-output", "reconcile-merges", "retry-integration"}
+            in {
+                "run",
+                "crash",
+                "retire",
+                "retry-output",
+                "reconcile-merges",
+                "retry-integration",
+                "retry-dependencies",
+            }
         )
     allowed = allowed or (
         bool(config.get("investigation"))

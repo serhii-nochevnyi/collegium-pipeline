@@ -16,3 +16,17 @@ at76f6070. Compare all installed code bytes and original helper pins. Manually r
 installed epic, observing original remote identities; merge accepted A/B fixtures
 only into the isolated service base via signed App broker, then allow C. Finish
 integration validation, independent review and actual CI. Keep main untouched.
+
+Observed normal-path blocker: the configured unittest argv uses system Python,
+while Ruff exists only in the project's locked dev dependencies. A/B validation
+correctly failed; automatic code fixers could not repair an environment-only issue
+(one failed, the other returned unchanged fixture text, rejected without a commit).
+The manual supervisor is stopped and all paid turns are terminal/retained.
+
+Maintenance: validation checkout prepares uv.lock via uv sync --locked and executes
+the same configured argv with .venv/bin on PATH. A guarded service retry restores
+only the original A/B candidate evidence at their unchanged heads, after matching
+the accepted missing-Ruff failures and settled work. It retains the original roots,
+plans, packets, usage, branches and commits; C remains dependent on both merges.
+No quality verdict is changed and no new fixture/PR is created by correction itself.
+Two focused regressions and the relevant delivery/epic/bundle/recovery tests pass.

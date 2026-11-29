@@ -270,7 +270,14 @@ def retry_locked_dependencies(engine, root):
         current = driver._load(child)
         if (
             not current
-            or current["state"] not in {"failed", "blocked"}
+            or doc["nodes"][name]["state"] not in {"failed", "blocked"}
+            or not (
+                current["state"] in {"failed", "blocked"}
+                or (
+                    current["state"] == "publishing"
+                    and doc["nodes"][name].get("reason") == "Candidate has no file changes"
+                )
+            )
             or current.get("pr")
             or current["cycle"] != 1
             or engine.journal.get(child)["pending_intent"]
