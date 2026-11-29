@@ -15,7 +15,11 @@ In Collegium DEV, project collegium-pipeline-dev, Connections → MCP tools:
 | atlassian-rovo | Owner Sign in / Allow required | getAccessibleAtlassianResources, searchJiraIssuesUsingJql, getJiraIssue |
 | langfuse-dev | Separate DEV LANGFUSE_AUTH required; optional follow-up | getHealth only |
 
-Actual project discovery returns mcp_authorization_required for the first three.
+Actual discovery refuses the first three before owner sign-in: AK/Grafana return
+mcp_authorization_required; naming the exact Jira project connection returns
+mcp_connection_not_usable. The connection chooser excludes an inherited server's
+project OAuth row until its credential exists. The implicit Jira lookup falls back
+to an inherited platform row, which is not used for project evidence.
 Personal sign-ins happen in the console; no PROD credential is copied. The Grafana
 platform descriptor has no OAuth although its upstream requires authentication,
 so the explicit project OAuth descriptor uses the same approved DEV URL. Its

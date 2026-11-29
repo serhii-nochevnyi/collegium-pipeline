@@ -2,7 +2,8 @@
 
 2026-11-29. Current request: connect DEV MCP sources and complete a live read-only
 investigate. Prepared exact project connections pipeline-ak-dev, pipeline-grafana-dev
-and atlassian-rovo; all actual discoveries return mcp_authorization_required.
+and atlassian-rovo. AK/Grafana discovery returns mcp_authorization_required;
+Jira exact-ID lookup returns mcp_connection_not_usable until project OAuth exists.
 Owner console sign-ins requested asynchronously. Optional LangfuseDEV needs its
 own LANGFUSE_AUTH. No PROD credentials copied, no native MCP capture or paid
 investigation turns started. Existing completed Git-only and epic roots preserved.

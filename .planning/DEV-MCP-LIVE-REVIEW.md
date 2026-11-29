@@ -11,3 +11,10 @@
 - No model/effort/default/budget changes or extra worker MCP grants. No paid turns.
 - Actual backend capture, installed authenticated catalog, live reviewed result
   remain unverified until owner OAuth is complete. No pilot or schedule resume.
+
+Exact Jira project discovery refuses mcp_connection_not_usable while its OAuth
+credential is absent. The chooser filters project candidates by usable standing,
+which requires a credential for an inherited authenticated server. Implicit lookup
+can expose an inherited platform candidate; it is not accepted as this project's
+evidence authority. Keep the original project connection; no duplicate connector
+is needed. Exact AK/Grafana project reads refuse mcp_authorization_required.
