@@ -1059,3 +1059,39 @@ only observes/submits original remote ticks; does not execute the engine locally
 Native history .local/dev-basic-investigate-runs.json. Original assessment111258
 observed tokens; two research sessions launched. Preserve the root/sessions; no
 replacement or new effort test. Terminal evidence will supersede this progress note.
+
+### DEV Git investigation reached reviewed terminal result
+
+Native run11 run_6bfc66e18341462ea390707d1e0aa2a2 at installed investigate v4
+completed root032fbe84-a081-43f4-9f72-0b9eaf5fb6c9 as ready_for_decision. All7
+stages pass in distinct private Claude sessions; two pairs of four research turns
+overlap. 1089849 observed tokens, no rejections, no paid replay, no Jira/GitHub
+writes, decision unapproved and two inert documentation ticket proposals. Driver
+62371 completed. Git-only evidence is explicit; authenticated MCP remains pending.
+
+Source76f60707a53a9ff42d8170beb26129a44d2d50d9 / CI46280580938 green365. DEV
+bundle validates18agents/7managed automations. All10DEV/27PROD automations paused,
+18DEVprivatepins and18PRODprivatepins unchanged; PROD runtime files unchanged.
+No DEV install plan/apply or epic admission occurred: sync still HTTP500 before
+plan; MCP OAuth pending. See reports/DEV-COMBINED.md and machine-readable report.
+Next: owner AKDEV sign-in + platform fix sync, then same-installation plan/apply,
+normal original epic suite A/B→C and native authenticated-MCP investigation.
+
+### 2026-11-29 — DEV sync recovered and epic admitted
+
+DEV logs at request7fe2f757-b738-958e-9d78-d731ec2506e0 show SQL25P02. Trigger:
+two prepared script helpers not yet claimed by the updated bundle. A one-time
+name isolation of zero-run paused helpers let sync plan; both original names and
+binding digests restored in finally. Explicit claims then adopted the same IDs.
+No duplicate resources, database/platform writes, controller overrides or restarts.
+
+Shown plancc30bfef2d6b7c90baad427926bc4473ab8fb7375e25dfd82e94f5118d228a6c applied
+source76f6070. Controller/investigate nowv5, every installed code byte verified.
+Normal sync after adoption succeeds. Native epic preflight run_1c85f305fee646d38d2dbb5ef18ea1d3
+passed. Original service suitefc9cbdfd... admitted root3aff1952-d495-4196-b31a-b25a4be9c906;
+A429e8a27..., B52f4fdf1..., C384c9ee3... . A/B planners and independent plan reviews
+passed; A/B implementing, C queued for both accepted merges. Native run history
+.local/dev-epic-basic-runs.json; driver7994 only submits/observes original remote
+operations and signed isolated service merges. All10DEV/27PROD paused,18private
+bindings in each environment unchanged; no effort test or pilot. Preserve this
+root, checkpoint store and worker identities on continuation.

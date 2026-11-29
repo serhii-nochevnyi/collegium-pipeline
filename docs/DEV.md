@@ -69,7 +69,9 @@ workers. The runtime retains explicit role grants; fixer variants share their ba
 role's grants. A failed OAuth read is a connection prerequisite, never evidence.
 The project-owned `pipeline-ak-dev` requires sign-in through the DEV console.
 
-Installation changes still require a concrete server plan and its exact digest.
-If DEV sync fails before producing a plan, keep the installed controller unchanged,
-retain the request ID, and resume sync after the platform issue is resolved. Do not
-claim the staged epic profile is installed or bypass sync with controller overrides.
+Installation changes require a concrete server plan and its exact digest. The DEV
+update is now installed (controller/investigate v5). Its earlier sync500 was caused
+by two prepared but unclaimed script helpers colliding with the new bundle names.
+Both original IDs were adopted through explicit claims; no duplicates or manual
+controller overrides were needed. Normal sync now succeeds. See
+[DEV sync recovery](DEV-SYNC-RECOVERY.md) for the diagnosis and plan receipt.
