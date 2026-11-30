@@ -89,7 +89,7 @@
     "code_reviewer": {
       "agent_id": "agent_8290b703f04e4c7b875bc585636b3cd7",
       "api_model": "anthropic/claude-opus-5-5",
-      "approved_agent_digest": "b616f4896d66daa326b4f44a7f87b77d0ae8bbe550891c5703aa4e047c0793b7",
+      "approved_agent_digest": "952763efddd7ef0de76a36f0eec1348366417ebe2ceab47d82c8c0a02fd823fa",
       "environment_id": "base",
       "harness": "claude-code",
       "model_connection_id": "mcn_1301c959e446480ba2590f72da4713ed",
@@ -105,7 +105,7 @@
     "executor": {
       "agent_id": "agent_7c25bd70678a44238e244ec26a19fc23",
       "api_model": "anthropic/claude-sonnet-5-5",
-      "approved_agent_digest": "ecbd6cd848066a7fc2cc0d6e053bdd78ab20d5ff8c5b3b900eeb66e37f45147e",
+      "approved_agent_digest": "2f1a3c3b690a918653b11f9ab96d510a22dbcddf5b986ee3eacf3731562987a6",
       "environment_id": "base",
       "harness": "claude-code",
       "model_connection_id": "mcn_1301c959e446480ba2590f72da4713ed",
@@ -121,7 +121,7 @@
     "fixer": {
       "agent_id": "agent_027756ec87ab490da407caf9d06d7c99",
       "api_model": "anthropic/claude-sonnet-5-5",
-      "approved_agent_digest": "4db2a3752674670394640c18db59d3462ba52aa633c9225b46d0d34f3f87c958",
+      "approved_agent_digest": "478bfab5c6c141c3ecb4b447013980511d8640813ae46c94b76f72fb617e511c",
       "environment_id": "base",
       "harness": "claude-code",
       "model_connection_id": "mcn_1301c959e446480ba2590f72da4713ed",
@@ -137,7 +137,7 @@
     "fixer:high": {
       "agent_id": "agent_d0e87faddb9a480dbed2901216d69288",
       "api_model": "anthropic/claude-sonnet-5-5",
-      "approved_agent_digest": "ce5dd48b44f14e15e48563138b294dc0c60945b54b46ea8c6cc972b263d4bf6f",
+      "approved_agent_digest": "542fd87c05654f2b31fa5d3d7730a6a4cee0913cd692377f94c87cecea50db55",
       "environment_id": "base",
       "harness": "claude-code",
       "model_connection_id": "mcn_1301c959e446480ba2590f72da4713ed",
@@ -153,7 +153,7 @@
     "fixer:max": {
       "agent_id": "agent_c6bccd51e0ac44ba9f7d9d864dd92e51",
       "api_model": "anthropic/claude-opus-5-5",
-      "approved_agent_digest": "233119a0366ed128584e02909a4eb403407c64c2801996fbb8c679eb7a5c2f2f",
+      "approved_agent_digest": "6c1782e2e2527a469d14363779bbbd6ace5499c3c59477283f9e7319b92b0346",
       "environment_id": "base",
       "harness": "claude-code",
       "model_connection_id": "mcn_1301c959e446480ba2590f72da4713ed",
@@ -169,7 +169,7 @@
     "plan_reviewer": {
       "agent_id": "agent_345f09637ecf46b0a220c2929f81e6d1",
       "api_model": "anthropic/claude-opus-5-5",
-      "approved_agent_digest": "0f036d6460c75c41d14e54bc615133a33bf9e18f7c32f082ae43d0202dbf67fc",
+      "approved_agent_digest": "9faa077e63a0f6152e665c96b3456a3e79caec629585a3a97f0a3e0468908ab0",
       "environment_id": "base",
       "harness": "claude-code",
       "model_connection_id": "mcn_1301c959e446480ba2590f72da4713ed",
@@ -185,7 +185,7 @@
     "planner": {
       "agent_id": "agent_979c2d4e18ec4685a7556425627ab1df",
       "api_model": "anthropic/claude-opus-5-5",
-      "approved_agent_digest": "c84ac2ade35a108d40dfeff1c6a8ac011a5e0c19eb3d0e3af2e5dcb8439bfd98",
+      "approved_agent_digest": "bdcaf1ee8ab4fdd116ce2fff99db0bb07e6bca09340f6c805e3519b418ef215c",
       "environment_id": "base",
       "harness": "claude-code",
       "model_connection_id": "mcn_1301c959e446480ba2590f72da4713ed",
@@ -201,7 +201,7 @@
     "sentinel": {
       "agent_id": "agent_ade561aadac74a2681cffee42dd53d32",
       "api_model": "anthropic/claude-sonnet-5-5",
-      "approved_agent_digest": "9ea2275165d9d79bd497be4da7cdeaf87e08ad0be692ae8a467868bec678449d",
+      "approved_agent_digest": "ec440c79cc74541e69ce4b51e4dd5020d3d50e9c4028d76ef776eeae9d6beb61",
       "environment_id": "base",
       "harness": "claude-code",
       "model_connection_id": "mcn_1301c959e446480ba2590f72da4713ed",
