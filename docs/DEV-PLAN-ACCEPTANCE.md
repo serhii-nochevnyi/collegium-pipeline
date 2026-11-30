@@ -46,7 +46,7 @@ claim. `Partial` and `Deferred` retain real gaps in the full specification.
 | A11 | DEV live independent plan/code/integration reviews and enforced current CI; schedules and writes cannot self-enable. | Repository-specific external reviewers and device/manual-check policies are future configuration, not universally certified gates. |
 | A12 | DEV live: sourced proposal, person-authenticated decision, paused approved-graph handoff and Jira Epic/Tasks/dependency export; a separate repeated export preserves exact IDs, with independent Jira readback on v20. | The installed export policy is service-scoped; product project/type/field allowlists require reviewed configuration. |
 | A13 | Contract + normal service failure evidence: blocked child/descendant propagation, accepted sibling work retained, separate combined integration gates. | No new induced-failure campaign. |
-| A14 | DEV live pause/resume/status, signed restoration and queued manual ticket/epic cancel/drain; repeated commands/admission retain IDs. Active owned-turn interrupt/settlement and late-result discard are contract-tested. [Evidence](DEV-CANCEL-DRAIN.md). | Paid active interruption and distributed cancellation fault campaigns remain deferred; no full-spec certification is claimed. |
+| A14 | DEV live ticket/epic cancel/drain with six actually active workers: interrupted runtime proof, natural drain, held/released capacity, discarded late plans and replay without new stages. [Evidence](DEV-ACTIVE-SHUTDOWN.md). Pause/resume/status/restoration evidence retained. | Distributed cancellation/interruption races and broader fault campaigns remain next-iteration work. |
 | A15 | Deferred: authoritative polling/checkpoint reconciliation is used today. | Generic durable webhook inbox, out-of-order replay and provider rate-limit campaigns remain later work. |
 | A16 | Contract + DEV live usage: token/job/time bounds and immutable admission; flags remain disabled. | A hard USD ceiling is not enforced because the gateway does not expose authoritative billed costs. |
 | A17 | Contract: strict schemas, immutable scope/config and explicit coordinator write gates treat issue/tool text as data. | A comprehensive adversarial prompt-injection campaign remains deferred. |
@@ -101,3 +101,12 @@ One paused epic/two children were admitted, repeated approval/import retained ID
 and no new model turns or Jira writes occurred during that v16 stage. Jira export
 has since passed the service scenario on v20: [live proof](DEV-JIRA-EXPORT.md).
 Historical audit reports retain their original scope and are not rewritten.
+
+
+## Ready for bounded manual pilot selection
+
+The basic DEV service acceptance is complete through active ticket/epic cancel/drain.
+Choose the first small task when requested, confirm its repository/path/Jira scope and
+run it manually with schedules paused. No additional infrastructure phase is required
+before selection. Full SPEC, unattended operation and broader fault campaigns remain
+separate later work; no pilot was selected by this verification.

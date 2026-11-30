@@ -52,8 +52,14 @@ General-plan audit: docs/DEV-PLAN-ACCEPTANCE.md. The basic DEV service baseline 
 verified; full SPEC completion is false. Remaining product work includes Jira
 workflow projection and product export/final-PR policies, plus multi-writer/webhook/operational policy.
 Service graph export, final epic PR and queued public cancel/drain are verified;
-active cancellation is contract-tested, with a paid live interruption campaign deferred. Optional Grafana
+active ticket/epic cancellation/draining is verified live with six workers. Optional Grafana
 DEV authorization and the Langfuse DEV project pin remain prerequisites. No pilot,
 product Jira write, execution activation or extra effort/fault campaign was selected.
 
 Decision→paused delivery service verified: docs/DEV-DECISION-HANDOFF.md. Human operator confirmation and graph admission are complete; idempotent service Jira export is verified in docs/DEV-JIRA-EXPORT.md.
+
+
+Active shutdown basic acceptance is complete: docs/DEV-ACTIVE-SHUTDOWN.md.
+Next: select a bounded manual pilot when requested and confirm its repository/Jira/path
+scope. Do not add mandatory infrastructure or edge-case phases before pilot selection.
+Schedules remain paused; no pilot selected, no effort recalibration.

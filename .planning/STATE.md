@@ -1,3 +1,22 @@
+# Current DEV active shutdown — verified 2026-11-30
+
+Installed controller/investigate v24, runtime1ac6071feacf0296847af49858de073345edf441,
+CI46425338265 GREEN406/Ruff, install SHA
+0201291c5fbcf1251db9b985febcaa80edbc4907acad6624b27da0f8ae48a8c7.
+Four actual active ticket/epic cancel/drain cases complete; six unique original
+sessions. Runtime interrupted proof for cancel; natural completion for drain,
+held then released claims, A/B overlap, C never launched, no later stage/duplicate
+on start replay. Total tokens311053, retained on repeat.
+
+14DEV/27PROD paused,18privatepins each, ordinary working flags/settings/broker
+unchanged; PROD runtime/main unchanged. No new delivery PR/Jira issue, no effort
+campaign. Basic readiness permits bounded manual pilot selection next, when requested;
+no new mandatory technical phase. Pilot not selected here. Full SPEC remains false.
+Proof docs/DEV-ACTIVE-SHUTDOWN.md / reports/dev-active-shutdown-verification.json.
+Frozen history preserved; no local commits/branches/reset.
+
+--- Earlier acceptance history follows ---
+
 # Current DEV manual cancel/drain — verified 2026-11-30
 
 Controller/investigate v23, runtime86425b0e335e243176b7f8f67b5aaa29eb59aa5f,

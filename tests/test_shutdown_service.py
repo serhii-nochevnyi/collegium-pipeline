@@ -11,6 +11,13 @@ from collegium_pipeline.shutdown_service import hold, run, task
 
 
 class ActiveShutdownServiceTests(unittest.TestCase):
+    def setUp(self):
+        self.clock = patch("collegium_pipeline.shutdown_service.time.time", return_value=1796100000)
+        self.clock.start()
+
+    def tearDown(self):
+        self.clock.stop()
+
     def test_hold_is_bounded_to_exact_fixture_identity_and_dev(self):
         config = json.loads(
             Path(".github/lap/collegium-pipeline-dev/controller/working-settings.json").read_text()
