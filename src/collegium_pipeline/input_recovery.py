@@ -156,7 +156,7 @@ def resume_validation(driver, root, policy, identity):
     native, _ = driver.workers.http.request(
         "GET", "/api/automations/" + c["recovery_store"]["owner"] + "/runs/" + pin["native_run"]
     )
-    if native["status"] != "failed":
+    if native["status"] not in {"failed", "cancelled"}:
         raise PolicyError("Original validation controller is still active")
     launches = []
     for child in j.connection.execute(

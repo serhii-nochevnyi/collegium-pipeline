@@ -204,7 +204,7 @@
         "executor": "aranarium",
         "environment_ref": "custom",
         "environment": "base",
-        "size": "small",
+        "size": "large",
         "files": [
           "controller/entry.py",
           "controller/runtime.b64",

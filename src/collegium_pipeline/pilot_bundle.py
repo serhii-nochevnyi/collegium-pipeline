@@ -55,7 +55,13 @@ def add_pilot(
                 "start": "paused",
                 "schedule": "0 0 1 1 *",
                 "notify": "none",
-                "script": {**common, "files": files, "command": command, **extra},
+                "script": {
+                    **common,
+                    **({"size": "large"} if namespace == "qa" and aid == owner else {}),
+                    "files": files,
+                    "command": command,
+                    **extra,
+                },
             }
         )
 
