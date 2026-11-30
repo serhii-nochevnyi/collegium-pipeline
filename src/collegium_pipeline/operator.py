@@ -18,7 +18,25 @@ def event_for(command, lane, *, payload=None, root=None, jira=None, profile=None
         raise PolicyError("Choose a ticket, epic or investigate lane")
     if profile is not None and (profile != "working" or lane == "investigate"):
         raise PolicyError("The working profile applies only to ticket/epic")
-    if command in {"preflight", "mcp-preflight"}:
+    if command in {"decision-preview", "approve-decision"}:
+        if lane != "investigate" or not root or jira or source_id:
+            raise PolicyError("Decision control requires an investigate run")
+        if (command == "decision-preview" and payload is not None) or (
+            command == "approve-decision" and payload is None
+        ):
+            raise PolicyError("Approval needs an exact decision request; preview needs no input")
+        event = {"action": lane, "operation": command, "run_id": root}
+        if payload is not None:
+            event["decision"] = payload
+    elif command == "handoff":
+        if lane != "epic" or profile != "working" or payload is None or root or jira or source_id:
+            raise PolicyError("Handoff requires a signed approval and the working epic lane")
+        if isinstance(payload, dict) and payload.get("status") == "succeeded":
+            payload = payload.get("result", {}).get("approval")
+        if not isinstance(payload, dict) or set(payload) != {"body", "approval_id", "signature"}:
+            raise PolicyError("Handoff input is a sealed approval or its succeeded receipt")
+        event = {"action": "epic", "operation": "import-decision", "decision": payload}
+    elif command in {"preflight", "mcp-preflight"}:
         if payload is not None or root or jira or source_id:
             raise PolicyError("Preflight accepts no task, run or source input")
         if command == "mcp-preflight" and lane != "investigate":
@@ -136,6 +154,9 @@ def main(argv=None):
             "preflight",
             "mcp-preflight",
             "evidence",
+            "decision-preview",
+            "approve-decision",
+            "handoff",
         ],
     )
     parser.add_argument("--lane", choices=["ticket", "epic", "investigate"])

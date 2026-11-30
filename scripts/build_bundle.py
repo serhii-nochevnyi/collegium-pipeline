@@ -129,7 +129,14 @@ def build(config_path, integrations_path, output=None, *, profiles_dir=None):
     )
     script_files = []
     runtime = io.BytesIO()
-    local_only = {"controller.py", "doctor.py", "packets.py", "readiness.py", "runner.py"}
+    local_only = {
+        "controller.py",
+        "doctor.py",
+        "operator.py",
+        "packets.py",
+        "readiness.py",
+        "runner.py",
+    }
     with zipfile.ZipFile(
         runtime, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=9
     ) as archive:
@@ -305,6 +312,15 @@ def build(config_path, integrations_path, output=None, *, profiles_dir=None):
             "controller/investigation-settings.json",
             json.dumps(investigation, sort_keys=True, separators=(",", ":")),
         )
+        if manual_working is not None:
+            write(
+                "controller/decision-policy.json",
+                json.dumps(
+                    {"investigation_owner": investigation["recovery_store"]["owner"]},
+                    sort_keys=True,
+                ),
+            )
+            script_files.append("controller/decision-policy.json")
         write(
             "controller/investigation_entry.py",
             (ROOT / "scripts/investigation_entry.py").read_text(),
@@ -701,6 +717,8 @@ def build(config_path, integrations_path, output=None, *, profiles_dir=None):
             "controller/investigation-settings.json",
             "controller/investigation-mcp.json",
         ]
+        if manual_working is not None:
+            inv_files.append("controller/working-settings.json")
         if sum(len((output / name).read_bytes()) for name in inv_files) > 256000:
             raise PolicyError("Investigation controller exceeds platform code.files budget")
         for name, script in (

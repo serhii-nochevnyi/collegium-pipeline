@@ -427,6 +427,7 @@ def cloud_fence(
                 "status",
                 "mcp-preflight",
                 "evidence",
+                "decision-preview",
             }
         if unsafe and not (
             not diagnostic
@@ -927,7 +928,16 @@ def main(event=None, *, root=None, environ=None, http=None):
         catalog_path = root / "investigation-mcp.json"
         catalog = json.loads(catalog_path.read_text()) if catalog_path.exists() else None
         return dispatch(
-            event, state, investigation_config, environ, http, globals(), mcp_catalog=catalog
+            event,
+            state,
+            investigation_config,
+            environ,
+            http,
+            globals(),
+            mcp_catalog=catalog,
+            delivery_config=load_config(root / "working-settings.json")
+            if event.get("operation") in {"decision-preview", "approve-decision"}
+            else None,
         )
     if action in {"epic", "ticket", "deliver", "reconcile", "working-preflight", "working-service"}:
         from collegium_pipeline.recovery import recovery_profiles
@@ -1008,7 +1018,20 @@ def main(event=None, *, root=None, environ=None, http=None):
 
         key = environ.get("PIPELINE_CONTROL_KEY")
         http = http or (JsonHttp(epic_config["server"], {"X-Api-Key": key}) if key else None)
-        return dispatch(event, state, epic_config, environ, http, globals(), profiles=profiles)
+        return dispatch(
+            event,
+            state,
+            epic_config,
+            environ,
+            http,
+            globals(),
+            profiles=profiles,
+            decision_owner=json.loads((root / "decision-policy.json").read_text())[
+                "investigation_owner"
+            ]
+            if event.get("operation") == "import-decision"
+            else None,
+        )
     if action == "working-epic-service":
         from collegium_pipeline.epic_service import run
         from collegium_pipeline.transport import JsonHttp

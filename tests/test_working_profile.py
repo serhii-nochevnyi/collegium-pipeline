@@ -67,6 +67,48 @@ class WorkingProfileTests(unittest.TestCase):
             intended_execution(working),
         )
 
+    def test_decision_routes_have_target_and_source_policy_in_installed_files(self):
+        manifest = json.loads((self.root / "lap.yaml").read_text())
+        for name, module, event in (
+            (
+                "pipeline-investigate",
+                "investigation_cloud",
+                {"action": "investigate", "operation": "decision-preview", "run_id": "reviewed"},
+            ),
+            (
+                "pipeline-controller",
+                "epic_cloud",
+                {
+                    "action": "epic",
+                    "operation": "import-decision",
+                    "profile": "working",
+                    "decision": {},
+                },
+            ),
+        ):
+            job = self.root / name
+            spec = next(a for a in manifest["automations"] if a["name"] == name)
+            for path in spec["script"]["files"]:
+                target = job / path
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_bytes((self.root / path).read_bytes())
+            with patch("collegium_pipeline." + module + ".dispatch", return_value=0) as dispatch:
+                ENTRY(event, root=job / "controller", environ={}, http=Mock())
+            args, kwargs = dispatch.call_args
+            self.assertIs(args[0], event)
+            if name == "pipeline-investigate":
+                self.assertEqual(
+                    kwargs["delivery_config"],
+                    load_config(self.controller / "working-settings.json"),
+                )
+            else:
+                self.assertEqual(
+                    kwargs["decision_owner"],
+                    load_config(self.controller / "investigation-settings.json")["recovery_store"][
+                        "owner"
+                    ],
+                )
+
     def test_native_event_explicitly_selects_working_without_changing_the_fenced_input(self):
         for selected in (False, True):
             event = {"action": "ticket", "operation": "status", "run_id": "existing"}
