@@ -26,5 +26,6 @@
   "automation/pipeline-working-epic-broker-1474663859-v1": "aut_f96bc9315642467f86a409f2064c6dd4",
   "automation/pipeline-working-epic-recovery-v1": "aut_20ccf2468a0d427094350e676313d824",
   "automation/pipeline-investigate": "aut_3195601070a74fa087f40cb1177c322f",
-  "automation/pipeline-investigation-recovery-v1": "aut_03bc71a48d1b4fb8ad56919b54ee1421"
+  "automation/pipeline-investigation-recovery-v1": "aut_03bc71a48d1b4fb8ad56919b54ee1421",
+  "automation/pipeline-live-control-v1": "aut_ea0cc0a169b84858b681cef980aec3a3"
 }

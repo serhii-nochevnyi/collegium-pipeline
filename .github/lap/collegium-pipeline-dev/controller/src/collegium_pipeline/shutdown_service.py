@@ -35,8 +35,25 @@ def task(config, case, suffix=""):
     )
 
 
+def control_task(config, mode):
+    if mode not in {"cancel", "drain"}:
+        raise PolicyError("Unknown live-control fixture")
+    return Task(
+        "text",
+        "out-of-band-service-v1:" + mode,
+        config["repository"],
+        "[Service] Independent " + mode + " during long start",
+        "Authorized planning-only service. Execute the pinned runtime and checkout "
+        "commands exactly; the second tool intentionally waits120s. Then return a "
+        "minimal plan for this no-change diagnostic. Do not modify files or publish. "
+        "The operator will cancel/drain this owned planning turn and discard its result.",
+    )
+
+
 def hold(config, value):
     if permitted(config) and time.time() < EXPIRES:
+        if any(value == control_task(config, mode) for mode in ("cancel", "drain")):
+            return 120
         for case in CASES:
             for suffix in ("",) if case.startswith("ticket") else (":A", ":B"):
                 if value == task(config, case, suffix):

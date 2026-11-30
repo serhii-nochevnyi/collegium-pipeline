@@ -9,5 +9,6 @@
   "agent/pipeline-mcp-pilot-fixer-max-v1": "agent_c6bccd51e0ac44ba9f7d9d864dd92e51",
   "agent/pipeline-mcp-pilot-plan-reviewer-v1": "agent_345f09637ecf46b0a220c2929f81e6d1",
   "agent/pipeline-mcp-pilot-planner-v1": "agent_979c2d4e18ec4685a7556425627ab1df",
-  "agent/pipeline-mcp-pilot-sentinel-v1": "agent_ade561aadac74a2681cffee42dd53d32"
+  "agent/pipeline-mcp-pilot-sentinel-v1": "agent_ade561aadac74a2681cffee42dd53d32",
+  "automation/pipeline-mcp-live-control-v1": "aut_5fde5fec378042e482a9557de245c49b"
 }

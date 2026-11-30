@@ -96,9 +96,21 @@ def run(event, root, environ, hooks, http=None):
                         state / "artifacts",
                     )
                     if operation == "start":
+                        from .control_plane import channel
                         from .manual_delivery import drive
 
-                        drive(driver, journal, run_id)
+                        drive(
+                            driver,
+                            journal,
+                            run_id,
+                            control=channel(
+                                root / "control-plane.json",
+                                scoped,
+                                http,
+                                environ["PIPELINE_CONTROL_KEY"],
+                                identity,
+                            ),
+                        )
                     else:
                         driver.step(run_id)
                 elif operation in {"cancel", "drain"}:

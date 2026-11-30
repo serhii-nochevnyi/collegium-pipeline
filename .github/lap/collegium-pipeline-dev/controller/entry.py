@@ -5,7 +5,7 @@ import os
 import sys
 from pathlib import Path
 
-_BUNDLE_RUNTIME_SHA256 = "1e562b391b1048031851a209d3e4cc93f7b7eee00dd65a9ae26491e2b6864c4e"
+_BUNDLE_RUNTIME_SHA256 = "11686157bea9db9e478c16f6ab25b658f7335864f3d61a54d7ba7352f3ff6d1c"
 _BUNDLE_RUNTIME = None
 _BUNDLE_RUNTIME_ENCODING = "zlib-zip"
 
@@ -1042,6 +1042,7 @@ def main(event=None, *, root=None, environ=None, http=None):
             globals(),
             profiles=profiles,
             jira_config=epic_config,
+            state_config_path=root / "control-plane.json",
         )
     if action == "epic":
         from collegium_pipeline.epic_cloud import dispatch
