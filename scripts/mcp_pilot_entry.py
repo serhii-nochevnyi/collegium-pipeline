@@ -21,5 +21,20 @@ if __name__ == "__main__":
     except (RuntimeError, ValueError) as exc:
         from collegium_pipeline.automatic_recovery import temporary_failure
 
+        from collegium_pipeline.domain import PolicyError
+
         temporary = temporary_failure(exc)
+        print(
+            "COLLEGIUM_PILOT_ERROR="
+            + json.dumps(
+                {
+                    "type": type(exc).__name__,
+                    "message": str(exc)
+                    if isinstance(exc, PolicyError)
+                    else "Runtime request failed",
+                    "temporary": temporary,
+                }
+            ),
+            flush=True,
+        )
         raise SystemExit(75 if temporary else 2) from None

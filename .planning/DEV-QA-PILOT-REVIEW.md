@@ -29,3 +29,36 @@ plus unchanged historical MCP configuration. Main DEV18 + project8 automations
 are paused. Runtime source, installation receipts and preflight remain in
 .local/pdf-16316/. Native run run_e8089275cbe2476998b588001d95b673 is the sole
 manual start; live acceptance is pending and no green PR is claimed yet.
+
+## Pilot findings and corrections
+
+The first native start stopped because a valid final planner envelope had a prose
+introduction. Final-envelope parsing now accepts that exact observed form while
+retaining strict identity/revision/schema checks and rejecting ambiguous envelopes.
+The original planner result was successfully parsed without another planner turn.
+The planner used 1,943,987 accounted tokens, mostly cached reads; an explicit
+person-started resume can record a bounded operational allowance without changing
+the frozen task/config identity. The QA initial policy now records that same
+10-million-token allowance automatically for future starts.
+
+The first resume preserved that planner session and accepted an independent plan
+review, then received a terminal empty implementation failure. No candidate, commit
+or PR existed. Empty implementation failure now enters the bounded repair ladder;
+the first retry uses the already pinned high fixer, then max only on another
+observed same-cause failure, within the existing two-repair ceiling. An explicit
+owner resume may recover this already-failed unpublished admission only when no
+candidate, PR, changed head or pending child exists. Plans and reviews are retained.
+A whole-loop test proves empty failure -> repair -> validation/review -> green.
+The epic persistent-failure fixture now fails the fixer too, preserving its actual
+assertion that exhausted children block descendants while siblings finish.
+
+The native broker's draft check is now pinned in its scope. Frozen QA admission
+compatibility admits only removal of that one reviewed draft-check edit plus the
+new scope flag when recomputing the original approval digest; every other script,
+target, permission and scope byte must match. Unrelated drift is refused. This
+was checked against the actual frozen broker, and native scope tests prove draft
+QA refuses ready PRs. Existing profiles retain the false default and strict pins.
+
+All 424 local tests and Ruff pass after these corrections. The real Jira pilot
+has not yet reached a PR; the initial one-start acceptance failed and must not be
+reported as successful. A second explicit continuation is pending installation.
