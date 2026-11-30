@@ -1,4 +1,32 @@
-# Current DEV working live delivery — verified 2026-11-30
+# Current DEV working epic — verified 2026-11-30
+
+Working-profile service root8049688e-6092-4335-89fa-b9caa657d3ad is
+ready_for_acceptance/deliveredfalse in installed controller/investigatev14.
+PR17(A),16(B),18(C) green/merged only into isolated suitebase. A/B planning
+33.598s and implementation1.931s overlap; C starts after both accepted merges.
+Final008aa0061aa01cd3595001b55c8542571ad108f1 passes distinct validation/review
+and actual Actions46389628443/job141748526293. ProbePR15closedunmerged.
+18unique worker sessions:17accepted+1preserved rejected validator;1950673tokens.
+No active epic supervisor or unsettled service operation remains.
+
+Runtime4db24519e3f4482c7476518378f5e12d57d1d1f6 / CI46384959299 GREEN382/Ruff.
+One stage-scope correction revalidated the same A head without new commit/PR or
+verdict override; original rejected receipt/73571tokens retained/charged. Ten
+managed DEV code sets verified; doc-only source updates preserve v14 runtime.
+Ordinary working settings/broker pin unchanged; exact-fixture signed isolated
+adapter/store separately claimed. All13DEV/27PROD paused,18privatepins each,
+PROD runtime and main unchanged. No effort/fault campaign, Jira write or pilot.
+
+Proof docs/DEV-WORKING-EPIC.md, reports/dev-working-epic-verification.json;
+original native receipts .local/dev-working-epic-*. Source publisher batches and
+admissions are immutable: append using the current manifest count, never reuse
+historical cycle numbers or re-admit/replay completed service roots. No local
+commits/worktrees/resets. Next: owner-led review of basic results; pilot selection
+and product execution activation remain deferred until requested.
+
+--- Earlier acceptance history follows ---
+
+# Previous working single-ticket acceptance — 2026-11-30
 
 Original working-ci-repair-v1 root35d3c554-e473-497f-b0e2-a2fd8c014284 reaches
 ready_for_acceptance/delivered=false through installed controllerv12. PR14 OPEN,
