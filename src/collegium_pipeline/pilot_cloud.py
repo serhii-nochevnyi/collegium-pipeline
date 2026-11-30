@@ -176,7 +176,7 @@ def run(event, root, environ, hooks, http=None):
                     default_branch_publication_verified=False,
                 )
                 print("COLLEGIUM_MCP_PILOT_RESULT=" + json.dumps(result), flush=True)
-                if operation == "start" and result["state"] in {"blocked", "failed"}:
+                if operation in {"start", "resume"} and result["state"] in {"blocked", "failed"}:
                     return 2
             finally:
                 journal.close()
