@@ -424,6 +424,7 @@
           "controller/working-settings.json",
           "controller/working-epic-service.json",
           "controller/epic-service-settings.json",
+          "controller/decision-policy.json",
           "controller/runtime.b64",
           "controller/entry.py",
           "controller/settings.json",
@@ -632,7 +633,8 @@
           "controller/runtime.b64",
           "controller/settings.json",
           "controller/investigation-settings.json",
-          "controller/investigation-mcp.json"
+          "controller/investigation-mcp.json",
+          "controller/working-settings.json"
         ],
         "command": "python3 controller/investigation_entry.py",
         "mcp_servers": [

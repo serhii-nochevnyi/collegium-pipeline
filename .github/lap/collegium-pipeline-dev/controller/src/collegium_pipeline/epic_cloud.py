@@ -82,10 +82,12 @@ def launch_evidence(journal, after):
     }
 
 
-def dispatch(event, state, config, environ, http, hooks, *, profiles=None):
+def dispatch(event, state, config, environ, http, hooks, *, profiles=None, decision_owner=None):
     guard = {}
     try:
-        return _dispatch(event, state, config, environ, http, hooks, guard, profiles)
+        return _dispatch(
+            event, state, config, environ, http, hooks, guard, profiles, decision_owner
+        )
     finally:
         if not guard.get("fenced") and event.get("operation") not in {
             "status",
@@ -107,13 +109,14 @@ def dispatch(event, state, config, environ, http, hooks, *, profiles=None):
                 hooks["save_receipt"](path, identity)
 
 
-def _dispatch(event, state, config, environ, http, hooks, guard, profiles):
+def _dispatch(event, state, config, environ, http, hooks, guard, profiles, decision_owner=None):
     operation = event.get("operation")
     fields = {
         "preflight": {"action", "operation"},
         "catalog-jira": {"action", "operation"},
         "prepare": {"action", "operation", "graph"},
         "import-jira": {"action", "operation", "key"},
+        "import-decision": {"action", "operation", "decision", "profile"},
         "preview-jira": {"action", "operation", "key"},
         "status": {"action", "operation", "run_id"},
         "tick": {"action", "operation", "run_id", "live"},
@@ -234,7 +237,25 @@ def _dispatch(event, state, config, environ, http, hooks, guard, profiles):
                     http,
                     state / "artifacts",
                 )
-                if operation in {"prepare", "import-jira"}:
+                if operation == "import-decision":
+                    from .decision_handoff import import_graph
+
+                    if event.get("profile") != "working" or not decision_owner:
+                        raise PolicyError("Approved graph requires its installed working lane")
+                    after = journal.connection.execute(
+                        "SELECT COALESCE(MAX(sequence),0) FROM events"
+                    ).fetchone()[0]
+                    result = import_graph(
+                        engine,
+                        event["decision"],
+                        config,
+                        http,
+                        identity,
+                        event,
+                        key,
+                        decision_owner,
+                    )
+                elif operation in {"prepare", "import-jira"}:
                     graph = (
                         event["graph"]
                         if operation == "prepare"

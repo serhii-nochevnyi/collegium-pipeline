@@ -131,7 +131,17 @@ def preflight(config, http, sources):
 
 
 def dispatch(
-    event, state, config, environ, http, hooks, *, sources=None, mcp_catalog=None, mcp_connect=None
+    event,
+    state,
+    config,
+    environ,
+    http,
+    hooks,
+    *,
+    sources=None,
+    mcp_catalog=None,
+    mcp_connect=None,
+    delivery_config=None,
 ):
     fields = {
         "preflight": {"action", "operation"},
@@ -145,6 +155,8 @@ def dispatch(
         "repair": {"action", "operation", "run_id"},
         "mcp-preflight": {"action", "operation"},
         "evidence": {"action", "operation", "run_id", "source_id"},
+        "decision-preview": {"action", "operation", "run_id"},
+        "approve-decision": {"action", "operation", "run_id", "decision"},
     }
     operation = event.get("operation")
     if (
@@ -226,6 +238,7 @@ def dispatch(
                     else http
                 )
                 engine = Investigations(execution, journal, worker_http, state / "artifacts")
+                response = None
                 if operation == "prepare":
                     intake = event["intake"]
                     engine.validate_intake(intake)
@@ -253,7 +266,34 @@ def dispatch(
                 else:
                     root = event["run_id"]
                     engine.load(root)
-                    if operation == "checkpoint-hold":
+                    if operation in {"decision-preview", "approve-decision"}:
+                        from .decision_handoff import approve, preview
+
+                        if delivery_config is None:
+                            raise PolicyError(
+                                "Decision requires its installed working delivery policy"
+                            )
+                        if operation == "decision-preview":
+                            response = preview(engine, root, delivery_config)
+                        else:
+                            envelope = approve(
+                                engine,
+                                root,
+                                delivery_config,
+                                event["decision"],
+                                http,
+                                identity,
+                                event,
+                                key,
+                            )
+                            response = {
+                                "run_id": root,
+                                "state": "decision_approved",
+                                "decision_approved": True,
+                                "approval": envelope,
+                                "agent_started": False,
+                            }
+                    elif operation == "checkpoint-hold":
                         checkpoint_service_checked(engine, root)
                         journal.record(root, "checkpoint_cut_started", identity)
                         put = checkpoints.put
@@ -316,13 +356,17 @@ def dispatch(
                         )
                         return 0
                     result = {"run_id": root}
-                if operation != "status":
+                if operation not in {"status", "decision-preview"}:
                     journal.checkpoint({"kind": "tick", "run_id": result["run_id"]})
                 print(
                     "COLLEGIUM_INVESTIGATION_RESULT="
                     + json.dumps(
                         {
-                            **engine.status(result["run_id"]),
+                            **(
+                                response
+                                if response is not None
+                                else engine.status(result["run_id"])
+                            ),
                             "controller_host": "Collegium installed bundle",
                             "config_digest": config_digest(execution),
                             "jira_writes": 0,

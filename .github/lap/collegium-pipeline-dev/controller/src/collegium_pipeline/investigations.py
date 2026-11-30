@@ -550,7 +550,7 @@ class Investigations:
                         raise PolicyError("MCP evidence expired; explicit new intake required")
         except PolicyError as exc:
             doc.update(state="blocked", reason=str(exc))
-        if doc["state"] in {"ready_for_decision", "needs_input", "blocked"}:
+        if doc["state"] in {"ready_for_decision", "decision_approved", "needs_input", "blocked"}:
             if doc["state"] == "blocked":
                 self.settle(root, doc)
                 return self.save(root, doc)
@@ -713,7 +713,7 @@ class Investigations:
                 }
                 for name, value in doc["results"].items()
             },
-            "decision_approved": False,
+            "decision_approved": bool(doc.get("approval")),
             "delivered": False,
             "proposal": self.artifacts.get(doc["synthesis"])["payload"]
             if doc["synthesis"]
