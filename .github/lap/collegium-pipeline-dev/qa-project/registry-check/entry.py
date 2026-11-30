@@ -1,18 +1,19 @@
-"""Fixed read-only npm connectivity check; never emits credential contents."""
+"""Read-only registry probe and isolated candidate precommit checks; no LLM or Git writes."""
 
+import hashlib
 import json
 import os
+import re
 import subprocess
+import tempfile
 from pathlib import Path
 
+from candidate_artifacts import decode_candidate
 
-def main():
-    event = json.loads(Path("/job/event.json").read_text()).get("data")
-    if event != {"action": "qa-registry-check"}:
-        raise SystemExit("Unknown registry diagnostic")
+
+def probe():
     token = os.environ.get("NPM_TOKEN", "")
-    status = 0
-    code = None
+    status, code = 0, None
     if token:
         config = (
             "\n".join(
@@ -26,7 +27,7 @@ def main():
             )
             + "\n"
         )
-        result = subprocess.run(
+        r = subprocess.run(
             [
                 "curl",
                 "--silent",
@@ -45,23 +46,111 @@ def main():
             text=True,
             check=False,
         )
-        code = result.returncode
-        if result.stdout.isdigit():
-            status = int(result.stdout)
-    print(
-        "COLLEGIUM_QA_REGISTRY="
-        + json.dumps(
-            {
-                "env_present": bool(token),
-                "http_status": status,
-                "transport_exit_code": code,
-                "method": "HEAD",
-                "host": "artifactory.infrateam.xyz",
-            }
-        ),
-        flush=True,
-    )
+        code = r.returncode
+        if r.stdout.isdigit():
+            status = int(r.stdout)
+    value = {
+        "env_present": bool(token),
+        "http_status": status,
+        "transport_exit_code": code,
+        "method": "HEAD",
+        "host": "artifactory.infrateam.xyz",
+    }
+    print("COLLEGIUM_QA_REGISTRY=" + json.dumps(value), flush=True)
     return 0 if status == 200 and code == 0 else 2
+
+
+def validate(event):
+    scope = json.loads(Path("registry-check/scope.json").read_text())
+    if set(event) != {"action", "base", "candidate", "request_id"} or not re.fullmatch(
+        "[0-9a-f]{40}", event["base"]
+    ):
+        raise ValueError("Unknown candidate check")
+    files = decode_candidate(event["candidate"])
+    if set(files) != set(scope["allowed_paths"]):
+        raise ValueError("Candidate differs from the exact six-file scope")
+    with tempfile.TemporaryDirectory(prefix="qa-candidate-") as name:
+        root = Path(name)
+
+        def git(*args):
+            return subprocess.check_output(
+                ["git", *args], cwd=root, text=True, stderr=subprocess.DEVNULL
+            ).strip()
+
+        git("clone", "--no-checkout", "https://github.com/" + scope["repository"] + ".git", ".")
+        current = git(
+            "ls-remote", "--heads", "origin", "refs/heads/" + scope["base_branch"]
+        ).split()
+        if current != [event["base"], "refs/heads/" + scope["base_branch"]]:
+            raise ValueError("QA epic base moved")
+        git("checkout", "--detach", event["base"])
+        for p, text in files.items():
+            target = root / p
+            if any(x.is_symlink() for x in [target, *target.parents]):
+                raise ValueError("Candidate path crosses a symlink")
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text(text)
+        run_env = dict(os.environ)
+        version = (root / ".nvmrc").read_text().strip().removeprefix("v")
+        node_bin = (
+            Path(run_env.get("NVM_DIR", str(Path.home() / ".nvm")))
+            / "versions/node"
+            / ("v" + version)
+            / "bin"
+        )
+        run_env["PATH"] = str(node_bin) + os.pathsep + run_env.get("PATH", "")
+        rows = []
+        for argv in scope["validation_commands"]:
+            with tempfile.TemporaryFile() as log:
+                try:
+                    r = subprocess.run(
+                        argv,
+                        cwd=root,
+                        env=run_env,
+                        stdout=log,
+                        stderr=subprocess.STDOUT,
+                        timeout=600,
+                        check=False,
+                    )
+                    code = r.returncode
+                except subprocess.TimeoutExpired:
+                    code = 124
+                log.seek(0)
+                content = log.read()
+            rows.append(
+                {
+                    "argv": argv,
+                    "exit_code": code,
+                    "log_sha256": hashlib.sha256(content).hexdigest(),
+                    "log_bytes": len(content),
+                    "log_tail": content.decode("utf-8", errors="replace")[-3000:].replace(
+                        os.environ.get("NPM_TOKEN") or "__NO_TOKEN__", "[REDACTED]"
+                    ),
+                }
+            )
+        unchanged = all((root / p).read_text() == text for p, text in files.items())
+        tracked = set(git("diff", "--name-only").splitlines())
+        untouched = tracked <= set(scope["allowed_paths"])
+        value = {
+            "request_id": event["request_id"],
+            "candidate_sha256": event["candidate"]["sha256"],
+            "base": event["base"],
+            "results": rows,
+            "files_unchanged": unchanged,
+            "protected_files_unchanged": untouched,
+            "passed": unchanged and untouched and all(r["exit_code"] == 0 for r in rows),
+        }
+        print("COLLEGIUM_QA_CANDIDATE=" + json.dumps(value), flush=True)
+        return 0 if value["passed"] else 2
+
+
+def main():
+    event = json.loads(Path("/job/event.json").read_text()).get("data")
+    if event == {"action": "qa-registry-check"}:
+        return probe()
+    if isinstance(event, dict) and event.get("action") == "qa-candidate-check":
+        return validate(event)
+    raise ValueError("Unknown QA diagnostic")
 
 
 if __name__ == "__main__":

@@ -141,6 +141,8 @@ def build(config_path, integrations_path, output=None, *, profiles_dir=None):
         "pilot_bundle.py",
         "control_bundle.py",
     }
+    if not (profiles / "mcp-pilot.json").exists():
+        local_only.update({"candidate_artifacts.py", "candidate_recovery.py", "pilot_cloud.py"})
     if not (profiles / "jira-export.json").exists():
         local_only.add("jira_export.py")
     with zipfile.ZipFile(runtime, "w", compression=zipfile.ZIP_STORED) as archive:

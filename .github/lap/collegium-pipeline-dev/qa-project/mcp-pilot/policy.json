@@ -24,6 +24,10 @@
     ".planning/verification/phase22-prod-retest-20261129/RESULTS.json": "db6ab8fbe83a8c269ac2ca78f27eda5f1536bd03d7d06474204dc91144fb3f74"
   },
   "base": "46a9125aa7f4350ef8616cbbae5835e024cc072c",
-  "resume_budget_limit": 10000000,
-  "initial_token_budget": 10000000
+  "resume_budget_limit": 20000000,
+  "initial_token_budget": 20000000,
+  "candidate_checker": {
+    "automation_id": "aut_e4f0fe1bad1a43cf8d837e8fcb9659da",
+    "files_digest": "a3255d2e481c54a9fdb3fe072c1d5410ff21a7a0eb9237b2444317c9dd0a93b3"
+  }
 }

@@ -14,3 +14,15 @@ Verify: whole delivery draft-policy test and existing pilot/bundle/quality tests
 source CI before install; reviewed installation plan then pinned post-install audit.
 One manual start only after usable npm proxy binding; observe remotely to green
 exact-head draft PR. Record honestly if blocked. No effort campaign.
+
+## Registry maintenance and candidate continuation
+
+Confirmed the existing proxy credential returns HTTP 200. Fix only registry/auth
+prefix alignment and Node PATH persistence. Preserve the frozen task/settings.
+Run a deterministic installed read-only checker on the recovered six-file digest
+before any target commit. Owner recovery settles the original failed turn and
+accounts its own usage separately from sandbox export; it never invents a model
+pass. Preserve planning and plan review. Continue normal independent validation,
+review, draft PR and exact-head CI. Repeated recovery must not reset a published
+candidate. Explicit bounded maintenance deadline and 20M token admission cap;
+all automations paused, no merge. One-start acceptance remains failed.

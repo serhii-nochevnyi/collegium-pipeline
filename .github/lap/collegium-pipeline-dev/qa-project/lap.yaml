@@ -296,7 +296,7 @@
       "schedule": "0 0 1 1 *",
       "notify": "none",
       "limits": {
-        "attempt_seconds": 120
+        "attempt_seconds": 1200
       },
       "script": {
         "executor": "aranarium",
@@ -305,10 +305,19 @@
         "size": "small",
         "command": "python3 registry-check/entry.py",
         "files": [
-          "registry-check/entry.py"
+          "registry-check/entry.py",
+          "registry-check/candidate_artifacts.py",
+          "registry-check/scope.json"
         ],
         "secrets": [
           "NPM_TOKEN"
+        ],
+        "repositories": [
+          {
+            "url": "https://github.com/pdffiller/qa-pdffiller-tests",
+            "connection": "ghc_platform_app",
+            "access": "read"
+          }
         ]
       }
     }

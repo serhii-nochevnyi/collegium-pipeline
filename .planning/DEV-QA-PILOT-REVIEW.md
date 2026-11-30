@@ -62,3 +62,13 @@ QA refuses ready PRs. Existing profiles retain the false default and strict pins
 All 424 local tests and Ruff pass after these corrections. The real Jira pilot
 has not yet reached a PR; the initial one-start acceptance failed and must not be
 reported as successful. A second explicit continuation is pending installation.
+
+## Registry/candidate recovery review
+
+Proxy delivery stays unchanged; direct HEAD already proves credential usability.
+Registry correction preserves the full static/unit/declaration gate. Owner import
+is scoped to the exact unpublished six-file admission and a pinned successful
+remote precommit run. Failed producer remains failed; usage uses its original trace
+rather than the later export turn. All later independent validation, code review,
+draft PR and exact-head CI remain mandatory. Recovery digest prevents reimport and
+state reset after publication. No merge path or scheduled start was added.
