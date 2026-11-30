@@ -8,7 +8,17 @@
     "max_tickets": 100,
     "max_total_tokens": 6000000,
     "integration_token_reserve": 1500000,
-    "jira": null,
+    "jira": {
+      "cloud_id": "3e1c0d80-f6e4-4767-ad1c-f06c182b0f93",
+      "epic_type_id": "10000",
+      "blocks_link_type_id": "10000",
+      "dependency_links": [
+        {
+          "type_id": "10400",
+          "direction": "outward"
+        }
+      ]
+    },
     "scopes": {}
   }
 }

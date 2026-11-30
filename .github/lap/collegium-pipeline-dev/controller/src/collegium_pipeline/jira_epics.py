@@ -49,6 +49,36 @@ def resource_ids(value):
     return set(identities)
 
 
+def read_ticket(key, config, connection=None):
+    jira = (config or {}).get("epic", {}).get("jira")
+    if (
+        not jira
+        or not isinstance(key, str)
+        or not re.fullmatch(r"(?:[A-Z][A-Z0-9_]*-[1-9][0-9]*|[1-9][0-9]*)", key)
+    ):
+        raise PolicyError("Configure Jira mapping and provide a Jira key or immutable ID")
+    if connection is None:
+        from lap_mcp import connection as connect
+
+        connection = connect("atlassian-rovo")
+    issue = result_object(
+        connection.call(
+            "getJiraIssue",
+            cloudId=jira["cloud_id"],
+            issueIdOrKey=key,
+            fields=["summary", "description", "issuetype"],
+            view="full",
+            responseContentFormat="html",
+        )
+    )
+    task = jira_snapshot(issue, config["repository"])
+    if task.source_id != key if key.isdigit() else issue.get("key") != key:
+        raise PolicyError("Jira returned a different issue identity")
+    if str(issue.get("fields", {}).get("issuetype", {}).get("id")) == jira["epic_type_id"]:
+        raise PolicyError("Use epic intake for an Epic")
+    return task
+
+
 def read_graph(key, config, connection=None):
     policy = config.get("epic", {})
     jira = policy.get("jira")

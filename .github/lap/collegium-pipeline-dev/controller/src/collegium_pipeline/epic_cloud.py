@@ -87,7 +87,12 @@ def dispatch(event, state, config, environ, http, hooks, *, profiles=None):
     try:
         return _dispatch(event, state, config, environ, http, hooks, guard, profiles)
     finally:
-        if not guard.get("fenced") and event.get("operation") not in {"status", "preflight"}:
+        if not guard.get("fenced") and event.get("operation") not in {
+            "status",
+            "preflight",
+            "preview-jira",
+            "catalog-jira",
+        }:
             try:
                 identity = hooks["cloud_identity"](environ)
             except PolicyError:
@@ -106,8 +111,10 @@ def _dispatch(event, state, config, environ, http, hooks, guard, profiles):
     operation = event.get("operation")
     fields = {
         "preflight": {"action", "operation"},
+        "catalog-jira": {"action", "operation"},
         "prepare": {"action", "operation", "graph"},
         "import-jira": {"action", "operation", "key"},
+        "preview-jira": {"action", "operation", "key"},
         "status": {"action", "operation", "run_id"},
         "tick": {"action", "operation", "run_id", "live"},
         "pause": {"action", "operation", "run_id"},
@@ -115,6 +122,40 @@ def _dispatch(event, state, config, environ, http, hooks, guard, profiles):
     }
     if operation not in fields or set(event) != fields[operation]:
         raise PolicyError("Unknown epic operation or event fields")
+    if operation == "catalog-jira":
+        from lap_mcp import connection
+
+        from .jira_epics import result_object
+
+        jira = config["epic"]["jira"]
+        if not jira:
+            raise PolicyError("Configure Jira mapping first")
+        page = result_object(
+            connection("atlassian-rovo").call(
+                "searchJiraIssuesUsingJql",
+                cloudId=jira["cloud_id"],
+                jql=(
+                    f"issuetype = {jira['epic_type_id']} "
+                    "AND statusCategory = Done ORDER BY updated DESC"
+                ),
+                fields=["summary", "issuetype"],
+                maxResults=3,
+                view="full",
+                responseContentFormat="html",
+            )
+        )
+        print(
+            "COLLEGIUM_EPIC_RESULT="
+            + json.dumps({"read_only_catalog": page, "admitted": False, "agent_started": False})
+        )
+        return 0
+    if operation == "preview-jira":
+        graph = read_graph(event["key"], config)
+        print(
+            "COLLEGIUM_EPIC_RESULT="
+            + json.dumps({"graph": graph, "admitted": False, "agent_started": False})
+        )
+        return 0
     if operation == "preflight":
         from lap_mcp import connection
 

@@ -851,6 +851,11 @@ def restore_checkpoint(
             }
         )
     allowed = allowed or (
+        not diagnostic
+        and data.get("action") == "ticket"
+        and data.get("operation") in {"prepare", "import-jira", "pause", "resume"}
+    )
+    allowed = allowed or (
         bool(config.get("investigation"))
         and data.get("action") == "investigate"
         and data.get("operation")
