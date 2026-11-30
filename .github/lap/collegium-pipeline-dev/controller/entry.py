@@ -5,7 +5,7 @@ import os
 import sys
 from pathlib import Path
 
-_BUNDLE_RUNTIME_SHA256 = "5322a5c3c4cf238da0e9468f9ce76bd850b364b6e3daed14db88260c80099f1a"
+_BUNDLE_RUNTIME_SHA256 = "673786bd75745ef9f75824658dee2344d37e4c730bfe7c222a07be45916458d8"
 _BUNDLE_RUNTIME = None
 
 
@@ -400,6 +400,10 @@ def cloud_fence(
                 if service
                 else data.get("action") == "deliver"
                 or (
+                    data.get("action") == "working-service"
+                    and data.get("mode") in {"run", "finalize"}
+                )
+                or (
                     data.get("action") == "ticket"
                     and data.get("operation") not in {"status", "preview-jira"}
                 )
@@ -444,10 +448,12 @@ def save_receipt(path, value):
     temporary.replace(path)
 
 
-def cloud_service(event, state, config, environ, http):
+def cloud_service(event, state, config, environ, http, *, working=False, profiles=None):
     guard = {"fenced": False}
     try:
-        return _cloud_service(event, state, config, environ, http, guard)
+        return _cloud_service(
+            event, state, config, environ, http, guard, working=working, profiles=profiles
+        )
     finally:
         if guard["fenced"]:
             save_receipt(guard["receipt_path"], guard["receipt"])
@@ -466,7 +472,7 @@ def cloud_service(event, state, config, environ, http):
                 )
 
 
-def _cloud_service(event, state, config, environ, http, guard):
+def _cloud_service(event, state, config, environ, http, guard, *, working=False, profiles=None):
     """Manual, fixed one-file diagnostic; the same Delivery engine runs in Collegium."""
     import time
 
@@ -481,13 +487,23 @@ def _cloud_service(event, state, config, environ, http, guard):
         reconcile_existing,
     )
     from collegium_pipeline.store import Journal
+    from collegium_pipeline.working_service import INITIAL, PATH, SOURCE_ID
 
+    namespace = "delivery" if working else "service"
+    source_id = SOURCE_ID if working else "cloud-ci-repair-v1"
+    fixture_path = PATH if working else "tests/test_live_service.py"
     if (
         set(event) != {"action", "mode"}
-        or event["mode"] not in {"preflight", "run", "inspect", "finalize"}
+        or event.get("action") != ("working-service" if working else "service-test")
+        or event["mode"]
+        not in (
+            {"run", "inspect", "finalize"}
+            if working
+            else {"preflight", "run", "inspect", "finalize"}
+        )
         or config["execution_enabled"]
         or config["broker_enabled"]
-        or config["allowed_paths"] != ["tests/test_live_service.py"]
+        or (not working and config["allowed_paths"] != ["tests/test_live_service.py"])
     ):
         raise PolicyError("Only the fixed service diagnostic with disabled production is permitted")
     identity = cloud_identity(environ)
@@ -507,18 +523,17 @@ def _cloud_service(event, state, config, environ, http, guard):
         "class LiveServiceTests(unittest.TestCase):\n"
         "    def test_service_phase(self):\n        self.assertEqual(ACTUAL, EXPECTED)\n"
     )
+    if working:
+        fixture = INITIAL
     for phase, content in (
         ("initial", fixture),
         ("repaired", fixture.replace('ACTUAL = "red"', 'ACTUAL = "green"')),
     ):
-        if (
-            digest({"tests/test_live_service.py": content})
-            != config["service_test"][phase + "_changes_digest"]
-        ):
+        if digest({fixture_path: content}) != config["service_test"][phase + "_changes_digest"]:
             raise PolicyError("Installed service fixture digest differs")
     requirements = (
         "Authorized SERVICE diagnostic only; no Jira or product pilot. "
-        "Only change tests/test_live_service.py. Initial implementation MUST be byte-identical "
+        f"Only change {fixture_path}. Initial implementation MUST be byte-identical "
         "to the following fixture, intentionally red. "
         "Initial compile-only validation and reviews MUST accept this required fault injection. "
         "Do not fix it before actual red Actions evidence appears in context.service_red.\n"
@@ -570,10 +585,10 @@ def _cloud_service(event, state, config, environ, http, guard):
         finally:
             journal.close()
     try:
-        receipt_path, receipt = cloud_fence(event, state, environ, http, service=True)
+        receipt_path, receipt = cloud_fence(event, state, environ, http, service=not working)
     except ExternalRecoveryRequired:
-        reconcile_controller(scoped, state, http, key, namespace="service")
-        receipt_path, receipt = cloud_fence(event, state, environ, http, service=True)
+        reconcile_controller(scoped, state, http, key, namespace=namespace, profiles=profiles)
+        receipt_path, receipt = cloud_fence(event, state, environ, http, service=not working)
     guard.update(fenced=True, receipt_path=receipt_path, receipt=receipt)
     with serial_lock(state / "journal.sqlite3"):
         journal = Journal(state / "journal.sqlite3")
@@ -581,7 +596,7 @@ def _cloud_service(event, state, config, environ, http, guard):
         try:
             if event["mode"] in {"inspect", "finalize"}:
                 rows = journal.connection.execute(
-                    "SELECT id FROM runs WHERE source_id='cloud-ci-repair-v1'"
+                    "SELECT id FROM runs WHERE source_id=?", (source_id,)
                 ).fetchall()
                 if len(rows) != 1:
                     raise PolicyError("No canonical cloud service admission to inspect")
@@ -592,9 +607,11 @@ def _cloud_service(event, state, config, environ, http, guard):
                 root = journal.admit(
                     Task(
                         "text",
-                        "cloud-ci-repair-v1",
+                        source_id,
                         config["repository"],
-                        "[Service diagnostic] Installed bundle red CI to green CI",
+                        "[Service diagnostic] Working profile red CI to green CI"
+                        if working
+                        else "[Service diagnostic] Installed bundle red CI to green CI",
                         requirements,
                     ),
                     config_digest(scoped),
@@ -611,10 +628,11 @@ def _cloud_service(event, state, config, environ, http, guard):
                     scoped,
                     journal,
                     state / "artifacts",
-                    Checkpoints(scoped, http, key, namespace="service"),
+                    Checkpoints(scoped, http, key, namespace=namespace, cache_dir=state),
                     identity,
+                    profiles=profiles,
                 ).save
-                reconcile_existing(scoped, journal, http, driver.broker.github)
+                reconcile_existing(scoped, journal, http, driver.broker.github, profiles=profiles)
                 until = time.monotonic() + 480
                 while time.monotonic() < until:
                     journal.before_effect({"kind": "tick", "run_id": root})
@@ -705,6 +723,16 @@ def _cloud_service(event, state, config, environ, http, guard):
                         **summary,
                         "run_id": root,
                         "config_digest": config_digest(scoped),
+                        **(
+                            {
+                                "profile": "working",
+                                "fixture_path": fixture_path,
+                                "native_broker": config["native_broker"],
+                                "normal_validation_commands": config["repair_validation_commands"],
+                            }
+                            if working
+                            else {}
+                        ),
                         "workers": workers,
                         "cloud_identity": identity,
                         "controller_host": "Collegium installed bundle",
@@ -1199,19 +1227,34 @@ def main(event=None, *, root=None, environ=None, http=None):
         return dispatch(
             event, state, investigation_config, environ, http, globals(), mcp_catalog=catalog
         )
-    if action in {"epic", "ticket", "deliver", "reconcile", "working-preflight"}:
+    if action in {"epic", "ticket", "deliver", "reconcile", "working-preflight", "working-service"}:
         from collegium_pipeline.recovery import recovery_profiles
 
         epic_config = load_config(root / "epic-settings.json")
         working_path = root / "working-settings.json"
         working_config = load_config(working_path) if working_path.exists() else None
+        from collegium_pipeline.working_service import service_config
+
+        working_service = service_config(working_config) if working_config else None
         profiles = recovery_profiles(
-            config, epic_config, *([working_config] if working_config else [])
+            config, epic_config, *([working_config, working_service] if working_config else [])
         )
         if event.get("profile") == "working" or action == "working-preflight":
             if working_config is None:
                 raise PolicyError("Working profile is not installed")
             config_path, config, epic_config = working_path, working_config, working_config
+    if action == "working-service":
+        from collegium_pipeline.transport import JsonHttp
+
+        if working_service is None:
+            raise PolicyError("Working service requires its installed working profile")
+        key = environ.get("PIPELINE_CONTROL_KEY")
+        if not key:
+            raise PolicyError("Working service requires the project Vault key")
+        http = http or JsonHttp(working_service["server"], {"X-Api-Key": key})
+        return cloud_service(
+            event, state, working_service, environ, http, working=True, profiles=profiles
+        )
     if action == "working-preflight":
         from collegium_pipeline.config import config_digest
         from collegium_pipeline.recovery import intended_execution
