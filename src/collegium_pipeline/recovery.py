@@ -841,6 +841,7 @@ def restore_checkpoint(
                 "import-decision",
                 "export-preview",
                 "export-jira",
+                "reconcile-jira",
                 "tick",
                 "pause",
                 "resume",

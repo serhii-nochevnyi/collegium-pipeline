@@ -119,3 +119,53 @@ class JiraExportTests(unittest.TestCase):
         with self.assertRaises(PolicyError):
             Export(self.engine, "root", altered, self.connection)
         self.assertEqual(self.writes, 4)
+
+    def test_native_scope_denial_reconciles_only_its_checkpoint_and_reuses_plan(self):
+        from unittest.mock import patch
+
+        from collegium_pipeline.jira_export import reconcile_denial
+
+        self.lost = True
+        with self.assertRaises(TimeoutError):
+            self.run_export()
+        # Model a definitive native refusal, rather than an uncertain accepted create.
+        self.issues.clear()
+        origin = {
+            "automation_id": "aut_delivery",
+            "run_id": "run_denied",
+            "attempt_id": "att_denied",
+        }
+        checkpoint = {"identity": origin, "operation": {"kind": "tick", "run_id": "root"}}
+        plan = preview(self.engine, "root", self.policy)
+        event = {
+            "action": "epic",
+            "operation": "reconcile-jira",
+            "profile": "working",
+            "run_id": "root",
+            "plan_digest": digest(plan),
+            "denied_run": "run_denied",
+        }
+        prefix = "lap_mcp.HttpError: HTTP 403: "
+        error = {
+            "error": {
+                "code": -32000,
+                "message": (
+                    'Insufficient scope for "createJiraIssue". '
+                    "Re-authorize the Atlassian MCP server to grant: write:jira:agent-interface."
+                ),
+            }
+        }
+        with patch("collegium_pipeline.decision_handoff.person_run") as person:
+            person.return_value = {"output_tail": "TimeoutError: lost reply"}
+            with self.assertRaises(PolicyError):
+                reconcile_denial(self.engine, event, self.policy, checkpoint, Mock(), origin)
+            self.assertEqual(self.doc["jira_export"]["issues"]["epic"]["state"], "creating")
+            person.return_value = {"output_tail": prefix + json.dumps(error)}
+            proof = reconcile_denial(self.engine, event, self.policy, checkpoint, Mock(), origin)
+            self.assertEqual(proof["node"], "epic")
+            self.assertEqual(self.doc["jira_export"]["issues"]["epic"]["state"], "not_started")
+        self.writes = 0
+        result = self.run_export()
+        self.assertEqual(result["state"], "verified")
+        self.assertEqual(self.writes, 4)
+        self.assertEqual(result["refused_creates"]["run_denied"], proof)
