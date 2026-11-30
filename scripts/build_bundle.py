@@ -850,7 +850,9 @@ def build(config_path, integrations_path, output=None, *, profiles_dir=None):
     # JSON is valid YAML; the standard-library serializer keeps this deterministic.
     from collegium_pipeline.control_bundle import add_control
 
-    if config["server"] == "https://agentic-platform.infrateam-dev.xyz":
+    if config["server"] == "https://agentic-platform.infrateam-dev.xyz" and config.get(
+        "recovery_store"
+    ):
         add_control(
             ROOT,
             profiles,
