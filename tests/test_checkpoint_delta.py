@@ -139,7 +139,7 @@ class CheckpointDeltaTests(unittest.TestCase):
         with self.assertRaises(PolicyError):
             self.client.put(self.value, "0" * 64)
         changed = copy.deepcopy(self.value)
-        changed["journal"] = base64.b64encode(random.Random(7).randbytes(2_500_000)).decode()
+        changed["journal"] = base64.b64encode(random.Random(7).randbytes(4_000_000)).decode()
         with self.assertRaisesRegex(PolicyError, "state_budget_exceeded"):
             self.client.put(changed, first)
         self.assertEqual(self.client.get(), (first, self.value))
@@ -228,3 +228,18 @@ class CheckpointDeltaTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "hash differs"):
             self.client.call("delta_finish", checkpoint=fields["checkpoint"], parent=first)
         self.assertEqual(self.client.get(), (first, self.value))
+
+    def test_large_delta_uses_full_upload_without_raising_storage_limit(self):
+        value = copy.deepcopy(self.value)
+        value["journal"] = base64.b64encode(random.Random(41).randbytes(1_650_000)).decode()
+        first = self.client.put(value, None)
+        changed = copy.deepcopy(value)
+        changed["journal"] = base64.b64encode(random.Random(42).randbytes(1_650_000)).decode()
+        second = self.client.put(changed, first)
+        self.assertGreaterEqual(self.client.metrics.get("full_fallbacks", 0), 1)
+        self.assertIn("begin", self.rpc.calls)
+        self.assertEqual(self.client.get(), (second, changed))
+        self.assertLess(
+            sum(p.stat().st_size for p in (self.path / "store").rglob("*") if p.is_file()),
+            cc.STATE_BUDGET,
+        )

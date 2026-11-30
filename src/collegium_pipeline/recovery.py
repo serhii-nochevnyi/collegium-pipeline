@@ -338,23 +338,33 @@ class Checkpoints:
                 "size": len(transfer),
                 "transfer_digest": codec.sha(transfer),
             }
-            if len(transfer) <= CHUNK:
-                result = self.call("apply", **fields, data=base64.b64encode(transfer).decode())
-            else:
-                result = self.call("delta_begin", **fields)
-                if not result.get("committed"):
-                    for n in range((len(transfer) + CHUNK - 1) // CHUNK):
-                        self.call(
-                            "delta_chunk",
-                            checkpoint=identity,
-                            parent=parent,
-                            index=n,
-                            data=base64.b64encode(transfer[n * CHUNK : (n + 1) * CHUNK]).decode(),
-                        )
-                    result = self.call("delta_finish", checkpoint=identity, parent=parent)
-            if not result.get("committed") or result["head"]["checkpoint"] != identity:
-                raise PolicyError("Incremental checkpoint was not adopted")
-            return identity
+            try:
+                if len(transfer) <= CHUNK:
+                    result = self.call("apply", **fields, data=base64.b64encode(transfer).decode())
+                else:
+                    result = self.call("delta_begin", **fields)
+                    if not result.get("committed"):
+                        for n in range((len(transfer) + CHUNK - 1) // CHUNK):
+                            self.call(
+                                "delta_chunk",
+                                checkpoint=identity,
+                                parent=parent,
+                                index=n,
+                                data=base64.b64encode(
+                                    transfer[n * CHUNK : (n + 1) * CHUNK]
+                                ).decode(),
+                            )
+                        result = self.call("delta_finish", checkpoint=identity, parent=parent)
+                if not result.get("committed") or result["head"]["checkpoint"] != identity:
+                    raise PolicyError("Incremental checkpoint was not adopted")
+                return identity
+            except PolicyError as exc:
+                if str(exc) != "Checkpoint refused: state_budget_exceeded":
+                    raise
+                # The signed store refused without adopting a new head. A full
+                # upload needs head + incoming, rather than head + delta + rebuilt.
+                # Its normal CAS and budget checks remain authoritative.
+                self.metrics["full_fallbacks"] = self.metrics.get("full_fallbacks", 0) + 1
         result = self.call("begin", checkpoint=identity, parent=parent, size=len(data))
         if not result.get("committed"):
             for index in range((len(data) + CHUNK - 1) // CHUNK):
@@ -476,6 +486,10 @@ class WriteAhead:
             path = Path(folder) / "journal.sqlite3"
             backup = sqlite3.connect(path)
             self.journal.connection.backup(backup)
+            pages = backup.execute("PRAGMA page_count").fetchone()[0]
+            free = backup.execute("PRAGMA freelist_count").fetchone()[0]
+            if free > max(32, pages // 8):
+                backup.execute("VACUUM")
             backup.close()
             data = base64.b64encode(path.read_bytes()).decode()
         artifacts = {}
