@@ -138,6 +138,7 @@ def build(config_path, integrations_path, output=None, *, profiles_dir=None):
         "packets.py",
         "readiness.py",
         "runner.py",
+        "pilot_bundle.py",
     }
     if not (profiles / "jira-export.json").exists():
         local_only.add("jira_export.py")
@@ -839,6 +840,9 @@ def build(config_path, integrations_path, output=None, *, profiles_dir=None):
                     },
                 }
             )
+    from collegium_pipeline.pilot_bundle import add_pilot
+
+    add_pilot(ROOT, profiles, output, manifest, claims, write, data)
     # JSON is valid YAML; the standard-library serializer keeps this deterministic.
     data("lap.yaml", manifest)
     data("claims.json", claims)
