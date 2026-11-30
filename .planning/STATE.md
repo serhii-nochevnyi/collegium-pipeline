@@ -1537,3 +1537,16 @@ ADR decision body matches accepted local ADR-037. PR open/unmerged, target main
 unchanged. 3 new-project and17 original DEV automations paused, workers idle.
 Main publication/fresh-main acceptance/Jira Done/downstream unblock remain pending
 human merge. See docs/DEV-MCP-PILOT.md and reports/dev-mcp-pilot-verification.json.
+
+
+### 2026-11-30 — one-start ticket delivery accepted
+
+One manual installed v25 run_1b195a9206414904804e334c5de35c94 completed root
+7168d9b0-e8e8-460f-b5e9-2bf991bef198 to reviewed green open PR20 in416.374s.
+No external tick/resume/finalize:5 sessions,468557 observed tokens,one testfile.
+Final nonzero-outcome refinement installed as controller v26 / MCP v5, source
+8534de8b5a9e1f9cbf8b29025f5602ecc69cc09f, byte-for-byte checked, source CI green.
+17+3 DEV automations paused, both main refs unchanged, PR357 unchanged/unmerged.
+Known limit: same-automation manual controls queue behind the bounded long run;
+out-of-band controls / killed-attempt continuation are not part of this iteration.
+See docs/DEV-SINGLE-START.md and reports/dev-single-start-*.json.

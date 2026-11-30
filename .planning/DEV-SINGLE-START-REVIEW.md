@@ -19,3 +19,7 @@ Targeted tests cover real stage progression, red/fix/green, terminal no-write re
 paused admission, canonical API start/prepare routing, pilot scope and recovery. No
 new effort/fault campaign. Live acceptance will submit exactly one service start and
 only GET its native result, checking all schedules paused and both main refs unchanged.
+
+Accepted live: one v25 start,5 sessions,PR20 exact-head green,416.374s.
+Final nonzero outcomes tested locally/CI and installed as v26/MCPv5; drive unchanged.
+Evidence distinguishes tested v25 core from final v26 failure-status refinement.
