@@ -431,6 +431,10 @@ class NativeJobs:
                 binding=binding,
                 selection=selection,
                 prompt=json.dumps(packet),
+                size="large"
+                if self.config.get("repository") == "pdffiller/qa-pdffiller-tests"
+                and stage in {"implementing", "fixing", "validating"}
+                else None,
                 execution_enabled=True,
             )
             return None
@@ -446,6 +450,10 @@ class NativeJobs:
                 binding=binding,
                 selection=selection,
                 prompt=json.dumps(packet),
+                size="large"
+                if self.config.get("repository") == "pdffiller/qa-pdffiller-tests"
+                and stage in {"implementing", "fixing", "validating"}
+                else None,
                 execution_enabled=self.config["execution_enabled"],
             )
             launch = resumed

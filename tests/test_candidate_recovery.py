@@ -123,3 +123,42 @@ class CandidateRecoveryTests(unittest.TestCase):
         self.assertIn("//artifactory.infrateam.xyz:443/artifactory/", commands[0][2])
         self.assertEqual(c["validation_commands"], original)
         self.assertIn('run_env["PATH"]=str(node)', checkout_command(c, "a" * 40, validate=True))
+
+    def test_build_size_is_pinned_in_launch_and_cannot_change_on_resume(self):
+        from test_platform import PlatformTests
+
+        from collegium_pipeline.platform import Collegium
+
+        fixture = PlatformTests()
+        fixture.setUp()
+        calls = []
+
+        class Http:
+            def request(self, method, path, payload=None, **kwargs):
+                calls.append((method, path, payload))
+                if method == "GET":
+                    return fixture.agent, {}
+                return ({"id": "ses_build"} if path == "/session" else {"turn_id": "run_build"}), {}
+
+        try:
+            platform = Collegium(Http())
+            args = dict(
+                binding=fixture.binding,
+                selection=fixture.selection,
+                prompt="Build",
+                execution_enabled=True,
+                size="large",
+            )
+            platform.dispatch(fixture.journal, fixture.run, 0, **args)
+            self.assertEqual(next(p for m, path, p in calls if path == "/session")["size"], "large")
+            request = next(
+                e["data"]["request"]
+                for e in fixture.journal.events(fixture.run)
+                if e["kind"] == "dispatch_request"
+            )
+            self.assertEqual(request["size"], "large")
+            with self.assertRaises(PolicyError):
+                platform.resume_dispatch(fixture.journal, fixture.run, **{**args, "size": None})
+            self.assertEqual(sum(m == "POST" and path == "/session" for m, path, _ in calls), 1)
+        finally:
+            fixture.tearDown()

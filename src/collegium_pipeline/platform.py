@@ -76,6 +76,7 @@ class Collegium:
         prompt: str,
         execution_enabled=False,
         session_owned_effort=False,
+        size=None,
     ):
         if execution_enabled is not True:
             raise PolicyError("Live dispatch is disabled")
@@ -120,6 +121,10 @@ class Collegium:
             "acceptance": run["task"],
             "config": run["config_digest"],
         }
+        if size is not None:
+            if size != "large":
+                raise PolicyError("Only the reviewed large build override is supported")
+            request["size"] = size
         if session_owned_effort:
             from .session_effort import SessionContinuations
 
@@ -149,6 +154,7 @@ class Collegium:
                     "harness": binding.harness,
                     "name": session_name(intent),
                     **({"effort": selection.effort} if session_owned_effort else {}),
+                    **({"size": size} if size is not None else {}),
                 },
             )
             session_id = created.get("id")
@@ -188,6 +194,7 @@ class Collegium:
         prompt,
         execution_enabled,
         session_owned_effort=False,
+        size=None,
     ):
         """Only the recorded session and idempotency key may be continued."""
         if not execution_enabled or binding.selection != selection:
@@ -206,6 +213,10 @@ class Collegium:
             "acceptance": run["task"],
             "config": run["config_digest"],
         }
+        if size is not None:
+            if size != "large":
+                raise PolicyError("Only the reviewed large build override is supported")
+            expected["size"] = size
         if session_owned_effort:
             from .session_effort import SessionContinuations
 
@@ -247,6 +258,7 @@ class Collegium:
                     "harness": binding.harness,
                     "name": session_name(intent),
                     **({"effort": selection.effort} if session_owned_effort else {}),
+                    **({"size": size} if size is not None else {}),
                 },
             )
             if not isinstance(created.get("id"), str) or not created["id"]:
