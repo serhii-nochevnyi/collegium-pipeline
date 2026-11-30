@@ -23,3 +23,14 @@ checkpoint import without duplicate worker creation; existing recovery/controls
 and bundle tests also pass. Live proof will exercise worker/commit/PR cuts in one
 native run, then assert5 distinct role sessions,1 commit,1 PR, exact-head green CI,
 no merges, no Jira writes, PR357 unchanged and22 DEV automations paused.
+
+## Automatic recovery acceptance — 2026-11-30
+
+Installed main v28 / MCP v7 / controls v3. One native start completed after
+three child SIGKILL + SQLite/artifact-cache losses (worker, commit, PR). Three
+independent restores, five role sessions, one commit, one open PR21, exact-head
+validation/review/CI green. All 22 DEV automations paused. No Jira writes, effort
+campaign or merge performed. Physical executor loss remains contract-tested only.
+Evidence: reports/dev-automatic-recovery-verification.json and
+docs/DEV-AUTOMATIC-RECOVERY.md. PR357 was externally merged by serhii-nochevnyi
+at 2026-11-30T16:09:08Z (18:09 Kyiv); head unchanged, no merge by this task.

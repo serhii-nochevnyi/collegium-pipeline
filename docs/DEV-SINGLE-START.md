@@ -1,5 +1,16 @@
 # One manual start — DEV acceptance
 
+## Automatic recovery update — 30 November 2026
+
+[Automatic recovery](DEV-AUTOMATIC-RECOVERY.md) is now installed and live-verified:
+one start survived three controller process crashes and local cache losses, then
+reached green PR21 with five sessions, one commit and one PR. Main/MCP controllers
+are v28/v7; control v3. All 22 DEV automations remain paused. Physical executor
+loss is contract-tested only. Earlier limitations and PR357-open observations
+below describe the preceding acceptance snapshot. Final audit observed PR357
+merged externally by serhii-nochevnyi at 18:09 Kyiv; this task did not merge it.
+
+
 One manual `start` completed the installed delivery pipeline in 416.374 seconds
 (6 min 56 sec), with no external tick/resume/finalize or local controller.
 [Service PR20](https://github.com/serhii-nochevnyi/collegium-pipeline/pull/20)

@@ -1,5 +1,16 @@
 # Manual DEV operator
 
+## Automatic recovery update — 30 November 2026
+
+[Automatic recovery](DEV-AUTOMATIC-RECOVERY.md) is now installed and live-verified:
+one start survived three controller process crashes and local cache losses, then
+reached green PR21 with five sessions, one commit and one PR. Main/MCP controllers
+are v28/v7; control v3. All 22 DEV automations remain paused. Physical executor
+loss is contract-tested only. Earlier limitations and PR357-open observations
+below describe the preceding acceptance snapshot. Final audit observed PR357
+merged externally by serhii-nochevnyi at 18:09 Kyiv; this task did not merge it.
+
+
 The installed bundle owns execution and its signed state. The remote client only
 submits canonical events and observes the original native run; it never runs a
 local controller. DEV credentials come from the existing `lap login` environment.
