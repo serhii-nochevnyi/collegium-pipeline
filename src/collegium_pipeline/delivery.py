@@ -422,7 +422,15 @@ class Delivery:
 
     def step(self, run_id, *, epic_owner=None, expected_base=None):
         from .capacity import Capacity
+        from .ticket_cloud import paused
 
+        if paused(self.journal, run_id):
+            return {
+                "run_id": run_id,
+                **(self._load(run_id) or {"state": "queued"}),
+                "paused": True,
+                "action": "paused",
+            }
         # Admission policy is checked before capacity can persist any claim.
         if not self.config.get("execution_enabled") or not self.config.get("broker_enabled"):
             return self._step(run_id)

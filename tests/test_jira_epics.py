@@ -4,7 +4,7 @@ import unittest
 from unittest.mock import Mock
 
 from collegium_pipeline.domain import PolicyError
-from collegium_pipeline.jira_epics import read_graph
+from collegium_pipeline.jira_epics import read_graph, read_ticket
 
 
 class JiraEpicTests(unittest.TestCase):
@@ -47,6 +47,14 @@ class JiraEpicTests(unittest.TestCase):
                 "issuelinks": [],
             },
         }
+
+    def test_ticket_preview_preserves_immutable_identity_and_structured_acceptance(self):
+        self.a["fields"]["description"] = self.epic["fields"]["description"]
+        self.connection.call.return_value = {"data": self.a}
+        task = read_ticket("P-2", self.config, self.connection)
+        self.assertEqual(task.source_id, "101")
+        self.assertEqual(json.loads(task.requirements), self.a["fields"]["description"])
+        self.assertEqual(read_ticket("101", self.config, self.connection), task)
 
     def test_paginated_read_keeps_ids_adf_and_directed_dependencies(self):
         self.connection.call.side_effect = [

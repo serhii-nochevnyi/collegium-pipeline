@@ -1,0 +1,138 @@
+"""Durable manual single-ticket intake/control; these operations never dispatch workers."""
+
+import json
+
+from .config import config_digest
+from .delivery import serial_lock
+from .domain import PolicyError
+from .epics import task_checked
+from .jira_epics import read_ticket
+from .recovery import (
+    Checkpoints,
+    ExternalRecoveryRequired,
+    WriteAhead,
+    intended_execution,
+    recovery_owner,
+)
+from .store import Journal
+
+
+def paused(journal, root):
+    controls = [e for e in journal.events(root) if e["kind"] == "manual_pause"]
+    return controls[-1]["data"]["paused"] if controls else False
+
+
+def status(journal, root, config):
+    run = journal.get(root)
+    if run["config_digest"] != config_digest(config):
+        raise PolicyError("Ticket configuration changed")
+    if journal.events(root)[0]["data"].get("purpose", "delivery") != "delivery":
+        raise PolicyError("Run is not a delivery ticket")
+    table = journal.connection.execute(
+        "SELECT 1 FROM sqlite_master WHERE name='deliveries'"
+    ).fetchone()
+    row = (
+        journal.connection.execute(
+            "SELECT document FROM deliveries WHERE run_id=?", (root,)
+        ).fetchone()
+        if table
+        else None
+    )
+    doc = json.loads(row[0]) if row else {}
+    return {
+        "run_id": root,
+        "state": doc.get("state", "queued"),
+        "paused": paused(journal, root),
+        "source": run["source"],
+        "source_id": run["source_id"],
+        "admission_config_digest": run["config_digest"],
+        "agent_started": False,
+        "automation_resumed": False,
+    }
+
+
+def dispatch(event, state, config, environ, http, hooks, *, profiles=None, jira_config=None):
+    operation = event.get("operation")
+    fields = {
+        "prepare": {"action", "operation", "task"},
+        "import-jira": {"action", "operation", "key"},
+        "preview-jira": {"action", "operation", "key"},
+        **{x: {"action", "operation", "run_id"} for x in ("status", "pause", "resume")},
+    }
+    if (
+        event.get("action") != "ticket"
+        or operation not in fields
+        or set(event) != fields[operation]
+    ):
+        raise PolicyError("Unknown ticket operation or event fields")
+    if operation == "preview-jira":
+        from dataclasses import asdict
+
+        task = read_ticket(event["key"], jira_config)
+        print(
+            "COLLEGIUM_TICKET_RESULT="
+            + json.dumps(
+                {
+                    "task": asdict(task),
+                    "acceptance_digest": task.acceptance_digest,
+                    "admitted": False,
+                    "agent_started": False,
+                }
+            )
+        )
+        return 0
+    identity = hooks["cloud_identity"](environ)
+    recovery_owner(config, identity)
+    key = environ.get("PIPELINE_CONTROL_KEY")
+    if not key or http is None:
+        raise PolicyError("Ticket control requires the project Vault key")
+    execution = intended_execution(config)
+    state.mkdir(mode=0o700, parents=True, exist_ok=True)
+    fence = receipt = None
+    try:
+        try:
+            fence, receipt = hooks["cloud_fence"](event, state, environ, http)
+        except ExternalRecoveryRequired:
+            hooks["reconcile_controller"](execution, state, http, key, profiles=profiles)
+            fence, receipt = hooks["cloud_fence"](event, state, environ, http)
+        with serial_lock(state / "journal.sqlite3"):
+            journal = Journal(state / "journal.sqlite3")
+            try:
+                store = Checkpoints(execution, http, key)
+                journal.before_effect = WriteAhead(
+                    execution, journal, state / "artifacts", store, identity, profiles=profiles
+                ).save
+                if operation in {"prepare", "import-jira"}:
+                    task = (
+                        task_checked(event["task"])
+                        if operation == "prepare"
+                        else read_ticket(event["key"], jira_config)
+                    )
+                    if task.repository != config["repository"] or task.source not in {
+                        "text",
+                        "jira",
+                    }:
+                        raise PolicyError("Ticket repository or source differs")
+                    root = journal.admit(task, config_digest(execution))
+                else:
+                    root = event["run_id"]
+                    status(journal, root, execution)
+                    if operation in {"pause", "resume"}:
+                        journal.record(root, "manual_pause", {"paused": operation == "pause"})
+                if operation != "status":
+                    journal.checkpoint({"kind": "tick", "run_id": root})
+                print("COLLEGIUM_TICKET_RESULT=" + json.dumps(status(journal, root, execution)))
+            finally:
+                journal.close()
+    finally:
+        if receipt is not None:
+            hooks["save_receipt"](fence, receipt)
+        else:
+            path = (
+                state
+                / "no-dispatch"
+                / (identity["run_id"] + "-" + identity["attempt_id"] + ".json")
+            )
+            path.parent.mkdir(parents=True, exist_ok=True)
+            hooks["save_receipt"](path, identity)
+    return 0

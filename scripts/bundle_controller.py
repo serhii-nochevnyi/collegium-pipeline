@@ -400,8 +400,13 @@ def cloud_fence(
                 if service
                 else data.get("action") == "deliver"
                 or (
+                    data.get("action") == "ticket"
+                    and data.get("operation") not in {"status", "preview-jira"}
+                )
+                or (
                     data.get("action") == "epic"
-                    and data.get("operation") not in {"status", "preflight"}
+                    and data.get("operation")
+                    not in {"status", "preflight", "preview-jira", "catalog-jira"}
                 )
             )
         )
@@ -1190,11 +1195,27 @@ def main(event=None, *, root=None, environ=None, http=None):
         return dispatch(
             event, state, investigation_config, environ, http, globals(), mcp_catalog=catalog
         )
-    if action in {"epic", "deliver", "reconcile"}:
+    if action in {"epic", "ticket", "deliver", "reconcile"}:
         from collegium_pipeline.recovery import recovery_profiles
 
         epic_config = load_config(root / "epic-settings.json")
         profiles = recovery_profiles(config, epic_config)
+    if action == "ticket":
+        from collegium_pipeline.ticket_cloud import dispatch
+        from collegium_pipeline.transport import JsonHttp
+
+        key = environ.get("PIPELINE_CONTROL_KEY")
+        http = http or (JsonHttp(config["server"], {"X-Api-Key": key}) if key else None)
+        return dispatch(
+            event,
+            state,
+            config,
+            environ,
+            http,
+            globals(),
+            profiles=profiles,
+            jira_config=epic_config,
+        )
     if action == "epic":
         from collegium_pipeline.epic_cloud import dispatch
         from collegium_pipeline.transport import JsonHttp
