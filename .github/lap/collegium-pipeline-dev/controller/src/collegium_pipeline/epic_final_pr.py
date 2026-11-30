@@ -92,6 +92,8 @@ def publish(engine, root, policy):
             raise PolicyError("Final diff tree is incomplete")
         return {e["path"]: (e["mode"], e["sha"]) for e in result["tree"] if e["type"] != "tree"}
 
+    if engine.contains(github, head, base) is not True:
+        raise PolicyError("Final target is not a verified ancestor of the integrated head")
     before, after = tree(base), tree(head)
     changed = sorted(p for p in before.keys() | after.keys() if before.get(p) != after.get(p))
     claimed = [p for n in doc["graph"]["tickets"] for p in n["paths"]]
@@ -122,7 +124,7 @@ def publish(engine, root, policy):
         branch,
         head,
         base,
-        "[Collegium service] Final integrated epic",
+        "[Collegium epic] " + doc["graph"]["epic"]["title"][:150],
         description=description,
     )
     current = github.read("/pulls/" + str(pr["number"]))
@@ -146,6 +148,20 @@ def publish(engine, root, policy):
     suites = {r["check_suite_id"] for r in runs}
     selected = [c for c in checks if c.get("check_suite", {}).get("id") in suites]
     ci = inspect_ci(selected, [], head=head, required=config["required_checks"])
+    latest = github.read("/pulls/" + str(pr["number"]))
+    if (
+        latest["head"]["sha"] != head
+        or latest["base"]["sha"] != base
+        or latest.get("state") != "open"
+        or latest.get("draft") is not False
+        or github.ref(branch) != head
+        or github.ref(policy["base_branch"]) != base
+        or github.ref(policy["source_branch"]) != head
+        or latest.get("mergeable") is False
+    ):
+        raise PolicyError("Final PR or refs changed while collecting CI")
+    if ci["state"] == "green" and latest.get("mergeable") is not True:
+        ci["state"] = "waiting"
     final.update(
         pr=pr,
         branch=branch,

@@ -61,6 +61,7 @@ class FinalEpicTests(unittest.TestCase):
                 **self.pr,
                 "html_url": self.pr["url"],
                 "state": "open",
+                "mergeable": True,
                 "head": {"sha": self.head, "ref": payload["head"], "repo": {"id": 123}},
                 "base": {"sha": self.fixture.base, "ref": payload["base"], "repo": {"id": 123}},
             }
