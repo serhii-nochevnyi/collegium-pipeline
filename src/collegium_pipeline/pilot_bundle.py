@@ -211,6 +211,26 @@ def standalone(root, profiles, base_bundle, output, *, namespace="mcp"):
                     "description": "Read-only private npm registry access for QA workers",
                 }
             )
+    if namespace == "qa":
+        write("registry-check/entry.py", (root / "scripts/qa_registry_check.py").read_text())
+        manifest["automations"].append(
+            {
+                "name": "pipeline-qa-registry-check-v1",
+                "start": "paused",
+                "schedule": "0 0 1 1 *",
+                "notify": "none",
+                "limits": {"attempt_seconds": 120},
+                "script": {
+                    "executor": "aranarium",
+                    "environment_ref": "custom",
+                    "environment": "base",
+                    "size": "small",
+                    "command": "python3 registry-check/entry.py",
+                    "files": ["registry-check/entry.py"],
+                    "secrets": ["NPM_TOKEN"],
+                },
+            }
+        )
     data("lap.yaml", manifest)
     data("claims.json", claims)
     return {

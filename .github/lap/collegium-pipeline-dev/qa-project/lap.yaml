@@ -289,6 +289,28 @@
           "PIPELINE_CONTROL_KEY"
         ]
       }
+    },
+    {
+      "name": "pipeline-qa-registry-check-v1",
+      "start": "paused",
+      "schedule": "0 0 1 1 *",
+      "notify": "none",
+      "limits": {
+        "attempt_seconds": 120
+      },
+      "script": {
+        "executor": "aranarium",
+        "environment_ref": "custom",
+        "environment": "base",
+        "size": "small",
+        "command": "python3 registry-check/entry.py",
+        "files": [
+          "registry-check/entry.py"
+        ],
+        "secrets": [
+          "NPM_TOKEN"
+        ]
+      }
     }
   ],
   "rules": [

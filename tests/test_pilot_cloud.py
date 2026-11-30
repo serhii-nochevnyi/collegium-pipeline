@@ -122,11 +122,14 @@ class PilotTests(unittest.TestCase):
             self.assertEqual(len(settings["allowed_paths"]), 6)
             self.assertTrue(settings["pr_draft"])
             self.assertTrue(all(a["start"] == "paused" for a in manifest["automations"]))
-            self.assertEqual(len(manifest["automations"]), 4)
+            self.assertEqual(len(manifest["automations"]), 5)
             for a in manifest["agents"]:
                 self.assertEqual(a["repositories"][0]["access"], "read")
                 self.assertEqual(a["vault_keys"], ["NPM_TOKEN"])
             for a in manifest["automations"]:
+                if a["name"] == "pipeline-qa-registry-check-v1":
+                    self.assertNotIn("repositories", a["script"])
+                    continue
                 self.assertNotIn("NPM_TOKEN", a["script"].get("secrets", []))
         finally:
             f.tearDown()
