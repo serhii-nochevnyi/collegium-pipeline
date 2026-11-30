@@ -134,3 +134,11 @@ validation/review and GitHub CI remain required. QA runtime XZ has bounded decod
 size and 64 MiB decoder memory; isolated import and existing package tests pass.
 The actual latest checkpoint is 27,774,286 decoded bytes / 924,460 stored bytes;
 all 40 artifacts round-trip under the unchanged storage ceiling.
+
+The published candidate remains at 002929c7... after the outer-tool timeout; no
+validation pass was accepted. Timeout maintenance pins that failed native run,
+session/job/head and exact task/config. It requires a closed original turn with
+exit143, no PR, settled workers/effects and unchanged base/head. The rejected
+turn and usage stay in history. A new job key runs the full pinned commands with
+an explicit 600000 ms Bash timeout before normal review/CI. No scope or checks
+were widened or removed.

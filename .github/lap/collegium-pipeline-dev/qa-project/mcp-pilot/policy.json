@@ -47,6 +47,12 @@
     "export_turn": "run_30582beddd454d7c99d8039fb74cd5b1",
     "candidate_sha256": "f82f3a9dd6c711bc9814fa4567ea35674fef78ee372d502bce976392f486cea5"
   },
+  "validation_timeout_recovery": {
+    "native_run": "run_513d010312a04b9d9834caa25d07299d",
+    "session_id": "ses_2f07c326dbc34ddea1dd766bc1e18aa9",
+    "job_key": "4:validating:4",
+    "head": "002929c7aed8bc2ee788f0d673e602d41eb2468b"
+  },
   "candidate_checker": {
     "automation_id": "aut_e4f0fe1bad1a43cf8d837e8fcb9659da",
     "files_digest": "e57add2f25a6f584c4a43feaff7b32ff71456cb71afc8e199ec82e6d562fd408"

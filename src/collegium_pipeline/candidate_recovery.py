@@ -357,6 +357,7 @@ def recover_checked(driver, root, policy, identity):
             state="publishing",
             cycle=doc["cycle"] + 1,
             checked_export_recovered=ref["sha256"],
+            protocol_failures=0,
             reason=None,
         )
         driver._save(root, doc)

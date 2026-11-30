@@ -130,3 +130,98 @@ def recover(driver, root, policy, identity):
             feedback=failed,
         )
         driver._save(root, doc)
+
+
+def resume_validation(driver, root, policy, identity):
+    """One owner retry of the confirmed outer-tool timeout; no quality acceptance."""
+    j, c = driver.journal, driver.config
+    pin = policy.get("validation_timeout_recovery") or {}
+    doc = driver._load(root)
+    if not pin or any(e["kind"] == "manual_validation_timeout_retry" for e in j.events(root)):
+        return
+    if (
+        c["repository"] != "pdffiller/qa-pdffiller-tests"
+        or j.get(root)["config_digest"] != config_digest(c)
+        or Task(**json.loads(j.get(root)["task"])).acceptance_digest != policy["task_digest"]
+        or doc["state"] not in {"validating", "failed"}
+        or (
+            doc["state"] == "failed"
+            and doc.get("reason") != "Checkout protocol retry limit exhausted"
+        )
+        or doc["head"] != pin["head"]
+        or not doc.get("candidate")
+        or doc.get("pr")
+    ):
+        raise PolicyError("Validation timeout retry differs from the pinned failed revision")
+    native, _ = driver.workers.http.request(
+        "GET", "/api/automations/" + c["recovery_store"]["owner"] + "/runs/" + pin["native_run"]
+    )
+    if native["status"] != "failed":
+        raise PolicyError("Original validation controller is still active")
+    launches = []
+    for child in j.connection.execute(
+        "SELECT id FROM runs WHERE source_id=?", (root + ":" + pin["job_key"],)
+    ).fetchall():
+        launches.extend(e["data"] for e in j.events(child[0]) if e["kind"] == "launched")
+    if len(launches) != 1 or launches[0]["session_id"] != pin["session_id"]:
+        raise PolicyError("Timed-out validation launch is ambiguous")
+    launch = launches[0]
+    observed = driver.workers.platform.observations(launch["session_id"], launch["turn_id"])
+    failed = parse_result(observed["turn"]["answer"])
+    if (
+        observed["session"]["status"] != "idle"
+        or observed["turn"]["status"] != "completed"
+        or failed["job_key"] != pin["job_key"]
+        or failed["stage"] != "validating"
+        or failed["verdict"] != "fail"
+        or not any(
+            "143" in str(e.get("content", ""))
+            for e in observed["events"]
+            if e.get("type") == "agent.tool_result"
+        )
+    ):
+        raise PolicyError("No definitive failed outer-tool timeout was observed")
+    from .shutdown import requested
+
+    if (
+        requested(j, root)
+        or driver.workers.drain(root)["pending"]
+        or Capacity(j, c).unresolved(root)
+    ):
+        raise PolicyError("Settle previous work before validation retry")
+    driver.github.scope()
+    if (
+        driver.github.ref(c["base_branch"]) != doc["base"]
+        or driver.github.ref(doc["branch"]) != doc["head"]
+    ):
+        raise PolicyError("Repository moved before validation retry")
+    driver.account_usage(root, doc)
+    with j.transaction():
+        j._event(
+            root,
+            "manual_validation_timeout_retry",
+            {
+                "failed_launch": launch,
+                "native_run": identity["run_id"],
+                "preserved_head": doc["head"],
+                "outer_timeout_ms": 600000,
+            },
+        )
+        j._event(
+            root,
+            "manual_delivery_deadline",
+            {
+                "deadline": driver.clock() + 3600,
+                "native_run": identity["run_id"],
+                "reason": "Bounded outer-tool timeout maintenance",
+            },
+        )
+        doc.update(
+            state="validating",
+            protocol_failures=0,
+            plan_attempt=doc["plan_attempt"] + 1,
+            validation=None,
+            review=None,
+            reason=None,
+        )
+        driver._save(root, doc)

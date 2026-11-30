@@ -67,3 +67,13 @@ still pass fresh independent validation, review and exact-head CI. Increase only
 the explicit continuation ceiling to 60M counted tokens; no silent budget reset.
 Put producer protocol fields first, and explicitly disallow Read limits and shell
 wrappers. Use bounded XZ for the QA runtime to stay below code.files 256 KB.
+
+## Outer validation tool timeout
+
+A fresh validator cloned the published head but its Bash tool killed the pinned
+command at the default 120 seconds (exit143), before the receipt. Set the actual
+Bash invocation timeout explicitly to 600000 ms, and place the protocol instructions
+before the large task/context in every packet. Preserve the existing head and
+candidate. One exact owner resume retries only this closed, pinned timeout and
+requires fresh validation/review; it never converts missing exits into success.
+Clear prior protocol-retry counts at an explicit checked-candidate recovery.

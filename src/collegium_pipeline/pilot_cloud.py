@@ -206,6 +206,10 @@ def run(event, root, environ, hooks, http=None):
                         recover_checked(driver, run_id, policy, identity)
                     reconcile_existing(scoped, journal, http, driver.github, profiles=profiles)
                     if operation == "resume":
+                        if policy.get("validation_timeout_recovery"):
+                            from .input_recovery import resume_validation
+
+                            resume_validation(driver, run_id, policy, identity)
                         driver.retry_failed_execution(run_id)
                     if operation == "recover-candidate":
                         from .candidate_recovery import recover
