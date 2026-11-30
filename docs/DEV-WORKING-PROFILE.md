@@ -84,3 +84,10 @@ actual red Actions → one repair → full working validation/independent review
 green Actions. Eight unique sessions, same root/PR, no merge or product pilot.
 The deterministic fixed service overlay leaves ordinary switches false.
 See [native working service evidence](DEV-WORKING-LIVE.md).
+
+Working-epic acceptance also passes under installed v14: A/B run concurrently,
+then C starts on their merged isolated base. All three child PRs and combined
+integration are green after validation/independent review. An exact-fixture signed
+service adapter and separate checkpoint store support this test; the ordinary
+main-target working broker remains unable to merge. Its settings and pin are
+unchanged, all13 DEV schedules paused. See [working epic evidence](DEV-WORKING-EPIC.md).

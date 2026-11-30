@@ -17,3 +17,11 @@ B and C remain intact; any other failure or changed branch blocks correction.
 Targeted delivery57/epic27 tests and Ruff pass. Publish/install only after green CI,
 then apply retry-validation-scope once and continue original native root. Failed
 receipt and observed usage must remain in the final report, not counted as accepted.
+
+Applied correction proof: source4db24519e3f4482c7476518378f5e12d57d1d1f6,
+CI46384959299 GREEN382/Ruff, exact plan
+147ee5450ed12f5779ad850bd80f2f28ff52dc526f3247e52b528ce688bb1112 applied to DEV.
+Native correction run_4755d9173fe944eda85070c608a863e1 on the SAME original root.
+A revalidation/review passed at original f8953df... head, PR17 green; B PR16 green.
+Both accepted PRs merged only after both were ready; C started after both merges.
+Rejected validation session remains in native history with73571tokens charged.

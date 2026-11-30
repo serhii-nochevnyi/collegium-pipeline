@@ -19,7 +19,9 @@ checks. This iteration prioritizes basic user flows and a usable conveyor.
    native read and documentation commit verified, all schedules paused.
 7. [x] Native working-profile fixed ticket → PR14 → actual red CI → one repair →
    full validation/review → green CI; existing root/PR retained, no pilot.
-8. [ ] Review basic-flow results and choose the pilot only when the owner asks.
+8. [x] Native working-profile service epic A/B→C, real A/B parallelism, C after
+   both accepted isolated merges, green child PRs and independent integration.
+9. [ ] Review basic-flow results and choose the pilot only when the owner asks.
 
 Next iteration: deeper interruption, busy-message, race, limit and drift scenarios.
 Keep existing quality/credential/scope gates; do not spend this iteration expanding
@@ -35,3 +37,5 @@ connection prerequisites; no PROD equivalence or full catalog readiness is claim
 Manual basic controls/readiness verified 2026-11-30: docs/DEV-READINESS.md.
 Jira preview is read-only; native source validation is explicit. Working profile is installed separately; valid Jira epic admission/execution,
 execution activation and pilot remain deliberately deferred.
+
+Working-epic acceptance verified 2026-11-30: docs/DEV-WORKING-EPIC.md.

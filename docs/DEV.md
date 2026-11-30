@@ -100,3 +100,8 @@ is installed and verified without a product pilot.
 
 [Live working-profile ticket/PR/CI acceptance](DEV-WORKING-LIVE.md) is verified
 without enabling schedules or selecting a product pilot.
+
+[Live working-profile epic A/B→C acceptance](DEV-WORKING-EPIC.md) is now verified
+in installed v14: actual parallel A/B implementation, C after both isolated merges,
+green child/integration CI and independent reviews. Ordinary working settings stay
+disabled at rest; all13 DEV schedules paused. No pilot or new effort campaign.

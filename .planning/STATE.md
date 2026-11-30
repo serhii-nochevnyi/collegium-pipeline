@@ -1279,3 +1279,23 @@ Native correction run_3cab297c0e2143998ad61a8ce431dee5 succeeds on SAME root
 3aff1952-d495-4196-b31a-b25a4be9c906. A/B back to validating, C queued. Manual
 supervisor81967 active (same .local/dev-epic-basic-drive.py); history contains all
 original operations. No effort campaign, pilot, schedule resume or main mutation.
+
+### 2026-11-30 — working epic basic acceptance verified
+
+Original root8049688e-6092-4335-89fa-b9caa657d3ad, suitea54c10dd-7747-4f77-a736-9223edeaa17f,
+completed ready_for_acceptance/deliveredfalse in installed controller/investigatev14.
+A/B actual implementation overlap1.931s. ChildPR17/16/18 green,
+merged only isolatedbase; C starts after both accepted A/B merge operations.
+Final integration008aa0061aa01cd3595001b55c8542571ad108f1 has independent validation/review and
+actual greenCI. 18unique sessions,17accepted+1preserved rejected A validator;
+1950673total tokens including rejected73571 and integration.
+
+Normal-path scope defect corrected in runtime4db24519e3f4482c7476518378f5e12d57d1d1f6:
+validation evaluates configured argv; code review/PR/CI remain later separate gates.
+Explicit bounded retry revalidated same A candidate without replacing old receipt,
+commits, PRs, admissions or other work. SourceCI46384959299 GREEN382/Ruff.
+ProbePR15closedunmerged, main unchanged. Working settings and ordinary no-merge
+broker unchanged; separate exact-fixture signed adapter/store installed/claimed.
+13DEV/27PROD paused,18privatepins each, PROD runtime unchanged. No effort campaign,
+productpilot or Jira writes. docs/DEV-WORKING-EPIC.md and machine verification hold
+terminal proof; native histories remain .local/dev-working-epic-*.
