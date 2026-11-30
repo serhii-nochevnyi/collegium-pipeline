@@ -4,8 +4,10 @@ import hashlib
 import json
 import os
 import re
+import signal
 import subprocess
 import tempfile
+import time
 from pathlib import Path
 
 from candidate_artifacts import decode_candidate
@@ -60,6 +62,13 @@ def probe():
     return 0 if status == 200 and code == 0 else 2
 
 
+def progress(phase, **data):
+    print(
+        "COLLEGIUM_QA_PROGRESS=" + json.dumps({"phase": phase, "at": time.time(), **data}),
+        flush=True,
+    )
+
+
 def validate(event):
     scope = json.loads(Path("registry-check/scope.json").read_text())
     if set(event) != {"action", "base", "candidate", "request_id"} or not re.fullmatch(
@@ -74,10 +83,22 @@ def validate(event):
 
         def git(*args):
             return subprocess.check_output(
-                ["git", *args], cwd=root, text=True, stderr=subprocess.DEVNULL
+                ["git", *args], cwd=root, text=True, stderr=subprocess.DEVNULL, timeout=180
             ).strip()
 
-        git("clone", "--no-checkout", "https://github.com/" + scope["repository"] + ".git", ".")
+        progress("clone_started")
+        git(
+            "clone",
+            "--no-checkout",
+            "--depth",
+            "1",
+            "--single-branch",
+            "--branch",
+            scope["base_branch"],
+            "https://github.com/" + scope["repository"] + ".git",
+            ".",
+        )
+        progress("clone_finished")
         current = git(
             "ls-remote", "--heads", "origin", "refs/heads/" + scope["base_branch"]
         ).split()
@@ -100,20 +121,22 @@ def validate(event):
         )
         run_env["PATH"] = str(node_bin) + os.pathsep + run_env.get("PATH", "")
         rows = []
-        for argv in scope["validation_commands"]:
+        for index, argv in enumerate(scope["validation_commands"]):
+            progress("command_started", index=index)
             with tempfile.TemporaryFile() as log:
+                child = subprocess.Popen(
+                    argv,
+                    cwd=root,
+                    env=run_env,
+                    stdout=log,
+                    stderr=subprocess.STDOUT,
+                    start_new_session=True,
+                )
                 try:
-                    r = subprocess.run(
-                        argv,
-                        cwd=root,
-                        env=run_env,
-                        stdout=log,
-                        stderr=subprocess.STDOUT,
-                        timeout=600,
-                        check=False,
-                    )
-                    code = r.returncode
+                    code = child.wait(timeout=600)
                 except subprocess.TimeoutExpired:
+                    os.killpg(child.pid, signal.SIGKILL)
+                    child.wait()
                     code = 124
                 log.seek(0)
                 content = log.read()
@@ -128,6 +151,7 @@ def validate(event):
                     ),
                 }
             )
+            progress("command_finished", index=index, exit_code=code, log_tail=rows[-1]["log_tail"])
         unchanged = all((root / p).read_text() == text for p, text in files.items())
         tracked = set(git("diff", "--name-only").splitlines())
         untouched = tracked <= set(scope["allowed_paths"])
@@ -145,6 +169,7 @@ def validate(event):
 
 
 def main():
+    progress("script_started")
     event = json.loads(Path("/job/event.json").read_text()).get("data")
     if event == {"action": "qa-registry-check"}:
         return probe()
