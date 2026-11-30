@@ -1587,3 +1587,18 @@ workers; current installed pilot admits only PDF-16315/MCP docs, so independent
 QA bindings and draft PR support are required before one-start delivery.
 No merges or Jira writes; all22 DEV automations paused. Evidence:
 reports/dev-pdf-16316-readiness.json, docs/DEV-PDF-16316-READINESS.md.
+
+## PDF-16316 pilot result — 2026-12-01
+
+Installed DEV controller v20/sourcee04a5f0 (436 source tests). Registry/bootstrap
+and fresh dependency/static/unit/declaration gates pass. Native run1179dbf...
+completed configured delivery to draft QA PR1611, headc7b798bd..., after recovering
+the exact original validator and automatically closing three reviewer findings.
+One branch, three sequential commits, seven admitted paths, one open draft PR.
+Build46529711923 and final independent review pass. Overall repository acceptance
+is blocked by legacy pdf-review failure (missing result); explicit permission was
+requested under global AGENTS.md and no pdf-review was run. One-start acceptance
+remains false; operator maintenance/import/resumes were needed. All27 automations
+paused; allworkers/native runs closed; NPM_TOKEN stillproxy; no merge, direct Jira
+write, PROD change or effort campaign. Current report:
+reports/dev-pdf-16316-pilot-verification.json; docs/DEV-PDF-16316-READINESS.md.
