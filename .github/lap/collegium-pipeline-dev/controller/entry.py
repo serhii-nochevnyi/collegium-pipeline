@@ -5,7 +5,7 @@ import os
 import sys
 from pathlib import Path
 
-_BUNDLE_RUNTIME_SHA256 = "adf52b379a0280cc5d304e73ac141e6c1af917089c7fab48407188c93f003cfc"
+_BUNDLE_RUNTIME_SHA256 = "4a2f67b11d089028e73462d16cce42979dbd90609d940208fb0de4a120cf41ff"
 _BUNDLE_RUNTIME = None
 _BUNDLE_RUNTIME_ENCODING = "zlib-zip"
 
@@ -416,6 +416,7 @@ def cloud_fence(
                     data.get("action") == "working-service"
                     and data.get("mode") in {"run", "finalize"}
                 )
+                or (data.get("action") == "mcp-pilot" and data.get("operation") not in {"status"})
                 or (
                     data.get("action") == "ticket"
                     and data.get("operation") not in {"status", "preview-jira"}

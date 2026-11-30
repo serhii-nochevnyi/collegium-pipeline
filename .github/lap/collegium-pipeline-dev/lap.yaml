@@ -425,6 +425,9 @@
   "automations": [
     {
       "name": "pipeline-controller",
+      "limits": {
+        "attempt_seconds": 4200
+      },
       "start": "paused",
       "schedule": "*/5 * * * *",
       "notify": "failures",

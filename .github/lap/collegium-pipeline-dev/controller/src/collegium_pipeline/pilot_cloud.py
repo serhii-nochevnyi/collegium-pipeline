@@ -37,10 +37,10 @@ def run(event, root, environ, hooks, http=None):
     config = load_config(root / "settings.json")
     policy = json.loads((root / "policy.json").read_text())
     operation = event.get("operation")
-    expected = {"action", "operation", "task" if operation == "prepare" else "run_id"}
+    expected = {"action", "operation", "task" if operation in {"prepare", "start"} else "run_id"}
     if (
         event.get("action") != "mcp-pilot"
-        or operation not in {"prepare", "status", "tick", "cancel", "drain"}
+        or operation not in {"prepare", "start", "status", "tick", "cancel", "drain"}
         or set(event) != expected
         or config["server"] != DEV_SERVER
         or config["repository"] != "pdffiller/pdffiller-mcp"
@@ -75,7 +75,7 @@ def run(event, root, environ, hooks, http=None):
                     Checkpoints(scoped, http, environ["PIPELINE_CONTROL_KEY"]),
                     identity,
                 ).save
-                if operation == "prepare":
+                if operation in {"prepare", "start"}:
                     task = Task(**event["task"])
                     check_task(task, policy, scoped)
                     run_id = journal.admit(task, config_digest(scoped))
@@ -84,17 +84,23 @@ def run(event, root, environ, hooks, http=None):
                     task = Task(**json.loads(journal.get(run_id)["task"]))
                     check_task(task, policy, scoped)
                     status(journal, run_id, scoped)
-                if operation == "tick":
+                if operation in {"tick", "start"}:
                     reconcile_existing(
                         scoped, journal, http, NativeGithubApp(scoped, http, journal, run_id)
                     )
-                    Delivery(
+                    driver = Delivery(
                         scoped,
                         journal,
                         NativeGithubApp(scoped, http, journal, run_id),
                         http,
                         state / "artifacts",
-                    ).step(run_id)
+                    )
+                    if operation == "start":
+                        from .manual_delivery import drive
+
+                        drive(driver, journal, run_id)
+                    else:
+                        driver.step(run_id)
                 elif operation in {"cancel", "drain"}:
                     from .shutdown import run as shutdown
 

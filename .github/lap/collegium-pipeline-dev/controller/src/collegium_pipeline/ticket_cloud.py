@@ -1,4 +1,4 @@
-"""Durable manual single-ticket intake/control; these operations never dispatch workers."""
+"""Durable manual single-ticket intake/control; start drives the installed delivery loop."""
 
 import json
 
@@ -72,7 +72,13 @@ def status(journal, root, config):
         },
         "ci": observations[-1] if observations else None,
         "evidence_is_snapshot": True,
-        "agent_started": False,
+        "agent_started": bool(
+            journal.connection.execute(
+                "SELECT 1 FROM events e JOIN runs r ON e.run_id=r.id "
+                "WHERE r.source_id LIKE ? AND e.kind='launched' LIMIT 1",
+                (root + ":%",),
+            ).fetchone()
+        ),
         "automation_resumed": False,
     }
 
@@ -81,6 +87,8 @@ def dispatch(event, state, config, environ, http, hooks, *, profiles=None, jira_
     operation = event.get("operation")
     fields = {
         "prepare": {"action", "operation", "task"},
+        "start": {"action", "operation", "task"},
+        "start-jira": {"action", "operation", "key"},
         "import-jira": {"action", "operation", "key"},
         "preview-jira": {"action", "operation", "key"},
         **{
@@ -121,10 +129,10 @@ def dispatch(event, state, config, environ, http, hooks, *, profiles=None, jira_
                 journal.before_effect = WriteAhead(
                     execution, journal, state / "artifacts", store, identity, profiles=profiles
                 ).save
-                if operation in {"prepare", "import-jira"}:
+                if operation in {"prepare", "import-jira", "start", "start-jira"}:
                     task = (
                         task_checked(event["task"])
-                        if operation == "prepare"
+                        if operation in {"prepare", "start"}
                         else read_ticket(event["key"], jira_config)
                     )
                     if task.repository != config["repository"] or task.source not in {
@@ -150,6 +158,27 @@ def dispatch(event, state, config, environ, http, hooks, *, profiles=None, jira_
                         shutdown(journal, execution, http, state / "artifacts", root, operation)
                     if operation in {"pause", "resume"}:
                         journal.record(root, "manual_pause", {"paused": operation == "pause"})
+                if operation in {"start", "start-jira"}:
+                    from .credentials import DEV_SERVER
+                    from .decision_handoff import person_run
+                    from .delivery import Delivery
+                    from .manual_delivery import drive
+                    from .native_broker import NativeGithubApp
+                    from .recovery import reconcile_existing
+
+                    person_run(http, identity, event)
+                    automation, _ = http.request(
+                        "GET", "/api/automations/" + identity["automation_id"]
+                    )
+                    if config["server"] != DEV_SERVER or automation["status"] != "paused":
+                        raise PolicyError("Manual start requires its paused DEV automation")
+                    github = NativeGithubApp(execution, http, journal, root)
+                    reconcile_existing(execution, journal, http, github, profiles=profiles)
+                    drive(
+                        Delivery(execution, journal, github, http, state / "artifacts"),
+                        journal,
+                        root,
+                    )
                 if operation != "status":
                     journal.checkpoint({"kind": "tick", "run_id": root})
                 print("COLLEGIUM_TICKET_RESULT=" + json.dumps(status(journal, root, execution)))

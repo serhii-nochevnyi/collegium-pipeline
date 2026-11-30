@@ -834,7 +834,7 @@ def restore_checkpoint(
     if not diagnostic and getattr(checkpoints, "namespace", "delivery") == "delivery":
         allowed = allowed or (
             data.get("action") == "mcp-pilot"
-            and data.get("operation") in {"prepare", "status", "tick", "cancel", "drain"}
+            and data.get("operation") in {"prepare", "start", "status", "tick", "cancel", "drain"}
         )
         allowed = allowed or (
             data.get("action") == "shutdown-service"
@@ -889,7 +889,7 @@ def restore_checkpoint(
         not diagnostic
         and data.get("action") == "ticket"
         and data.get("operation")
-        in {"prepare", "import-jira", "pause", "resume", "cancel", "drain"}
+        in {"prepare", "import-jira", "start", "start-jira", "pause", "resume", "cancel", "drain"}
     )
     allowed = allowed or (
         bool(config.get("investigation"))
