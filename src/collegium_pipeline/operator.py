@@ -85,8 +85,15 @@ def event_for(command, lane, *, payload=None, root=None, jira=None, profile=None
             raise PolicyError("Jira preview needs a ticket/epic key")
         event = {"action": lane, "operation": "preview-jira", "key": jira}
     else:
-        if command not in {"status", "pause", "resume"} or not root or jira or payload is not None:
+        if (
+            command not in {"status", "pause", "resume", "cancel", "drain"}
+            or not root
+            or jira
+            or payload is not None
+        ):
             raise PolicyError("Control needs only an existing run ID")
+        if command in {"cancel", "drain"} and lane == "investigate":
+            raise PolicyError("Cancel/drain currently applies to ticket and epic")
         event = {"action": lane, "operation": command, "run_id": root}
     return event | ({"profile": profile} if profile else {})
 
@@ -167,6 +174,8 @@ def main(argv=None):
             "status",
             "pause",
             "resume",
+            "cancel",
+            "drain",
             "observe",
             "preflight",
             "mcp-preflight",

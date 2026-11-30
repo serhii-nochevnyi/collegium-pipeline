@@ -131,3 +131,24 @@ application decision; platform Inbox/access approvals keep their native boundary
 [Complete commands and verified service IDs](DEV-DECISION-HANDOFF.md).
 The imported graph starts queued/paused, without paid execution, Jira export or
 schedule activation. Repeat confirmations/imports retain the same receipt/root IDs.
+
+## Permanent manual shutdown (ticket and epic)
+
+```sh
+uv run --locked python -m collegium_pipeline.operator cancel --lane ticket \
+  --profile working --run-id ROOT --receipt .local/task-cancel.json --wait 45
+uv run --locked python -m collegium_pipeline.operator drain --lane epic \
+  --profile working --run-id ROOT --receipt .local/epic-drain.json --wait 45
+```
+
+Both commands close admission permanently, including every child of an epic.
+`cancel` asks confirmed current owned turns to interrupt; `drain` lets current turns
+finish. Neither starts further stages or accepts late results. Existing PRs and commits
+remain available for review. Schedules remain paused.
+
+While work/effects remain unresolved the state is `cancelling` or `draining`, with
+capacity retained. Repeat the same command with a NEW receipt to observe settlement;
+use `observe` on the original receipt to recover its acknowledgement. Status is a stored
+snapshot, not an automatic poll. Terminal states are `cancelled`/`drained`; resume is
+refused, and a subsequent drain cannot downgrade cancel. Explicit new work needs a new
+admission identity. Both operations require a person/manual native run.

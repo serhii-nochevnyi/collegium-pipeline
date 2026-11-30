@@ -28,6 +28,7 @@ class JiraExportTests(unittest.TestCase):
             },
         }
         self.engine = Mock()
+        self.engine.journal.events.return_value = []
         self.engine.load.side_effect = lambda _: copy.deepcopy(self.doc)
         self.engine.save.side_effect = self.save
         self.engine.journal.checkpoint.side_effect = lambda _: self.timeline.append("checkpoint")

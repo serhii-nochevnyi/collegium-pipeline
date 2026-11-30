@@ -18,6 +18,10 @@ from .store import Journal
 
 
 def paused(journal, root):
+    from .shutdown import requested
+
+    if requested(journal, root):
+        return True
     controls = [e for e in journal.events(root) if e["kind"] == "manual_pause"]
     return controls[-1]["data"]["paused"] if controls else False
 
@@ -44,9 +48,13 @@ def status(journal, root, config):
         for e in journal.events(root)
         if e["kind"] == "ci_observed" and e["data"]["head"] == doc.get("head")
     ]
+    from .shutdown import snapshot
+
+    control = snapshot(journal, root)
     return {
+        "shutdown": control,
         "run_id": root,
-        "state": doc.get("state", "queued"),
+        "state": control["state"] if control else doc.get("state", "queued"),
         "paused": paused(journal, root),
         "source": run["source"],
         "source_id": run["source_id"],
@@ -75,7 +83,10 @@ def dispatch(event, state, config, environ, http, hooks, *, profiles=None, jira_
         "prepare": {"action", "operation", "task"},
         "import-jira": {"action", "operation", "key"},
         "preview-jira": {"action", "operation", "key"},
-        **{x: {"action", "operation", "run_id"} for x in ("status", "pause", "resume")},
+        **{
+            x: {"action", "operation", "run_id"}
+            for x in ("status", "pause", "resume", "cancel", "drain")
+        },
     }
     if (
         event.get("action") != "ticket"
@@ -125,6 +136,18 @@ def dispatch(event, state, config, environ, http, hooks, *, profiles=None, jira_
                 else:
                     root = event["run_id"]
                     status(journal, root, execution)
+                    from .shutdown import requested
+                    from .shutdown import run as shutdown
+
+                    if operation == "resume" and requested(journal, root):
+                        raise PolicyError(
+                            "A cancelled/drained ticket cannot resume; admit new work explicitly"
+                        )
+                    if operation in {"cancel", "drain"}:
+                        from .decision_handoff import person_run
+
+                        person_run(http, identity, event)
+                        shutdown(journal, execution, http, state / "artifacts", root, operation)
                     if operation in {"pause", "resume"}:
                         journal.record(root, "manual_pause", {"paused": operation == "pause"})
                 if operation != "status":

@@ -182,6 +182,10 @@ class NativeJobs:
         return value
 
     def step(self, root, job_key, stage, head, base, context, selection=None):
+        from .shutdown import requested
+
+        if requested(self.journal, root):
+            raise PolicyError("Worker admission is closed by manual cancel/drain")
         role = {
             "planning": "planner",
             "plan_review": "plan_reviewer",

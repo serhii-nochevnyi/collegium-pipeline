@@ -10,6 +10,10 @@ class ExportError(PolicyError):
 
 def preview(engine, root, policy):
     doc = engine.load(root)
+    from .shutdown import requested
+
+    if requested(engine.journal, root):
+        raise ExportError("Cancelled/drained graph cannot export")
     link = doc.get("investigation_handoff", {})
     if (
         not doc.get("paused")

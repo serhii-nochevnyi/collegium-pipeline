@@ -839,6 +839,8 @@ def restore_checkpoint(
                 "prepare",
                 "import-jira",
                 "import-decision",
+                "cancel",
+                "drain",
                 "final-pr",
                 "export-preview",
                 "export-jira",
@@ -877,7 +879,8 @@ def restore_checkpoint(
     allowed = allowed or (
         not diagnostic
         and data.get("action") == "ticket"
-        and data.get("operation") in {"prepare", "import-jira", "pause", "resume"}
+        and data.get("operation")
+        in {"prepare", "import-jira", "pause", "resume", "cancel", "drain"}
     )
     allowed = allowed or (
         bool(config.get("investigation"))
