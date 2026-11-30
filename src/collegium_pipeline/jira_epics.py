@@ -5,8 +5,61 @@ import re
 from dataclasses import asdict
 
 from .adapters import jira_snapshot
-from .domain import PolicyError
+from .domain import PolicyError, Task, digest
 from .epics import graph_checked
+
+
+class JiraIntakeError(PolicyError):
+    """Expected source-data gap, safe to show without exporting requirements."""
+
+    def __init__(self, code, key, child_count=None):
+        super().__init__(code)
+        self.details = {"code": code, "issue_key": key, "child_count": child_count}
+
+
+def snapshot(issue, repository):
+    if issue.get("id") and issue.get("key") and not issue.get("fields", {}).get("description"):
+        raise JiraIntakeError("missing_requirements", issue["key"])
+    return jira_snapshot(issue, repository)
+
+
+def preview(key, config, *, epic=False):
+    result = {"admitted": False, "agent_started": False}
+
+    def task(value):
+        t = Task(**value)
+        return {
+            "source_id": t.source_id,
+            "title": t.title,
+            "acceptance_digest": t.acceptance_digest,
+        }
+
+    try:
+        if epic:
+            graph = read_graph(key, config)
+            result.update(
+                snapshot_digest=digest(graph),
+                snapshot={
+                    "epic": task(graph["epic"]),
+                    "tickets": [
+                        {
+                            "key": n["key"],
+                            **task(n["task"]),
+                            "depends_on": n["depends_on"],
+                            "paths": n["paths"],
+                            "resources": n["resources"],
+                        }
+                        for n in graph["tickets"]
+                    ],
+                },
+            )
+        else:
+            value = read_ticket(key, config)
+            result.update(snapshot=task(asdict(value)), snapshot_digest=value.acceptance_digest)
+        result["valid"] = True
+    except JiraIntakeError as exc:
+        result.update(valid=False, validation=exc.details)
+    return result
 
 
 def mcp_value(value):
@@ -71,7 +124,7 @@ def read_ticket(key, config, connection=None):
             responseContentFormat="html",
         )
     )
-    task = jira_snapshot(issue, config["repository"])
+    task = snapshot(issue, config["repository"])
     if task.source_id != key if key.isdigit() else issue.get("key") != key:
         raise PolicyError("Jira returned a different issue identity")
     if str(issue.get("fields", {}).get("issuetype", {}).get("id")) == jira["epic_type_id"]:
@@ -105,7 +158,7 @@ def read_graph(key, config, connection=None):
         )
 
     epic = call("getJiraIssue", issueIdOrKey=key, fields=["summary", "description", "issuetype"])
-    epic_task = jira_snapshot(epic, config["repository"])
+    epic_task = snapshot(epic, config["repository"])
     if (epic_task.source_id != key if key.isdigit() else epic.get("key") != key) or str(
         epic.get("fields", {}).get("issuetype", {}).get("id")
     ) != jira["epic_type_id"]:
@@ -138,6 +191,8 @@ def read_graph(key, config, connection=None):
             raise PolicyError("Jira pagination is incomplete or repeated")
         seen.add(next_token)
         token = next_token
+    if not issues:
+        raise JiraIntakeError("empty_epic", key, 0)
     tickets = []
     for issue in issues:
         fields, issue_key = issue.get("fields", {}), issue.get("key")
@@ -153,10 +208,15 @@ def read_graph(key, config, connection=None):
                 if str(link.get("type", {}).get("id")) == mapping["type_id"] and target:
                     deps.add(target["key"])
         scope = policy.get("scopes", {}).get(issue_key, {})
+        try:
+            child = snapshot(issue, config["repository"])
+        except JiraIntakeError as exc:
+            exc.details["child_count"] = len(issues)
+            raise
         tickets.append(
             {
                 "key": issue_key,
-                "task": asdict(jira_snapshot(issue, config["repository"])),
+                "task": asdict(child),
                 "depends_on": sorted(deps),
                 "paths": scope.get("paths"),
                 "resources": scope.get("resources"),

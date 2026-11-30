@@ -64,3 +64,10 @@ write tools are granted to controllers or workers.
 Receipts include the immutable input and may contain private Jira content. Keep
 them in ignored `.local`, do not publish raw previews. If submission acknowledgment
 is unknown, inspect/reconcile the original request; do not submit a replacement.
+
+Preview responses include `valid`. Missing requirements or an empty epic return a
+structured validation code and issue identity, with `admitted: false`. Valid
+responses include snapshot/acceptance digests and compact identities/dependencies;
+full private requirements are not exported to the operator output. Source data
+must meet the same strict checks before an actual start. A native run can succeed
+in reading an invalid snapshot; the operator exits nonzero for `valid: false`.

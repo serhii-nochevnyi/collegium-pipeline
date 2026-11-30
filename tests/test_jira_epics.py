@@ -1,10 +1,10 @@
 import copy
 import json
 import unittest
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 from collegium_pipeline.domain import PolicyError
-from collegium_pipeline.jira_epics import read_graph, read_ticket
+from collegium_pipeline.jira_epics import preview, read_graph, read_ticket
 
 
 class JiraEpicTests(unittest.TestCase):
@@ -47,6 +47,21 @@ class JiraEpicTests(unittest.TestCase):
                 "issuelinks": [],
             },
         }
+
+    def test_preview_reports_real_missing_requirements_without_admission_or_raw_content(self):
+        self.a["fields"]["description"] = None
+        self.connection.call.side_effect = [self.epic, {"issues": [self.a], "isLast": True}]
+        with patch(
+            "collegium_pipeline.jira_epics.read_graph",
+            wraps=lambda key, cfg: read_graph(key, cfg, self.connection),
+        ):
+            result = preview("P-1", self.config, epic=True)
+        self.assertFalse(result["valid"])
+        self.assertFalse(result["admitted"])
+        self.assertEqual(
+            result["validation"],
+            {"code": "missing_requirements", "issue_key": "P-2", "child_count": 1},
+        )
 
     def test_ticket_preview_preserves_immutable_identity_and_structured_acceptance(self):
         self.a["fields"]["description"] = self.epic["fields"]["description"]

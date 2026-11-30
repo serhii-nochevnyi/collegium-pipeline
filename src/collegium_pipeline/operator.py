@@ -127,7 +127,15 @@ def main(argv=None):
         if record["status"] in {"queued", "running", "waiting"}:
             time.sleep(2)
     print(json.dumps(record))
-    return 1 if record["status"] in {"failed", "cancelled"} or record.get("output_cut") else 0
+    return (
+        1
+        if (
+            record["status"] in {"failed", "cancelled"}
+            or record.get("output_cut")
+            or record.get("result", {}).get("valid") is False
+        )
+        else 0
+    )
 
 
 if __name__ == "__main__":

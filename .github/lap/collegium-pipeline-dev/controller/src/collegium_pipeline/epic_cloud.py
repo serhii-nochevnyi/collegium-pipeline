@@ -150,11 +150,9 @@ def _dispatch(event, state, config, environ, http, hooks, guard, profiles):
         )
         return 0
     if operation == "preview-jira":
-        graph = read_graph(event["key"], config)
-        print(
-            "COLLEGIUM_EPIC_RESULT="
-            + json.dumps({"graph": graph, "admitted": False, "agent_started": False})
-        )
+        from .jira_epics import preview
+
+        print("COLLEGIUM_EPIC_RESULT=" + json.dumps(preview(event["key"], config, epic=True)))
         return 0
     if operation == "preflight":
         from lap_mcp import connection
@@ -199,7 +197,10 @@ def _dispatch(event, state, config, environ, http, hooks, guard, profiles):
     execution = intended_execution(config)
     # Read-only status does not dispatch, reconcile, or acquire capacity.
     if operation == "status":
-        print(json.dumps(summary(read_status(state, execution, event["run_id"]))))
+        print(
+            "COLLEGIUM_EPIC_RESULT="
+            + json.dumps(summary(read_status(state, execution, event["run_id"])))
+        )
         return 0
     identity = hooks["cloud_identity"](environ)
     recovery_owner(config, identity)

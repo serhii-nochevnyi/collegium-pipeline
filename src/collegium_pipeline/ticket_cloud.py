@@ -66,20 +66,9 @@ def dispatch(event, state, config, environ, http, hooks, *, profiles=None, jira_
     ):
         raise PolicyError("Unknown ticket operation or event fields")
     if operation == "preview-jira":
-        from dataclasses import asdict
+        from .jira_epics import preview
 
-        task = read_ticket(event["key"], jira_config)
-        print(
-            "COLLEGIUM_TICKET_RESULT="
-            + json.dumps(
-                {
-                    "task": asdict(task),
-                    "acceptance_digest": task.acceptance_digest,
-                    "admitted": False,
-                    "agent_started": False,
-                }
-            )
-        )
+        print("COLLEGIUM_TICKET_RESULT=" + json.dumps(preview(event["key"], jira_config)))
         return 0
     identity = hooks["cloud_identity"](environ)
     recovery_owner(config, identity)

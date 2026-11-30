@@ -16,3 +16,15 @@
 Native installation/control acceptance and real Jira preview remain to verify.
 Basic working-broker limits remain explicit; this iteration does not authorize a
 product pilot or expand GitHub write ceilings.
+
+Native v9 found and fixed a normal operator integration issue: epic status used
+plain JSON while the client expects the explicit result marker used by the other
+operations. Status now emits COLLEGIUM_EPIC_RESULT consistently. First queued
+service roots and receipts are retained; no replacement admission was created.
+
+Real read-only Jira previews found ordinary data gaps: an empty completed epic,
+and another with eight children, one missing requirements. Admission remains
+strict. Preview now returns safe structured empty_epic/missing_requirements
+validation, counts and issue identity, without exporting full requirements.
+Valid previews return compact identity/digest/dependency summaries. This is source
+validation, not selection or admission of a pilot. No Jira content is published.
