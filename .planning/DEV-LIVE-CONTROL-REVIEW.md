@@ -18,3 +18,8 @@ Tests exercise live status, request idempotence/escalation, wrong owner MAC refu
 late-result discard/no next stage and client routing away from a busy writer. Basic
 live acceptance is two120s planning-only workers: cancel and drain. No fault/effort
 campaign or product publication is needed; PR357 and both main refs must be preserved.
+
+Accepted live: two120s held planning workers, separate status and cancel/drain
+runs returned while owner running; cancel interrupt event vs no-interrupt drain.
+Commands acknowledged in1.47–1.66s, settlement verified independently.18+4paused,
+PR357 and main refs unchanged. Runtime/source/legacy config hashes checked.

@@ -54,6 +54,10 @@ behavior. Ticket `start --profile working` runs delivery. Epic/investigate start
 retain their prior intake semantics in this iteration. The MCP start still admits
 only its approved exact ticket snapshot; this is not yet generic repository onboarding.
 
+The queued-control limitation observed below in the initial version is resolved
+by [independent live controls](DEV-LIVE-CONTROL.md) in controller v27 / MCP v6.
+The historical initial-version boundary follows for traceability.
+
 This is one bounded long native run, not event-based continuation. The existing
 3600-second delivery deadline and budgets still apply. The automation's platform
 queue serializes runs: status/cancel/drain sent to that same automation wait behind

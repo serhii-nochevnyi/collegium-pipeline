@@ -39,11 +39,23 @@ The separate MCP controller supports `{action: "mcp-pilot", operation: "start",
 task: ...}` under its existing exact snapshot policy; it cannot select another task.
 
 The controller attempt limit is 4200 seconds, covering the existing 3600-second
-delivery deadline plus checkpoint time. A start is one long native run. Commands
-sent to the same automation, including status/cancel/drain, queue behind it;
-use the native run's progress/output while it runs. Concurrent out-of-band controls
-are not part of this version. Prepare plus existing short control operations remain
-available. All schedules stay paused; flags stay disabled in installed settings.
+delivery deadline plus checkpoint time. A start is one long native run. While the
+ticket controller is busy, this client routes `status`, `cancel` and `drain` to the
+separate paused `pipeline-live-control-v1` automation. They do not enter the long
+start's queue. Idle/legacy controls retain their original controller route.
+
+Status includes snapshot time/age, the original native run's status and independently
+observed worker turn states. Cancellation/draining acknowledges a durable request;
+`request_applied` distinguishes it from application. The controller checks the
+mailbox before another delivery step, interrupts only its confirmed owned turn for
+cancel, or drains without accepting results/new stages. An already in-flight step
+may finish before the request is observed. Claims release only after actual settlement.
+See [live acceptance and measured latencies](DEV-LIVE-CONTROL.md).
+
+For a long MCP start, invoke `pipeline-mcp-live-control-v1` in its DEV project with
+`{action: "delivery-control", operation: "status" | "cancel" | "drain", run_id: ROOT}`.
+Both controls are repository/MCP-free and verify person/manual origin and owner.
+All schedules stay paused; flags stay disabled in installed task settings.
 
 ## Read-only readiness and evidence
 

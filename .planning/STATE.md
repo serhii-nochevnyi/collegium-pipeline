@@ -1550,3 +1550,16 @@ Final nonzero-outcome refinement installed as controller v26 / MCP v5, source
 Known limit: same-automation manual controls queue behind the bounded long run;
 out-of-band controls / killed-attempt continuation are not part of this iteration.
 See docs/DEV-SINGLE-START.md and reports/dev-single-start-*.json.
+
+
+### 2026-11-30 — independent live status/cancel/drain accepted
+
+Source55567988d6c8038b43d405ae72cf7932fe72c3cd,CI415green; installed mainv27/MCPv6
+plus separate v2 control automations, byte-for-byte checked. Native cases
+2e412ed7-a773-436f-9c43-beb9b862be87 cancelled (one interrupt),
+b8f95c8b-1079-4934-b8a0-a263287f3c62 drained (natural completion/no interrupt).
+Status/request response1.47–1.66s while owner/worker running. Drain live midpoint
+retained claims; terminal snapshots released claims, zero pending/next stages/PRs.
+Two original controller starts only; commands bypassed its queue. Config hashes
+preserve old admissions.18+4DEV paused; PR357 and both main refs unchanged.
+Evidence: reports/dev-live-control-verification.json, docs/DEV-LIVE-CONTROL.md.
