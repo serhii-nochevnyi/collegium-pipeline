@@ -170,6 +170,19 @@ def standalone(root, profiles, base_bundle, output):
     }
     claims = {}
     add_pilot(root, profiles, output, manifest, claims, write, data)
+    from .control_bundle import add_control
+
+    config = load_config(profiles / "mcp-pilot.json")
+    add_control(
+        root,
+        profiles,
+        output,
+        manifest,
+        claims,
+        config["project_id"],
+        config["recovery_store"]["owner"],
+        "mcp-pilot",
+    )
     data("lap.yaml", manifest)
     data("claims.json", claims)
     return {

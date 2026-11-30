@@ -83,7 +83,18 @@ def status(journal, root, config):
     }
 
 
-def dispatch(event, state, config, environ, http, hooks, *, profiles=None, jira_config=None):
+def dispatch(
+    event,
+    state,
+    config,
+    environ,
+    http,
+    hooks,
+    *,
+    profiles=None,
+    jira_config=None,
+    state_config_path=None,
+):
     operation = event.get("operation")
     fields = {
         "prepare": {"action", "operation", "task"},
@@ -159,6 +170,7 @@ def dispatch(event, state, config, environ, http, hooks, *, profiles=None, jira_
                     if operation in {"pause", "resume"}:
                         journal.record(root, "manual_pause", {"paused": operation == "pause"})
                 if operation in {"start", "start-jira"}:
+                    from .control_plane import channel
                     from .credentials import DEV_SERVER
                     from .decision_handoff import person_run
                     from .delivery import Delivery
@@ -178,6 +190,9 @@ def dispatch(event, state, config, environ, http, hooks, *, profiles=None, jira_
                         Delivery(execution, journal, github, http, state / "artifacts"),
                         journal,
                         root,
+                        control=channel(state_config_path, execution, http, key, identity)
+                        if state_config_path
+                        else None,
                     )
                 if operation != "status":
                     journal.checkpoint({"kind": "tick", "run_id": root})

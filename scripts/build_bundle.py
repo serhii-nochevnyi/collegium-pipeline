@@ -139,6 +139,7 @@ def build(config_path, integrations_path, output=None, *, profiles_dir=None):
         "readiness.py",
         "runner.py",
         "pilot_bundle.py",
+        "control_bundle.py",
     }
     if not (profiles / "jira-export.json").exists():
         local_only.add("jira_export.py")
@@ -847,6 +848,19 @@ def build(config_path, integrations_path, output=None, *, profiles_dir=None):
         ROOT, profiles, output, manifest, claims, write, data, project_id=config["project_id"]
     )
     # JSON is valid YAML; the standard-library serializer keeps this deterministic.
+    from collegium_pipeline.control_bundle import add_control
+
+    if config["server"] == "https://agentic-platform.infrateam-dev.xyz":
+        add_control(
+            ROOT,
+            profiles,
+            output,
+            manifest,
+            claims,
+            config["project_id"],
+            config["recovery_store"]["owner"],
+            "controller",
+        )
     data("lap.yaml", manifest)
     data("claims.json", claims)
     data(

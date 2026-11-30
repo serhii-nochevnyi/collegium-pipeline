@@ -126,7 +126,7 @@ class ManualOperatorTests(unittest.TestCase):
         self.config["server"] = DEV_SERVER
         self.fixture.http.request.return_value = ({"status": "paused"}, None)
 
-        def blocked(driver, journal, root):
+        def blocked(driver, journal, root, **kwargs):
             driver._save(
                 root,
                 {
@@ -158,6 +158,30 @@ class ManualOperatorTests(unittest.TestCase):
         result = json.loads(out.getvalue().split("COLLEGIUM_TICKET_RESULT=")[1])
         self.assertEqual(result["state"], "blocked")
         self.assertEqual(result["reason"], "Service cannot pass CI")
+
+    def test_live_status_routes_to_independent_automation_not_busy_start_queue(self):
+        from collegium_pipeline.operator import PROJECT
+
+        binding = json.loads(
+            (
+                __import__("pathlib").Path(__file__).resolve().parents[1]
+                / "config/dev/control-planes.json"
+            ).read_text()
+        )[PROJECT]
+        http = Mock()
+        http.request.side_effect = [
+            ({"status": "paused", "project_id": PROJECT, "running_run_id": "run_busy"}, None),
+            ({"status": "paused", "project_id": PROJECT}, None),
+            ({"run": {"id": "run_control"}, "item": {"id": "item_control"}}, None),
+        ]
+        receipt = self.fixture.fixture.fixture.path / "live-status.json"
+        result = submit(http, receipt, "ticket", event_for("status", "ticket", root="root"))
+        self.assertEqual(result["automation_id"], binding["automation_id"])
+        self.assertEqual(result["event"]["action"], "delivery-control")
+        self.assertEqual(
+            http.request.call_args.args[1], "/api/automations/" + binding["automation_id"] + "/run"
+        )
+        self.assertEqual(sum(c.args[0] == "POST" for c in http.request.call_args_list), 1)
 
     def test_all_lanes_use_canonical_events_without_live_or_authority_overrides(self):
         for lane in ("ticket", "epic", "investigate"):

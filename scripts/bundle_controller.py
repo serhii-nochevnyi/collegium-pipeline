@@ -1042,6 +1042,7 @@ def main(event=None, *, root=None, environ=None, http=None):
             globals(),
             profiles=profiles,
             jira_config=epic_config,
+            state_config_path=root / "control-plane.json",
         )
     if action == "epic":
         from collegium_pipeline.epic_cloud import dispatch

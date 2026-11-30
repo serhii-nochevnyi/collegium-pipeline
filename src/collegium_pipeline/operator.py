@@ -115,6 +115,25 @@ def submit(http, path, lane, event):
     row, _ = http.request("GET", "/api/automations/" + owner)
     if row["status"] != "paused" or row["project_id"] != PROJECT:
         raise PolicyError("Manual operator requires its paused DEV project automation")
+    if (
+        lane == "ticket"
+        and event.get("operation") in {"status", "cancel", "drain"}
+        and row.get("running_run_id")
+    ):
+        mapping = Path(__file__).resolve().parents[2] / "config/dev/control-planes.json"
+        bindings = json.loads(mapping.read_text()) if mapping.exists() else {}
+        binding = bindings.get(PROJECT)
+        if not binding or binding["owner"] != owner:
+            raise PolicyError("Running start needs an installed independent control channel")
+        owner = binding["automation_id"]
+        control, _ = http.request("GET", "/api/automations/" + owner)
+        if control["status"] != "paused" or control["project_id"] != PROJECT:
+            raise PolicyError("Independent control must remain paused in the same project")
+        event = {
+            "action": "delivery-control",
+            "operation": event["operation"],
+            "run_id": event["run_id"],
+        }
     record = {"automation_id": owner, "event": event, "status": "submission_pending"}
     with path.open("x") as out:
         out.write(json.dumps(record, indent=2))
