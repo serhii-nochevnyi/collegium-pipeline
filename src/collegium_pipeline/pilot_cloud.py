@@ -38,7 +38,7 @@ def run(event, root, environ, hooks, http=None):
     policy = json.loads((root / "policy.json").read_text())
     operation = event.get("operation")
     expected = {"action", "operation", "task" if operation in {"prepare", "start"} else "run_id"}
-    if operation in {"resume", "recover-candidate", "replan"}:
+    if operation in {"resume", "recover-candidate", "replan", "recover-input"}:
         expected.add("max_total_tokens")
     if operation == "replan":
         expected.add("task")
@@ -53,6 +53,7 @@ def run(event, root, environ, hooks, http=None):
             "resume",
             "recover-candidate",
             "replan",
+            "recover-input",
             "status",
             "tick",
             "cancel",
@@ -60,7 +61,7 @@ def run(event, root, environ, hooks, http=None):
         }
         or set(event) != expected
         or (
-            operation in {"recover-candidate", "replan"}
+            operation in {"recover-candidate", "replan", "recover-input"}
             and config["repository"] != "pdffiller/qa-pdffiller-tests"
         )
         or config["server"] != DEV_SERVER
@@ -147,7 +148,7 @@ def run(event, root, environ, hooks, http=None):
                     task = Task(**json.loads(journal.get(run_id)["task"]))
                     check_task(task, policy, scoped)
                     status(journal, run_id, scoped)
-                if operation in {"resume", "recover-candidate", "replan"}:
+                if operation in {"resume", "recover-candidate", "replan", "recover-input"}:
                     budget = event["max_total_tokens"]
                     if type(budget) is not int or not config[
                         "max_total_tokens"
@@ -162,7 +163,14 @@ def run(event, root, environ, hooks, http=None):
                             "reason": "Owner-authorized continuation of the same pilot admission",
                         },
                     )
-                if operation in {"tick", "start", "resume", "recover-candidate", "replan"}:
+                if operation in {
+                    "tick",
+                    "start",
+                    "resume",
+                    "recover-candidate",
+                    "replan",
+                    "recover-input",
+                }:
                     driver = Delivery(
                         scoped,
                         journal,
@@ -174,6 +182,10 @@ def run(event, root, environ, hooks, http=None):
                         from .pilot_replan import replan
 
                         replan(driver, run_id, task, previous, policy, identity)
+                    if operation == "recover-input":
+                        from .input_recovery import recover as recover_input
+
+                        recover_input(driver, run_id, policy, identity)
                     reconcile_existing(scoped, journal, http, driver.github, profiles=profiles)
                     if operation == "resume":
                         driver.retry_failed_execution(run_id)
@@ -181,7 +193,13 @@ def run(event, root, environ, hooks, http=None):
                         from .candidate_recovery import recover
 
                         recover(driver, run_id, event, policy, identity)
-                    if operation in {"start", "resume", "recover-candidate", "replan"}:
+                    if operation in {
+                        "start",
+                        "resume",
+                        "recover-candidate",
+                        "replan",
+                        "recover-input",
+                    }:
                         from .control_plane import channel
                         from .manual_delivery import drive
 
@@ -234,9 +252,13 @@ def run(event, root, environ, hooks, http=None):
                     default_branch_publication_verified=False,
                 )
                 print("COLLEGIUM_MCP_PILOT_RESULT=" + json.dumps(result), flush=True)
-                if operation in {"start", "resume", "recover-candidate", "replan"} and result[
-                    "state"
-                ] in {
+                if operation in {
+                    "start",
+                    "resume",
+                    "recover-candidate",
+                    "replan",
+                    "recover-input",
+                } and result["state"] in {
                     "blocked",
                     "failed",
                 }:

@@ -400,9 +400,10 @@ class NativeJobs:
             },
         }
         if transfer:
-            from .candidate_transfer import describe
+            from .candidate_transfer import bootstrap, describe
 
             describe(packet, transfer)
+            checkout = bootstrap(packet, checkout)
         return self.execute_packet(
             root,
             job_key,

@@ -17,7 +17,7 @@ from .domain import PolicyError, digest
 from .native_broker import binding_digest
 
 CHUNK = 120_000
-MAX_RAW = 24_000_000
+MAX_RAW = 64_000_000
 MAX_COMPRESSED = 8_000_000
 
 STORE_RETENTION_PATCH = (
@@ -32,10 +32,15 @@ STORE_RETENTION_PATCH = (
 OPTIMIZED_SCRIPT_SHA = "d266a8ad8d8ee66d7940fc065ef92a3a7fe560f869058884955114dd116bcd19"
 LEGACY_OPTIMIZED_CODEC_SHA = "0bce41c6eb1ddf52712b49b764a83a86a090221275b267def488a93dcfbad826"
 
-OPTIMIZED_CODEC_SHA = "bdf5adcd06c43c84068408e9410df8d71d509239fe9ee86d662d085ecc20445e"
+XZ_V2_CODEC_SHA = "bdf5adcd06c43c84068408e9410df8d71d509239fe9ee86d662d085ecc20445e"
+OPTIMIZED_CODEC_SHA = "4f6b00d976a168a3be3bcf5499670234b62f47ce4579226f5b10221c793988e8"
 QA_STORE_BINDING_V1 = "83424ccd4406c084ecfbfc4f6379e7a06765925b1317040420566a3d692cfc69"
 QA_STORE_BINDING_V2 = "b569050a5133359f09ef3b3dbfe996f49d58a07f97df5a50e1b63075b2519d34"
-APPROVED_STORE_UPGRADES = {QA_STORE_BINDING_V1: QA_STORE_BINDING_V2}
+QA_STORE_BINDING_V3 = "6ca9a6db76e28aeb0137013a2f8f976f5e46f4d0f479c2eb177bb335ab1c64f8"
+APPROVED_STORE_UPGRADES = {
+    QA_STORE_BINDING_V1: QA_STORE_BINDING_V3,
+    QA_STORE_BINDING_V2: QA_STORE_BINDING_V3,
+}
 
 
 def optimized_store_files(files):
@@ -44,7 +49,7 @@ def optimized_store_files(files):
     return len(scripts) == len(codecs) == 1 and (
         hashlib.sha256(scripts[0].encode()).hexdigest() == OPTIMIZED_SCRIPT_SHA
         and hashlib.sha256(codecs[0].encode()).hexdigest()
-        in {LEGACY_OPTIMIZED_CODEC_SHA, OPTIMIZED_CODEC_SHA}
+        in {LEGACY_OPTIMIZED_CODEC_SHA, XZ_V2_CODEC_SHA, OPTIMIZED_CODEC_SHA}
     )
 
 
@@ -875,6 +880,7 @@ def restore_checkpoint(
                 "resume",
                 "recover-candidate",
                 "replan",
+                "recover-input",
                 "status",
                 "tick",
                 "cancel",

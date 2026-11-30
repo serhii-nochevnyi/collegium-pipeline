@@ -144,13 +144,14 @@ def build(config_path, integrations_path, output=None, *, profiles_dir=None):
         "candidate_recovery.py",
         "pilot_replan.py",
         "candidate_transfer.py",
+        "input_recovery.py",
     }
     if not (profiles / "mcp-pilot.json").exists():
         local_only.add("pilot_cloud.py")
     if not (profiles / "jira-export.json").exists():
         local_only.add("jira_export.py")
     with zipfile.ZipFile(runtime, "w", compression=zipfile.ZIP_STORED) as archive:
-        for source in sorted((ROOT / "src/collegium_pipeline").glob("*.py")):
+        for source in sorted((ROOT / "src/collegium_pipeline").glob("*.py"), reverse=True):
             name = "controller/src/collegium_pipeline/" + source.name
             if source.name in local_only:
                 (output / name).unlink(missing_ok=True)

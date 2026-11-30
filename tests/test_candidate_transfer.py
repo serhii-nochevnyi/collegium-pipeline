@@ -105,3 +105,28 @@ class CandidateTransferTests(unittest.TestCase):
             missing = events[:-2]
             with self.assertRaises(PolicyError):
                 resolve({"events": missing}, contract, reference, config["validation_commands"])
+
+    def test_bootstrap_reads_exact_original_packet_without_model_copying(self):
+        from collegium_pipeline.candidate_transfer import bootstrap
+
+        packet = {"schema_version": "delivery-packet/v1", "instructions": ""}
+        payload = "echo '" + "original input " * 10000 + "'"
+        command = bootstrap(packet, payload)
+        self.assertLess(len(command), 2000)
+        with tempfile.TemporaryDirectory() as name:
+            home = Path(name)
+            transcripts = home / ".claude/projects/-workspace"
+            transcripts.mkdir(parents=True)
+            path = transcripts / "own.jsonl"
+            path.write_text(
+                json.dumps({"type": "user", "message": {"content": json.dumps(packet)}}) + "\n"
+            )
+            body = command.split("\n", 1)[1].rsplit("\nCOLLEGIUM_INPUT", 1)[0]
+            with patch("pathlib.Path.home", return_value=home), patch("subprocess.run") as run:
+                exec(compile(body, "bootstrap", "exec"), {})
+                run.assert_called_once_with(["bash", "-lc", payload], check=True)
+            path.write_text(path.read_text().replace("original input", "altered input"))
+            with patch("pathlib.Path.home", return_value=home), patch("subprocess.run") as run:
+                with self.assertRaises(AssertionError):
+                    exec(compile(body, "bootstrap", "exec"), {})
+                run.assert_not_called()
