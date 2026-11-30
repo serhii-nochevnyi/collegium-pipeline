@@ -120,6 +120,45 @@ class ManualOperatorTests(unittest.TestCase):
         self.assertEqual(event_for("prepare", "ticket", payload=self.task)["operation"], "prepare")
         self.assertEqual(event_for("start", "ticket", jira="PDF-1")["operation"], "start-jira")
 
+    def test_blocked_start_emits_reason_and_fails_native_run(self):
+        from collegium_pipeline.credentials import DEV_SERVER
+
+        self.config["server"] = DEV_SERVER
+        self.fixture.http.request.return_value = ({"status": "paused"}, None)
+
+        def blocked(driver, journal, root):
+            driver._save(
+                root,
+                {
+                    "state": "blocked",
+                    "reason": "Service cannot pass CI",
+                    "cycle": 0,
+                    "head": "b" * 40,
+                },
+            )
+
+        with (
+            patch("collegium_pipeline.ticket_cloud.Checkpoints"),
+            patch("collegium_pipeline.ticket_cloud.WriteAhead"),
+            patch("collegium_pipeline.decision_handoff.person_run"),
+            patch("collegium_pipeline.recovery.reconcile_existing"),
+            patch("collegium_pipeline.native_broker.NativeGithubApp"),
+            patch("collegium_pipeline.manual_delivery.drive", side_effect=blocked),
+            contextlib.redirect_stdout(io.StringIO()) as out,
+        ):
+            code = dispatch(
+                {"action": "ticket", "operation": "start", "task": self.task},
+                self.state,
+                self.config,
+                self.fixture.environ,
+                self.fixture.http,
+                self.fixture.hooks,
+            )
+        self.assertEqual(code, 2)
+        result = json.loads(out.getvalue().split("COLLEGIUM_TICKET_RESULT=")[1])
+        self.assertEqual(result["state"], "blocked")
+        self.assertEqual(result["reason"], "Service cannot pass CI")
+
     def test_all_lanes_use_canonical_events_without_live_or_authority_overrides(self):
         for lane in ("ticket", "epic", "investigate"):
             self.assertEqual(

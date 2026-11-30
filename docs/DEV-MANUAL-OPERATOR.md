@@ -11,7 +11,7 @@ an investigation uses its documented immutable intake. Each command needs a NEW
 receipt filename; observe reuses that receipt and never repeats the POST.
 
 ```sh
-uv run --locked python -m collegium_pipeline.operator start --lane ticket \
+uv run --locked python -m collegium_pipeline.operator start --lane ticket --profile working \
   --input /absolute/path/task.json --receipt .local/task-start.json --wait 45
 uv run --locked python -m collegium_pipeline.operator status --lane ticket \
   --run-id ROOT --receipt .local/task-status.json --wait 45
@@ -23,12 +23,27 @@ uv run --locked python -m collegium_pipeline.operator observe \
   --receipt .local/task-resume.json --wait 45
 ```
 
-Use `--lane epic` or `--lane investigate` with the same commands. `start` admits
-an immutable snapshot and persists it, without dispatching workers. `resume`
-unpauses that admission; it does not resume an automation schedule or grant
-execution/write permission. Paid execution remains a separate explicit native
-`tick`/delivery action behind installed policy gates. This release leaves those
-gates disabled outside the previously authorized service fixtures.
+For `--lane ticket`, `start` admits the immutable task and drives planning,
+independent plan review, implementation, validation, independent content review,
+PR creation and exact-head CI inside one installed DEV run. `start --jira KEY`
+reads the mapped Jira issue and follows the same loop. Use `--profile working` for
+the ordinary configured repository. Existing model, path, review, repair and token
+limits apply. No merge occurs. Native progress is `COLLEGIUM_DELIVERY_PROGRESS`;
+observe the original start receipt until `ready_for_acceptance` or a stop reason.
+The local observer only reads; it never supplies a tick or resumes a schedule.
+
+`prepare` (with the same input/Jira flags) preserves admission-only behavior without
+workers. `resume` unpauses an admission without running a full new start. Epic and
+investigate `start` retain their existing intake-only behavior in this iteration.
+The separate MCP controller supports `{action: "mcp-pilot", operation: "start",
+task: ...}` under its existing exact snapshot policy; it cannot select another task.
+
+The controller attempt limit is 4200 seconds, covering the existing 3600-second
+delivery deadline plus checkpoint time. A start is one long native run. Commands
+sent to the same automation, including status/cancel/drain, queue behind it;
+use the native run's progress/output while it runs. Concurrent out-of-band controls
+are not part of this version. Prepare plus existing short control operations remain
+available. All schedules stay paused; flags stay disabled in installed settings.
 
 ## Read-only readiness and evidence
 
