@@ -2,7 +2,7 @@
   "ticket": "PDF-16316",
   "jira_issue_id": "797629",
   "repository": "pdffiller/qa-pdffiller-tests",
-  "task_digest": "1b7b02a189a6d45c6e0958538eda6fa9a778839922258175cdb7fb1c98d7a662",
+  "task_digest": "bac62d87983b23169d1ae20f09b27feb63f3800104735d68321a5328a51ce58e",
   "allowed_paths": [
     "tests/data/mcp-external/registry.json",
     "tests/data/mcp-external/historical-crosswalk.json",

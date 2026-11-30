@@ -137,7 +137,9 @@ def add_pilot(
                     }
                 ],
                 "mcp_servers": [],
-                **({"vault_keys": policy["worker_secrets"]} if policy.get("worker_secrets") else {}),
+                **(
+                    {"vault_keys": policy["worker_secrets"]} if policy.get("worker_secrets") else {}
+                ),
             }
         )
 
