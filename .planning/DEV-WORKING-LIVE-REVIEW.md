@@ -12,3 +12,9 @@
   Existing namespaces/profiles/stores/admissions are preserved, no new resources.
 - Local targeted overlay/bundle/service tests and Ruff pass. Full CI and native
   lifecycle acceptance remain to verify. No effort or interruption campaign.
+
+Shared controller packaging initially exceeded the256KB code.files budget in the
+legacy build. Moved the existing fixed service runner into a runtime module;
+entry remains a thin hook adapter. All30 bundle and3 overlay tests now pass;
+no behavior/authority expansion. First failed CI/source revisions remain recorded
+and were never installed. New source/CI must pass before native paid execution.
