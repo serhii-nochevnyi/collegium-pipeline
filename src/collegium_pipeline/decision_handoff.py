@@ -13,13 +13,24 @@ from .investigations import validate_synthesis
 from .recovery import canonical, intended_execution, mac
 
 
-def person_run(http, identity, event, *, status="running"):
+def person_run(http, identity, event, *, status="running", recoverable=False):
     row, _ = http.request(
         "GET", "/api/automations/" + identity["automation_id"] + "/runs/" + identity["run_id"]
     )
     actor = row.get("started_by") or {}
     item = row.get("item") or {}
     attempts = row.get("attempts", [])
+    from .automatic_recovery import current_attempt
+
+    valid_attempt = (
+        current_attempt(row, identity, recovery=recoverable)
+        if status == "running"
+        else (
+            len(attempts) == 1
+            and attempts[0].get("id") == identity["attempt_id"]
+            and attempts[0].get("status") == status
+        )
+    )
     if (
         row.get("id") != identity["run_id"]
         or row.get("automation_id") != identity["automation_id"]
@@ -30,9 +41,7 @@ def person_run(http, identity, event, *, status="running"):
         or item.get("source") != "manual"
         or item.get("event", {}).get("type") != "lap.automation.manual"
         or item.get("event", {}).get("data") != event
-        or len(attempts) != 1
-        or attempts[0].get("id") != identity["attempt_id"]
-        or attempts[0].get("status") != status
+        or not valid_attempt
     ):
         raise PolicyError("Decision requires a server-verified person-started manual run")
     return row

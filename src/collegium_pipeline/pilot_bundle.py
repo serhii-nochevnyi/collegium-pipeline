@@ -24,6 +24,7 @@ def add_pilot(root, profiles, output, manifest, claims, write, data, *, project_
     ):
         raise PolicyError("MCP pilot scope differs")
     owner = config["recovery_store"]["owner"]
+    write("controller/supervisor.py", (root / "scripts/start_supervisor.py").read_text())
     write("mcp-pilot/entry.py", (root / "scripts/mcp_pilot_entry.py").read_text())
     write("mcp-pilot/settings.json", json.dumps(config, sort_keys=True, separators=(",", ":")))
     data("mcp-pilot/policy.json", policy)
@@ -55,11 +56,12 @@ def add_pilot(root, profiles, output, manifest, claims, write, data, *, project_
         [
             "controller/entry.py",
             "controller/runtime.b64",
+            "controller/supervisor.py",
             "mcp-pilot/entry.py",
             "mcp-pilot/settings.json",
             "mcp-pilot/policy.json",
         ],
-        "python3 mcp-pilot/entry.py",
+        "python3 controller/supervisor.py mcp-pilot/entry.py",
         secrets=["PIPELINE_CONTROL_KEY"],
     )
     prefix = "mcp-pilot-broker/"

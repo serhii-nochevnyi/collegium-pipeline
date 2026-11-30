@@ -52,18 +52,26 @@ def run(event, root, environ, hooks, http=None):
     identity = hooks["cloud_identity"](environ)
     recovery_owner(config, identity)
     http = http or JsonHttp(config["server"], {"X-Api-Key": environ["PIPELINE_CONTROL_KEY"]})
-    person_run(http, identity, event)
+    person_run(http, identity, event, recoverable=operation == "start")
     automation, _ = http.request("GET", "/api/automations/" + identity["automation_id"])
     if automation["status"] != "paused":
         raise PolicyError("Pilot automation must remain paused")
     state = Path(environ.get("ARANARIUM_STATE_DIR", "/state")) / "mcp-pilot"
     state.mkdir(mode=0o700, parents=True, exist_ok=True)
     scoped = intended_execution(config)
+    if operation == "start":
+        from .automatic_recovery import prepare
+
+        prepare(event, state, scoped, environ, http, hooks)
     try:
-        fence, receipt = hooks["cloud_fence"](event, state, environ, http)
+        fence, receipt = hooks["cloud_fence"](
+            event, state, environ, http, recoverable=operation == "start"
+        )
     except ExternalRecoveryRequired:
         hooks["reconcile_controller"](scoped, state, http, environ["PIPELINE_CONTROL_KEY"])
-        fence, receipt = hooks["cloud_fence"](event, state, environ, http)
+        fence, receipt = hooks["cloud_fence"](
+            event, state, environ, http, recoverable=operation == "start"
+        )
     try:
         with serial_lock(state / "journal.sqlite3"):
             journal = Journal(state / "journal.sqlite3")

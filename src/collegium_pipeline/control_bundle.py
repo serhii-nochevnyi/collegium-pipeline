@@ -36,11 +36,11 @@ def add_control(root, profiles, output, manifest, claims, project, owner, contro
     controller = next(
         a
         for a in manifest["automations"]
-        if a["script"]["command"]
+        if a["name"]
         == (
-            "python3 controller/entry.py"
+            "pipeline-controller"
             if controller_path == "controller"
-            else "python3 mcp-pilot/entry.py"
+            else "pipeline-mcp-pilot-controller-v1"
         )
     )
     controller["script"]["files"].append(controller_path + "/control-plane.json")

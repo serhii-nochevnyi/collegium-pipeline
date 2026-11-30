@@ -13,6 +13,9 @@ def drive(driver, journal, root, *, control=None, pause=time.sleep, clock=time.m
     # itself enforces the admitted deadline, budgets and worker ownership.
     until = clock() + driver.config.get("max_delivery_seconds", 3600) + 120
     previous = None
+    from .automatic_service import install
+
+    after_step = install(driver, journal, root, control)
     while True:
         from .ticket_cloud import paused, status
 
@@ -50,6 +53,7 @@ def drive(driver, journal, root, *, control=None, pause=time.sleep, clock=time.m
         if current["state"] in TERMINAL or paused(journal, root):
             return current
         driver.step(root)
+        after_step()
         journal.checkpoint({"kind": "tick", "run_id": root})
         current = status(journal, root, driver.config)
         progress = {k: current.get(k) for k in ("run_id", "state", "head", "cycle", "pr")}

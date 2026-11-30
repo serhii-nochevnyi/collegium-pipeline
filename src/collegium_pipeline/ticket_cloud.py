@@ -126,13 +126,21 @@ def dispatch(
         raise PolicyError("Ticket control requires the project Vault key")
     execution = intended_execution(config)
     state.mkdir(mode=0o700, parents=True, exist_ok=True)
+    if operation in {"start", "start-jira"}:
+        from .automatic_recovery import prepare
+
+        prepare(event, state, execution, environ, http, hooks, profiles=profiles)
     fence = receipt = None
     try:
         try:
-            fence, receipt = hooks["cloud_fence"](event, state, environ, http)
+            fence, receipt = hooks["cloud_fence"](
+                event, state, environ, http, recoverable=operation in {"start", "start-jira"}
+            )
         except ExternalRecoveryRequired:
             hooks["reconcile_controller"](execution, state, http, key, profiles=profiles)
-            fence, receipt = hooks["cloud_fence"](event, state, environ, http)
+            fence, receipt = hooks["cloud_fence"](
+                event, state, environ, http, recoverable=operation in {"start", "start-jira"}
+            )
         with serial_lock(state / "journal.sqlite3"):
             journal = Journal(state / "journal.sqlite3")
             try:
@@ -178,7 +186,7 @@ def dispatch(
                     from .native_broker import NativeGithubApp
                     from .recovery import reconcile_existing
 
-                    person_run(http, identity, event)
+                    person_run(http, identity, event, recoverable=True)
                     automation, _ = http.request(
                         "GET", "/api/automations/" + identity["automation_id"]
                     )

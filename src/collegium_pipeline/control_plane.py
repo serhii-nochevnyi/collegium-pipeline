@@ -86,7 +86,7 @@ def handle(event, directory, scope, key, http, identity):
     directory.mkdir(mode=0o700, parents=True, exist_ok=True)
     path = directory / (root + ".json")
     record = json.loads(path.read_text()) if path.exists() else None
-    internal = event.get("action") == "publish"
+    internal = event.get("action") in {"publish", "fault"}
     owner = scope["owner"]
     if internal:
         signed = dict(event)
@@ -96,7 +96,10 @@ def handle(event, directory, scope, key, http, identity):
             or signed.get("owner") != owner
             or signed.get("namespace") != "delivery"
             or set(signed)
-            != {"action", "owner", "namespace", "request_id", "run_id", "native_run", "snapshot"}
+            != (
+                {"action", "owner", "namespace", "request_id", "run_id", "native_run"}
+                | ({"snapshot"} if event["action"] == "publish" else {"point"})
+            )
         ):
             raise PolicyError("Control publication authentication refused")
         native, _ = http.request(
@@ -105,15 +108,16 @@ def handle(event, directory, scope, key, http, identity):
         attempts = native.get("attempts", [])
         data = native.get("item", {}).get("event", {}).get("data", {})
         if (
-            len(attempts) != 1
+            len(attempts) not in {1, 2}
             or data.get("action") not in {"ticket", "mcp-pilot"}
             or data.get("operation") not in {"start", "start-jira"}
         ):
             raise PolicyError("Control publication requires a manual start")
         person_run(
             http,
-            {"automation_id": owner, "run_id": native["id"], "attempt_id": attempts[0]["id"]},
+            {"automation_id": owner, "run_id": native["id"], "attempt_id": attempts[-1]["id"]},
             data,
+            recoverable=True,
         )
         if record and record["native_run"] != native["id"]:
             previous, _ = http.request(
@@ -121,6 +125,23 @@ def handle(event, directory, scope, key, http, identity):
             )
             if previous["status"] in {"running", "queued", "waiting"}:
                 raise PolicyError("Another native writer still owns this root")
+        if event["action"] == "fault":
+            from .automatic_service import allowed
+
+            if (
+                not record
+                or not allowed(data, scope)
+                or event.get("point") not in {"worker", "commit", "pr"}
+            ):
+                raise PolicyError("Only the pinned recovery service can inject a controller loss")
+            faults = record.setdefault("faults", {})
+            first = event["point"] not in faults
+            if first:
+                faults[event["point"]] = {"native_run": native["id"], "at": time.time()}
+            temporary = path.with_suffix(".tmp")
+            temporary.write_text(json.dumps(record, sort_keys=True))
+            temporary.replace(path)
+            return {k: event[k] for k in ("owner", "namespace", "request_id")} | {"first": first}
         snap = event["snapshot"]
         if snap.get("run_id") != root or len(json.dumps(snap).encode()) > 24000:
             raise PolicyError("Control snapshot identity or size differs")
@@ -217,7 +238,7 @@ def serve(event, root, environ, hooks, http=None):
     )
     print(
         json.dumps({**result, "mac": mac(result, key)})
-        if event.get("action") == "publish"
+        if event.get("action") in {"publish", "fault"}
         else "COLLEGIUM_TICKET_RESULT=" + json.dumps(result),
         flush=True,
     )
