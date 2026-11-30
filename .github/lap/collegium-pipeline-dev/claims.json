@@ -26,5 +26,16 @@
   "automation/pipeline-working-epic-broker-1474663859-v1": "aut_f96bc9315642467f86a409f2064c6dd4",
   "automation/pipeline-working-epic-recovery-v1": "aut_20ccf2468a0d427094350e676313d824",
   "automation/pipeline-investigate": "aut_3195601070a74fa087f40cb1177c322f",
-  "automation/pipeline-investigation-recovery-v1": "aut_03bc71a48d1b4fb8ad56919b54ee1421"
+  "automation/pipeline-investigation-recovery-v1": "aut_03bc71a48d1b4fb8ad56919b54ee1421",
+  "automation/pipeline-mcp-pilot-controller-v1": "aut_8e105f92c3ce41d498ed655c41b5a22b",
+  "automation/pipeline-native-broker-1198646080-v1": "aut_cbc8576323764689a3531af99eaffdb7",
+  "automation/pipeline-mcp-pilot-recovery-v1": "aut_ea4ca28af7fd44db9954543ad0a0c193",
+  "agent/pipeline-mcp-pilot-code-reviewer-v1": "agent_4db4b922cc1e497689ff421a7af079ef",
+  "agent/pipeline-mcp-pilot-executor-v1": "agent_a629a8981e5b4461be691fa522add789",
+  "agent/pipeline-mcp-pilot-fixer-v1": "agent_c7122004340a43629db3e688aaa08c62",
+  "agent/pipeline-mcp-pilot-fixer-high-v1": "agent_e17ae6c0aae742b083cd896d9b09f501",
+  "agent/pipeline-mcp-pilot-fixer-max-v1": "agent_00beedd2910449fbb8aa8c639539cdb9",
+  "agent/pipeline-mcp-pilot-plan-reviewer-v1": "agent_3a38da7c76d24ec488335f0346c74c60",
+  "agent/pipeline-mcp-pilot-planner-v1": "agent_7ea61470f56f48af970f5d55197be1fe",
+  "agent/pipeline-mcp-pilot-sentinel-v1": "agent_7909c6e461b14f36887405271dc8662f"
 }

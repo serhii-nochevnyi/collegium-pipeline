@@ -1,0 +1,137 @@
+"""Exact-ticket manual pilot using the existing remote delivery engine."""
+
+import json
+from pathlib import Path
+
+from .artifacts import Artifacts
+from .config import config_digest, load_config
+from .credentials import DEV_SERVER
+from .decision_handoff import person_run
+from .delivery import Delivery, serial_lock
+from .domain import PolicyError, Task
+from .native_broker import NativeGithubApp
+from .recovery import (
+    Checkpoints,
+    ExternalRecoveryRequired,
+    WriteAhead,
+    intended_execution,
+    reconcile_existing,
+    recovery_owner,
+)
+from .store import Journal
+from .ticket_cloud import status
+from .transport import JsonHttp
+
+
+def check_task(task, policy, config):
+    if (
+        task.source != "jira"
+        or task.source_id != policy["jira_issue_id"]
+        or task.repository != config["repository"]
+        or task.acceptance_digest != policy["task_digest"]
+    ):
+        raise PolicyError("Pilot admits only the exact owner-selected Jira snapshot")
+
+
+def run(event, root, environ, hooks, http=None):
+    config = load_config(root / "settings.json")
+    policy = json.loads((root / "policy.json").read_text())
+    operation = event.get("operation")
+    expected = {"action", "operation", "task" if operation == "prepare" else "run_id"}
+    if (
+        event.get("action") != "mcp-pilot"
+        or operation not in {"prepare", "status", "tick", "cancel", "drain"}
+        or set(event) != expected
+        or config["server"] != DEV_SERVER
+        or config["repository"] != "pdffiller/pdffiller-mcp"
+        or config["allowed_paths"] != policy["allowed_paths"]
+        or config["execution_enabled"]
+        or config["broker_enabled"]
+    ):
+        raise PolicyError("Unknown or unscoped manual pilot action")
+    identity = hooks["cloud_identity"](environ)
+    recovery_owner(config, identity)
+    http = http or JsonHttp(config["server"], {"X-Api-Key": environ["PIPELINE_CONTROL_KEY"]})
+    person_run(http, identity, event)
+    automation, _ = http.request("GET", "/api/automations/" + identity["automation_id"])
+    if automation["status"] != "paused":
+        raise PolicyError("Pilot automation must remain paused")
+    state = Path(environ.get("ARANARIUM_STATE_DIR", "/state")) / "mcp-pilot"
+    state.mkdir(mode=0o700, parents=True, exist_ok=True)
+    scoped = intended_execution(config)
+    try:
+        fence, receipt = hooks["cloud_fence"](event, state, environ, http)
+    except ExternalRecoveryRequired:
+        hooks["reconcile_controller"](scoped, state, http, environ["PIPELINE_CONTROL_KEY"])
+        fence, receipt = hooks["cloud_fence"](event, state, environ, http)
+    try:
+        with serial_lock(state / "journal.sqlite3"):
+            journal = Journal(state / "journal.sqlite3")
+            try:
+                journal.before_effect = WriteAhead(
+                    scoped,
+                    journal,
+                    state / "artifacts",
+                    Checkpoints(scoped, http, environ["PIPELINE_CONTROL_KEY"]),
+                    identity,
+                ).save
+                if operation == "prepare":
+                    task = Task(**event["task"])
+                    check_task(task, policy, scoped)
+                    run_id = journal.admit(task, config_digest(scoped))
+                else:
+                    run_id = event["run_id"]
+                    task = Task(**json.loads(journal.get(run_id)["task"]))
+                    check_task(task, policy, scoped)
+                    status(journal, run_id, scoped)
+                if operation == "tick":
+                    reconcile_existing(
+                        scoped, journal, http, NativeGithubApp(scoped, http, journal, run_id)
+                    )
+                    Delivery(
+                        scoped,
+                        journal,
+                        NativeGithubApp(scoped, http, journal, run_id),
+                        http,
+                        state / "artifacts",
+                    ).step(run_id)
+                elif operation in {"cancel", "drain"}:
+                    from .shutdown import run as shutdown
+
+                    shutdown(journal, scoped, http, state / "artifacts", run_id, operation)
+                journal.checkpoint({"kind": "tick", "run_id": run_id})
+                result = status(journal, run_id, scoped)
+                workers = []
+                for row in journal.connection.execute(
+                    "SELECT id FROM runs WHERE source_id LIKE ?", (run_id + ":%",)
+                ).fetchall():
+                    events = journal.events(row[0])
+                    launches = [e["data"] for e in events if e["kind"] == "launched"]
+                    completed = [e["data"] for e in events if e["kind"] == "worker_completed"]
+                    value = (
+                        Artifacts(state / "artifacts").get(completed[-1]["artifact_digest"])
+                        if completed
+                        else {}
+                    )
+                    workers.extend(
+                        {
+                            "job": row[0],
+                            **launch,
+                            "stage": value.get("stage"),
+                            "accepted": bool(completed),
+                            "observed_tokens": value.get("observed_tokens"),
+                        }
+                        for launch in launches
+                    )
+                result.update(
+                    ticket=policy["ticket"],
+                    workers=workers,
+                    merged=False,
+                    default_branch_publication_verified=False,
+                )
+                print("COLLEGIUM_MCP_PILOT_RESULT=" + json.dumps(result), flush=True)
+            finally:
+                journal.close()
+    finally:
+        hooks["save_receipt"](fence, receipt)
+    return 0

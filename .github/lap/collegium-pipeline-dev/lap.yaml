@@ -365,6 +365,166 @@
           "access": "read"
         }
       ]
+    },
+    {
+      "name": "pipeline-mcp-pilot-code-reviewer-v1",
+      "system_file": "agents/mcp-pilot-code_reviewer.md",
+      "harness": "claude-code",
+      "model": "opus",
+      "effort": "high",
+      "model_connection": "claude-subscription",
+      "max_runtime_minutes": 5,
+      "rules": [
+        "pipeline-quality"
+      ],
+      "repositories": [
+        {
+          "url": "https://github.com/pdffiller/pdffiller-mcp",
+          "connection": "ghc_platform_app",
+          "access": "read"
+        }
+      ],
+      "mcp_servers": []
+    },
+    {
+      "name": "pipeline-mcp-pilot-executor-v1",
+      "system_file": "agents/mcp-pilot-executor.md",
+      "harness": "claude-code",
+      "model": "sonnet",
+      "effort": "low",
+      "model_connection": "claude-subscription",
+      "max_runtime_minutes": 5,
+      "rules": [
+        "pipeline-quality"
+      ],
+      "repositories": [
+        {
+          "url": "https://github.com/pdffiller/pdffiller-mcp",
+          "connection": "ghc_platform_app",
+          "access": "read"
+        }
+      ],
+      "mcp_servers": []
+    },
+    {
+      "name": "pipeline-mcp-pilot-fixer-v1",
+      "system_file": "agents/mcp-pilot-fixer.md",
+      "harness": "claude-code",
+      "model": "sonnet",
+      "effort": "low",
+      "model_connection": "claude-subscription",
+      "max_runtime_minutes": 5,
+      "rules": [
+        "pipeline-quality"
+      ],
+      "repositories": [
+        {
+          "url": "https://github.com/pdffiller/pdffiller-mcp",
+          "connection": "ghc_platform_app",
+          "access": "read"
+        }
+      ],
+      "mcp_servers": []
+    },
+    {
+      "name": "pipeline-mcp-pilot-fixer-high-v1",
+      "system_file": "agents/mcp-pilot-fixer-high.md",
+      "harness": "claude-code",
+      "model": "sonnet",
+      "effort": "high",
+      "model_connection": "claude-subscription",
+      "max_runtime_minutes": 5,
+      "rules": [
+        "pipeline-quality"
+      ],
+      "repositories": [
+        {
+          "url": "https://github.com/pdffiller/pdffiller-mcp",
+          "connection": "ghc_platform_app",
+          "access": "read"
+        }
+      ],
+      "mcp_servers": []
+    },
+    {
+      "name": "pipeline-mcp-pilot-fixer-max-v1",
+      "system_file": "agents/mcp-pilot-fixer-max.md",
+      "harness": "claude-code",
+      "model": "opus",
+      "effort": "max",
+      "model_connection": "claude-subscription",
+      "max_runtime_minutes": 5,
+      "rules": [
+        "pipeline-quality"
+      ],
+      "repositories": [
+        {
+          "url": "https://github.com/pdffiller/pdffiller-mcp",
+          "connection": "ghc_platform_app",
+          "access": "read"
+        }
+      ],
+      "mcp_servers": []
+    },
+    {
+      "name": "pipeline-mcp-pilot-plan-reviewer-v1",
+      "system_file": "agents/mcp-pilot-plan_reviewer.md",
+      "harness": "claude-code",
+      "model": "opus",
+      "effort": "high",
+      "model_connection": "claude-subscription",
+      "max_runtime_minutes": 5,
+      "rules": [
+        "pipeline-quality"
+      ],
+      "repositories": [
+        {
+          "url": "https://github.com/pdffiller/pdffiller-mcp",
+          "connection": "ghc_platform_app",
+          "access": "read"
+        }
+      ],
+      "mcp_servers": []
+    },
+    {
+      "name": "pipeline-mcp-pilot-planner-v1",
+      "system_file": "agents/mcp-pilot-planner.md",
+      "harness": "claude-code",
+      "model": "opus",
+      "effort": "high",
+      "model_connection": "claude-subscription",
+      "max_runtime_minutes": 5,
+      "rules": [
+        "pipeline-quality"
+      ],
+      "repositories": [
+        {
+          "url": "https://github.com/pdffiller/pdffiller-mcp",
+          "connection": "ghc_platform_app",
+          "access": "read"
+        }
+      ],
+      "mcp_servers": []
+    },
+    {
+      "name": "pipeline-mcp-pilot-sentinel-v1",
+      "system_file": "agents/mcp-pilot-sentinel.md",
+      "harness": "claude-code",
+      "model": "sonnet",
+      "effort": "medium",
+      "model_connection": "claude-subscription",
+      "max_runtime_minutes": 5,
+      "rules": [
+        "pipeline-quality"
+      ],
+      "repositories": [
+        {
+          "url": "https://github.com/pdffiller/pdffiller-mcp",
+          "connection": "ghc_platform_app",
+          "access": "read"
+        }
+      ],
+      "mcp_servers": []
     }
   ],
   "rules": [
@@ -706,6 +866,74 @@
           "investigation-recovery/recovery_scope.json"
         ],
         "command": "cd investigation-recovery && python3 recovery_store.py"
+      }
+    },
+    {
+      "name": "pipeline-mcp-pilot-controller-v1",
+      "start": "paused",
+      "schedule": "0 0 1 1 *",
+      "notify": "none",
+      "script": {
+        "executor": "aranarium",
+        "environment_ref": "custom",
+        "environment": "base",
+        "size": "small",
+        "files": [
+          "controller/entry.py",
+          "controller/runtime.b64",
+          "mcp-pilot/entry.py",
+          "mcp-pilot/settings.json",
+          "mcp-pilot/policy.json"
+        ],
+        "command": "python3 mcp-pilot/entry.py",
+        "secrets": [
+          "PIPELINE_CONTROL_KEY"
+        ]
+      }
+    },
+    {
+      "name": "pipeline-native-broker-1198646080-v1",
+      "start": "paused",
+      "schedule": "0 0 1 1 *",
+      "notify": "none",
+      "script": {
+        "executor": "aranarium",
+        "environment_ref": "custom",
+        "environment": "base",
+        "size": "small",
+        "files": [
+          "mcp-pilot-broker/native_github_broker.py",
+          "mcp-pilot-broker/broker_scope.json"
+        ],
+        "command": "cd mcp-pilot-broker && python3 native_github_broker.py",
+        "repositories": [
+          {
+            "url": "https://github.com/pdffiller/pdffiller-mcp",
+            "connection": "ghc_platform_app",
+            "access": "contributor"
+          }
+        ]
+      }
+    },
+    {
+      "name": "pipeline-mcp-pilot-recovery-v1",
+      "start": "paused",
+      "schedule": "0 0 1 1 *",
+      "notify": "none",
+      "script": {
+        "executor": "aranarium",
+        "environment_ref": "custom",
+        "environment": "base",
+        "size": "small",
+        "files": [
+          "mcp-pilot-recovery/recovery_store.py",
+          "mcp-pilot-recovery/checkpoint_codec.py",
+          "mcp-pilot-recovery/recovery_scope.json"
+        ],
+        "command": "cd mcp-pilot-recovery && python3 recovery_store.py",
+        "secrets": [
+          "PIPELINE_CONTROL_KEY"
+        ]
       }
     }
   ]
