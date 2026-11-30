@@ -842,6 +842,11 @@ def build(config_path, integrations_path, output=None, *, profiles_dir=None):
                     },
                 }
             )
+    write("controller/supervisor.py", (ROOT / "scripts/start_supervisor.py").read_text())
+    manifest["automations"][0]["script"]["files"].append("controller/supervisor.py")
+    manifest["automations"][0]["script"]["command"] = (
+        "python3 controller/supervisor.py controller/entry.py"
+    )
     from collegium_pipeline.pilot_bundle import add_pilot
 
     add_pilot(

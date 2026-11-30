@@ -184,12 +184,13 @@
         "files": [
           "controller/entry.py",
           "controller/runtime.b64",
+          "controller/supervisor.py",
           "mcp-pilot/entry.py",
           "mcp-pilot/settings.json",
           "mcp-pilot/policy.json",
           "mcp-pilot/control-plane.json"
         ],
-        "command": "python3 mcp-pilot/entry.py",
+        "command": "python3 controller/supervisor.py mcp-pilot/entry.py",
         "secrets": [
           "PIPELINE_CONTROL_KEY"
         ]

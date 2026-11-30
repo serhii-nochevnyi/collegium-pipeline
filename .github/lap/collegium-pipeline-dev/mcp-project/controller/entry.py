@@ -5,7 +5,7 @@ import os
 import sys
 from pathlib import Path
 
-_BUNDLE_RUNTIME_SHA256 = "11686157bea9db9e478c16f6ab25b658f7335864f3d61a54d7ba7352f3ff6d1c"
+_BUNDLE_RUNTIME_SHA256 = "f6d7edd46d3c9656802dc9b9ca8bf2ff37013fad051ab3168a5301b149b7945e"
 _BUNDLE_RUNTIME = None
 _BUNDLE_RUNTIME_ENCODING = "zlib-zip"
 
@@ -227,7 +227,9 @@ def cloud_delivery(event, state, config, config_path, environ, http, controller,
                 )
 
 
-def reconcile_controller(config, state, http, key, *, namespace="delivery", profiles=None):
+def reconcile_controller(
+    config, state, http, key, *, namespace="delivery", profiles=None, current_identity=None
+):
     from collegium_pipeline.config import config_digest
     from collegium_pipeline.domain import Task
     from collegium_pipeline.native_broker import NativeGithubApp
@@ -259,6 +261,21 @@ def reconcile_controller(config, state, http, key, *, namespace="delivery", prof
             origin_digest,
         )
         github = NativeGithubApp(origin, http, scratch, root)
+        if (
+            downloaded
+            and current_identity
+            and downloaded[1]["identity"]["run_id"] == current_identity["run_id"]
+        ):
+            return restore_checkpoint(
+                origin,
+                state,
+                checkpoints,
+                http,
+                github,
+                checkpoint_data=downloaded,
+                profiles=profiles,
+                current_identity=current_identity,
+            )
         if downloaded and (state / "journal.sqlite3").is_file():
             current = Journal(state / "journal.sqlite3")
             try:
@@ -345,6 +362,7 @@ def cloud_fence(
     service=False,
     epic_service=False,
     investigation=False,
+    recoverable=False,
 ):
     """Refuse replay when the platform discarded a previous attempt's journal.
 
@@ -360,15 +378,15 @@ def cloud_fence(
     path = "/api/automations/" + automation + "/runs"
     current, _ = http.request("GET", path + "/" + run)
     attempts = current.get("attempts", [])
+    from collegium_pipeline.automatic_recovery import current_attempt
+
     if (
         current.get("id") != run
         or current.get("automation_id") != automation
         or current.get("status") != "running"
         or current.get("item", {}).get("event", {}).get("data") != event
-        or len(attempts) != 1
-        or attempts[0].get("id") != attempt
-        or attempts[0].get("n") != 1
-        or attempts[0].get("status") != "running"
+        or not current_attempt(current, identity, recovery=recoverable)
+        or attempts[-1].get("n") != len(attempts)
     ):
         raise PolicyError("Uncertain cloud attempt; reconcile before delivery replay")
     receipt_path = state / ("diagnostic-fence.json" if diagnostic else "cloud-fence.json")
@@ -390,9 +408,16 @@ def cloud_fence(
             prior_attempts = prior.get("attempts", [])
             if (
                 prior.get("status") not in {"succeeded", "failed"}
-                or len(prior_attempts) != 1
-                or prior_attempts[0].get("id") != receipt.get("attempt_id")
-                or prior_attempts[0].get("status") not in {"succeeded", "failed"}
+                or len(prior_attempts) not in {1, 2}
+                or prior_attempts[-1].get("id") != receipt.get("attempt_id")
+                or prior_attempts[-1].get("status") not in {"succeeded", "failed"}
+                or (
+                    len(prior_attempts) == 2
+                    and (
+                        prior_attempts[0].get("status") != "failed"
+                        or prior_attempts[0].get("reason") != "executor_lost"
+                    )
+                )
             ):
                 raise PolicyError("Cloud checkpoint attempt differs")
             anchored = True
@@ -1226,4 +1251,7 @@ if __name__ == "__main__":
             json.dumps({"error": type(exc).__name__, "outcome": "inspect_run_and_journal"}),
             file=sys.stderr,
         )
-        raise SystemExit(2) from None
+        from collegium_pipeline.automatic_recovery import temporary_failure
+
+        temporary = temporary_failure(exc)
+        raise SystemExit(75 if temporary else 2) from None
