@@ -248,7 +248,7 @@ def standalone(root, profiles, base_bundle, output, *, namespace="mcp"):
                     "executor": "aranarium",
                     "environment_ref": "custom",
                     "environment": "base",
-                    "size": "small",
+                    "size": "standard",
                     "command": "python3 registry-check/entry.py",
                     "files": list(checker_files),
                     "secrets": ["NPM_TOKEN"],

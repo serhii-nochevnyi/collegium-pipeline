@@ -28,6 +28,6 @@
   "initial_token_budget": 20000000,
   "candidate_checker": {
     "automation_id": "aut_e4f0fe1bad1a43cf8d837e8fcb9659da",
-    "files_digest": "a634e5f517813f4d0e654215cb7308a052b6d98dcda7a0e251d1eae6454c9667"
+    "files_digest": "acff826f1228b6e8669384daa6cf805a92aba5003110bd6f4317b302fb0982de"
   }
 }

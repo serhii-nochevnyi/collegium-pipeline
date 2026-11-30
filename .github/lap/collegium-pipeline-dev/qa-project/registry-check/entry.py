@@ -132,12 +132,26 @@ def validate(event):
                     stderr=subprocess.STDOUT,
                     start_new_session=True,
                 )
-                try:
-                    code = child.wait(timeout=600)
-                except subprocess.TimeoutExpired:
-                    os.killpg(child.pid, signal.SIGKILL)
-                    child.wait()
-                    code = 124
+                deadline = time.monotonic() + 600
+                while True:
+                    try:
+                        code = child.wait(timeout=min(30, max(0.01, deadline - time.monotonic())))
+                        break
+                    except subprocess.TimeoutExpired:
+                        if time.monotonic() >= deadline:
+                            os.killpg(child.pid, signal.SIGKILL)
+                            child.wait()
+                            code = 124
+                            break
+                        size = os.fstat(log.fileno()).st_size
+                        tail = os.pread(log.fileno(), min(size, 1500), max(0, size - 1500))
+                        progress(
+                            "command_running",
+                            index=index,
+                            log_tail=tail.decode("utf-8", errors="replace").replace(
+                                os.environ.get("NPM_TOKEN") or "__NO_TOKEN__", "[REDACTED]"
+                            ),
+                        )
                 log.seek(0)
                 content = log.read()
             rows.append(
