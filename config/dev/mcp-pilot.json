@@ -23,10 +23,10 @@
   "max_worker_jobs": 18,
   "mcp_endpoint": "https://agentic-platform-mcp.infrateam-dev.xyz/mcp",
   "mode": "local_serial_prototype",
-  "model_connection": "project/claude-subscription",
-  "model_connection_id": "mcn_5762c2a37ea94487aa89a16fd5661241",
+  "model_connection": "platform/litellm",
+  "model_connection_id": "mcn_1301c959e446480ba2590f72da4713ed",
   "model_policy": "claude",
-  "project_id": "prj_9b04bbed49c94de99377ca21d628799f",
+  "project_id": "prj_caa62a66bdaa4d0c83361be6be6bc7b1",
   "repair_pr_mode": "keep_ready",
   "repair_validation_commands": [
     [
@@ -87,13 +87,13 @@
   ],
   "workers": {
     "code_reviewer": {
-      "agent_id": "agent_4db4b922cc1e497689ff421a7af079ef",
-      "api_model": "opus",
-      "approved_agent_digest": "69243235fc9fb63886ee497b77ac2d004e424f9b5299cdbb7e8b11a8418f6b86",
+      "agent_id": "agent_8290b703f04e4c7b875bc585636b3cd7",
+      "api_model": "anthropic/claude-opus-5-5",
+      "approved_agent_digest": "b616f4896d66daa326b4f44a7f87b77d0ae8bbe550891c5703aa4e047c0793b7",
       "environment_id": "base",
       "harness": "claude-code",
-      "model_connection_id": "mcn_5762c2a37ea94487aa89a16fd5661241",
-      "project_id": "prj_9b04bbed49c94de99377ca21d628799f",
+      "model_connection_id": "mcn_1301c959e446480ba2590f72da4713ed",
+      "project_id": "prj_caa62a66bdaa4d0c83361be6be6bc7b1",
       "runtime": "aranarium-aws",
       "selection": {
         "effort": "high",
@@ -103,13 +103,13 @@
       }
     },
     "executor": {
-      "agent_id": "agent_a629a8981e5b4461be691fa522add789",
-      "api_model": "sonnet",
-      "approved_agent_digest": "f163aac09f2ca1a16548764a4f0e21c3680ac1fbec40d792e7f85ec52748a8e1",
+      "agent_id": "agent_7c25bd70678a44238e244ec26a19fc23",
+      "api_model": "anthropic/claude-sonnet-5-5",
+      "approved_agent_digest": "ecbd6cd848066a7fc2cc0d6e053bdd78ab20d5ff8c5b3b900eeb66e37f45147e",
       "environment_id": "base",
       "harness": "claude-code",
-      "model_connection_id": "mcn_5762c2a37ea94487aa89a16fd5661241",
-      "project_id": "prj_9b04bbed49c94de99377ca21d628799f",
+      "model_connection_id": "mcn_1301c959e446480ba2590f72da4713ed",
+      "project_id": "prj_caa62a66bdaa4d0c83361be6be6bc7b1",
       "runtime": "aranarium-aws",
       "selection": {
         "effort": "low",
@@ -119,13 +119,13 @@
       }
     },
     "fixer": {
-      "agent_id": "agent_c7122004340a43629db3e688aaa08c62",
-      "api_model": "sonnet",
-      "approved_agent_digest": "365c9dbac4baa53471a36e9d12e4c86c3a4979c3f689d7af3680ddf8addffd56",
+      "agent_id": "agent_027756ec87ab490da407caf9d06d7c99",
+      "api_model": "anthropic/claude-sonnet-5-5",
+      "approved_agent_digest": "4db2a3752674670394640c18db59d3462ba52aa633c9225b46d0d34f3f87c958",
       "environment_id": "base",
       "harness": "claude-code",
-      "model_connection_id": "mcn_5762c2a37ea94487aa89a16fd5661241",
-      "project_id": "prj_9b04bbed49c94de99377ca21d628799f",
+      "model_connection_id": "mcn_1301c959e446480ba2590f72da4713ed",
+      "project_id": "prj_caa62a66bdaa4d0c83361be6be6bc7b1",
       "runtime": "aranarium-aws",
       "selection": {
         "effort": "low",
@@ -135,13 +135,13 @@
       }
     },
     "fixer:high": {
-      "agent_id": "agent_e17ae6c0aae742b083cd896d9b09f501",
-      "api_model": "sonnet",
-      "approved_agent_digest": "3df873797c2fbb0773b73d95dec4181112d73ef1b64726f8688a9bccb4c014c9",
+      "agent_id": "agent_d0e87faddb9a480dbed2901216d69288",
+      "api_model": "anthropic/claude-sonnet-5-5",
+      "approved_agent_digest": "ce5dd48b44f14e15e48563138b294dc0c60945b54b46ea8c6cc972b263d4bf6f",
       "environment_id": "base",
       "harness": "claude-code",
-      "model_connection_id": "mcn_5762c2a37ea94487aa89a16fd5661241",
-      "project_id": "prj_9b04bbed49c94de99377ca21d628799f",
+      "model_connection_id": "mcn_1301c959e446480ba2590f72da4713ed",
+      "project_id": "prj_caa62a66bdaa4d0c83361be6be6bc7b1",
       "runtime": "aranarium-aws",
       "selection": {
         "effort": "high",
@@ -151,13 +151,13 @@
       }
     },
     "fixer:max": {
-      "agent_id": "agent_00beedd2910449fbb8aa8c639539cdb9",
-      "api_model": "opus",
-      "approved_agent_digest": "813332fa9655047d69477391391d6c060e440f23fe81159fc54c1a2b690dadb0",
+      "agent_id": "agent_c6bccd51e0ac44ba9f7d9d864dd92e51",
+      "api_model": "anthropic/claude-opus-5-5",
+      "approved_agent_digest": "233119a0366ed128584e02909a4eb403407c64c2801996fbb8c679eb7a5c2f2f",
       "environment_id": "base",
       "harness": "claude-code",
-      "model_connection_id": "mcn_5762c2a37ea94487aa89a16fd5661241",
-      "project_id": "prj_9b04bbed49c94de99377ca21d628799f",
+      "model_connection_id": "mcn_1301c959e446480ba2590f72da4713ed",
+      "project_id": "prj_caa62a66bdaa4d0c83361be6be6bc7b1",
       "runtime": "aranarium-aws",
       "selection": {
         "effort": "max",
@@ -167,13 +167,13 @@
       }
     },
     "plan_reviewer": {
-      "agent_id": "agent_3a38da7c76d24ec488335f0346c74c60",
-      "api_model": "opus",
-      "approved_agent_digest": "49856b16954e82a2fd0b19cba6a93262aa06a72eed2fd8138419c232f1d3e293",
+      "agent_id": "agent_345f09637ecf46b0a220c2929f81e6d1",
+      "api_model": "anthropic/claude-opus-5-5",
+      "approved_agent_digest": "0f036d6460c75c41d14e54bc615133a33bf9e18f7c32f082ae43d0202dbf67fc",
       "environment_id": "base",
       "harness": "claude-code",
-      "model_connection_id": "mcn_5762c2a37ea94487aa89a16fd5661241",
-      "project_id": "prj_9b04bbed49c94de99377ca21d628799f",
+      "model_connection_id": "mcn_1301c959e446480ba2590f72da4713ed",
+      "project_id": "prj_caa62a66bdaa4d0c83361be6be6bc7b1",
       "runtime": "aranarium-aws",
       "selection": {
         "effort": "high",
@@ -183,13 +183,13 @@
       }
     },
     "planner": {
-      "agent_id": "agent_7ea61470f56f48af970f5d55197be1fe",
-      "api_model": "opus",
-      "approved_agent_digest": "b166cb05ba26e2363acc3272c293a21f78922b71ab10e259f56549860944b4ef",
+      "agent_id": "agent_979c2d4e18ec4685a7556425627ab1df",
+      "api_model": "anthropic/claude-opus-5-5",
+      "approved_agent_digest": "c84ac2ade35a108d40dfeff1c6a8ac011a5e0c19eb3d0e3af2e5dcb8439bfd98",
       "environment_id": "base",
       "harness": "claude-code",
-      "model_connection_id": "mcn_5762c2a37ea94487aa89a16fd5661241",
-      "project_id": "prj_9b04bbed49c94de99377ca21d628799f",
+      "model_connection_id": "mcn_1301c959e446480ba2590f72da4713ed",
+      "project_id": "prj_caa62a66bdaa4d0c83361be6be6bc7b1",
       "runtime": "aranarium-aws",
       "selection": {
         "effort": "high",
@@ -199,13 +199,13 @@
       }
     },
     "sentinel": {
-      "agent_id": "agent_7909c6e461b14f36887405271dc8662f",
-      "api_model": "sonnet",
-      "approved_agent_digest": "6cd11389e60c5f7bd627f5db349c3d9429dcbe39fe1830607d58e008645fdf6b",
+      "agent_id": "agent_ade561aadac74a2681cffee42dd53d32",
+      "api_model": "anthropic/claude-sonnet-5-5",
+      "approved_agent_digest": "9ea2275165d9d79bd497be4da7cdeaf87e08ad0be692ae8a467868bec678449d",
       "environment_id": "base",
       "harness": "claude-code",
-      "model_connection_id": "mcn_5762c2a37ea94487aa89a16fd5661241",
-      "project_id": "prj_9b04bbed49c94de99377ca21d628799f",
+      "model_connection_id": "mcn_1301c959e446480ba2590f72da4713ed",
+      "project_id": "prj_caa62a66bdaa4d0c83361be6be6bc7b1",
       "runtime": "aranarium-aws",
       "selection": {
         "effort": "medium",
@@ -216,12 +216,12 @@
     }
   },
   "native_broker": {
-    "automation_id": "aut_cbc8576323764689a3531af99eaffdb7",
-    "approved_digest": "a73d4392c9b429d8fdc1ae480743649ea2b5a838a0a58a26b9d60b4c16cb7656"
+    "automation_id": "aut_b66642fcd4d048d8902d21261c6b0268",
+    "approved_digest": "42c7591e128bd3b01b059b910235d668448feef48a67999f3830f1e998e0e6a2"
   },
   "recovery_store": {
-    "automation_id": "aut_ea4ca28af7fd44db9954543ad0a0c193",
-    "approved_digest": "328bb71a8175ead035f1f2e0fb462be42c6a423f0c90e0d1548c0021058157df",
-    "owner": "aut_8e105f92c3ce41d498ed655c41b5a22b"
+    "automation_id": "aut_7ea3a5c08597435f9361b5382e2d8d6c",
+    "approved_digest": "6b328070fec724007336ec9f0788b67827ba27f44e61c738e5478722b0c41df4",
+    "owner": "aut_7929f77ee26a443292eb1177cc567bec"
   }
 }

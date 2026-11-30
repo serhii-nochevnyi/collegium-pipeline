@@ -1,17 +1,20 @@
 """Build-time packaging for the separately owned manual MCP pilot."""
 
 import json
+from pathlib import Path
 
 from .config import load_config
 from .credentials import DEV_SERVER
 from .domain import PolicyError
 
 
-def add_pilot(root, profiles, output, manifest, claims, write, data):
+def add_pilot(root, profiles, output, manifest, claims, write, data, *, project_id=None):
     path = profiles / "mcp-pilot.json"
     if not path.exists():
         return
     config = load_config(path)
+    if project_id is not None and config["project_id"] != project_id:
+        return
     policy = json.loads((profiles / "mcp-pilot-policy.json").read_text())
     if config["server"] != DEV_SERVER or config["execution_enabled"] or config["broker_enabled"]:
         raise PolicyError("MCP pilot must be a disabled DEV-only profile")
@@ -128,3 +131,48 @@ def add_pilot(root, profiles, output, manifest, claims, write, data):
                 "mcp_servers": [],
             }
         )
+
+
+def standalone(root, profiles, base_bundle, output):
+    """An independently installed project bundle; no shared controller/store ownership."""
+    root, profiles, base_bundle, output = map(Path, (root, profiles, base_bundle, output))
+    output.mkdir(parents=True, exist_ok=True)
+
+    def write(path, value):
+        target = output / path
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(value)
+
+    def data(path, value):
+        write(path, json.dumps(value, indent=2) + "\n")
+
+    for path in ["controller/entry.py", "controller/runtime.b64", "rules/quality.md"]:
+        write(path, (base_bundle / path).read_text())
+    manifest = {
+        "apiVersion": "lap.airslate.com/v1alpha1",
+        "kind": "Bundle",
+        "metadata": {
+            "name": "collegium-mcp-delivery",
+            "description": "Manual MCP delivery; paused; no merge",
+        },
+        "agents": [],
+        "automations": [],
+        "rules": [{"name": "pipeline-quality", "file": "rules/quality.md"}],
+        "model_connections": [{"name": "litellm", "description": "Shared platform/litellm on DEV"}],
+        "secrets": [
+            {
+                "name": "PIPELINE_CONTROL_KEY",
+                "delivery": "env",
+                "description": "API key scoped to this DEV project; not an LLM key",
+            }
+        ],
+    }
+    claims = {}
+    add_pilot(root, profiles, output, manifest, claims, write, data)
+    data("lap.yaml", manifest)
+    data("claims.json", claims)
+    return {
+        "agents": len(manifest["agents"]),
+        "automations": len(manifest["automations"]),
+        "claims": claims,
+    }

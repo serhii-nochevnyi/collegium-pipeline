@@ -70,7 +70,12 @@ class PilotTests(unittest.TestCase):
         f = WorkingProfileTests()
         f.setUp()
         try:
-            manifest = json.loads((f.root / "lap.yaml").read_text())
+            from collegium_pipeline.pilot_bundle import standalone
+
+            project_bundle = f.root / "separate-project"
+            repository = Path(__file__).resolve().parents[1]
+            standalone(repository, repository / "config/dev", f.root, project_bundle)
+            manifest = json.loads((project_bundle / "lap.yaml").read_text())
             pilot = next(
                 a
                 for a in manifest["automations"]
@@ -80,7 +85,7 @@ class PilotTests(unittest.TestCase):
             self.assertEqual(
                 pilot["script"]["repositories"] if "repositories" in pilot["script"] else [], []
             )
-            settings = json.loads((f.root / "mcp-pilot/settings.json").read_text())
+            settings = json.loads((project_bundle / "mcp-pilot/settings.json").read_text())
             self.assertEqual(settings["repository"], "pdffiller/pdffiller-mcp")
             self.assertEqual(len(settings["allowed_paths"]), 3)
             self.assertFalse(settings["execution_enabled"])

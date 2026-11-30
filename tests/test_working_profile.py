@@ -60,7 +60,12 @@ class WorkingProfileTests(unittest.TestCase):
             len(manifest["automations"]),
             (10 if (ROOT / "config/dev/working-epic-service.json").exists() else 8)
             + int((ROOT / "config/dev/epic-final-pr.json").exists())
-            + 3 * int((ROOT / "config/dev/mcp-pilot.json").exists()),
+            + 3
+            * int(
+                (ROOT / "config/dev/mcp-pilot.json").exists()
+                and json.loads((ROOT / "config/dev/mcp-pilot.json").read_text())["project_id"]
+                == json.loads((self.root / "controller/settings.json").read_text())["project_id"]
+            ),
         )
         self.assertTrue(all(a["start"] == "paused" for a in manifest["automations"]))
         registry = recovery_profiles(base, working)

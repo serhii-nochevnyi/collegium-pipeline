@@ -842,7 +842,9 @@ def build(config_path, integrations_path, output=None, *, profiles_dir=None):
             )
     from collegium_pipeline.pilot_bundle import add_pilot
 
-    add_pilot(ROOT, profiles, output, manifest, claims, write, data)
+    add_pilot(
+        ROOT, profiles, output, manifest, claims, write, data, project_id=config["project_id"]
+    )
     # JSON is valid YAML; the standard-library serializer keeps this deterministic.
     data("lap.yaml", manifest)
     data("claims.json", claims)

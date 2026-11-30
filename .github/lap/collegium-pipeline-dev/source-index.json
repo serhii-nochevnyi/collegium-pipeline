@@ -101,24 +101,8 @@
     "investigation-recovery/recovery_store.py": "648413307962319c780ce2dea822c91435a531901f7e106d9aad29e24a6a9316",
     "investigation-recovery/checkpoint_codec.py": "b7f846a0b127b4da8d1fea69b85e1e03fd87fe5fadb2a01b0ef261ef80d26ed5",
     "investigation-recovery/recovery_scope.json": "57b5a9cb262d6ebfc03551dbd10b3b46d98cf5324257ce022a3d0ee71bd27c7f",
-    "mcp-pilot/entry.py": "462330ab7546b4e65a01e122415fd25639d6b7fc87a498aaea16e85495feb5f5",
-    "mcp-pilot/settings.json": "83328c6a096cc28f1c6b8e47ee925c1ab7512e8faa94de2cee638649af34655c",
-    "mcp-pilot/policy.json": "f822400287ab03dd51c3cb7f5a27a4f9540b4650bc3c9fd6d5ed53ac10d9c105",
-    "mcp-pilot-broker/native_github_broker.py": "27fac44b9ba6e742660c5ef0af95584998c3fafc19c86b05671e8add6bcc20d0",
-    "mcp-pilot-broker/broker_scope.json": "1930dce30f13c546386850cc22976ec09c91ff39b1ce5611f8ff718db54700c8",
-    "mcp-pilot-recovery/recovery_store.py": "648413307962319c780ce2dea822c91435a531901f7e106d9aad29e24a6a9316",
-    "mcp-pilot-recovery/checkpoint_codec.py": "b7f846a0b127b4da8d1fea69b85e1e03fd87fe5fadb2a01b0ef261ef80d26ed5",
-    "mcp-pilot-recovery/recovery_scope.json": "83dc21d414b96e691692eda1041acd91f493d18d36d435dc3b9f7e6f1d32be92",
-    "agents/mcp-pilot-code_reviewer.md": "f29ac85f483d5292ee2877a1284bc0128305a0bbec14d10530e60ff1dd2d6479",
-    "agents/mcp-pilot-executor.md": "2a54946684c1113743e9e99536768b1a72773a9460d61d37de459afdf13e4cc0",
-    "agents/mcp-pilot-fixer.md": "cd944023d2fab99bec79192e9696601439bfb304015837989d8bf090c823758b",
-    "agents/mcp-pilot-fixer-high.md": "cd944023d2fab99bec79192e9696601439bfb304015837989d8bf090c823758b",
-    "agents/mcp-pilot-fixer-max.md": "cd944023d2fab99bec79192e9696601439bfb304015837989d8bf090c823758b",
-    "agents/mcp-pilot-plan_reviewer.md": "e985a337edac886c540c4e7ff2226a075782eb968d32206096fc183f866b8534",
-    "agents/mcp-pilot-planner.md": "1803ce9be71ec713ae9f65ab0716b6dfbd7f3a46f08fe1afc29957c5a787a387",
-    "agents/mcp-pilot-sentinel.md": "20f143bfc7ebd84d531e9129384423aea93b3dbe4bde190a3e3de2a99d35965d",
-    "lap.yaml": "246c3c0f26666f0f15982960887e7a118a478ce7f5b8438cf6712866ccbf211a",
-    "claims.json": "aea0fb5f2c3d2bc27af3ee69788deecef50aec30aded31c3c5b91de220bedbe2"
+    "lap.yaml": "ffe1463b26ef71884a9e0c64129e3e43d1a77e92a877e1c138049545e0eb43d0",
+    "claims.json": "a5c1d309bf16a488aa5dc2d6755307cd1052ffc8fc1f724303c8a4fb1bc19ec7"
   },
   "controller_config_digest": "41250f28c7b663f2ce0d1892f505cb18786386e2e30d72067fab44161fba9c3f"
 }
