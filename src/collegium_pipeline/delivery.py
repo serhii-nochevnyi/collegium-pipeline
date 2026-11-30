@@ -423,6 +423,40 @@ class Delivery:
         )
         return result
 
+    def retry_failed_execution(self, run_id):
+        """Owner resume may retry only a terminal, unpublished empty implementation."""
+        doc = self._load(run_id)
+        if not doc or doc["state"] != "failed":
+            return
+        feedback = doc.get("feedback") or {}
+        pending = self.journal.connection.execute(
+            "SELECT id FROM runs WHERE source_id LIKE ? AND pending_intent IS NOT NULL",
+            (run_id + ":%",),
+        ).fetchone()
+        if (
+            doc.get("candidate")
+            or doc.get("pr")
+            or doc["head"] != doc["base"]
+            or feedback.get("stage") not in {"implementing", "fixing"}
+            or feedback.get("verdict") != "fail"
+            or feedback.get("payload", {}).get("changes") != {}
+            or pending
+        ):
+            raise PolicyError("Failed pilot needs an explicit replan; cannot retry uncertain work")
+        self._repair(run_id, doc, feedback, digest({"kind": "empty_implementation"}))
+        if doc["state"] == "fixing":
+            doc["same_cause"] = max(1, doc["same_cause"])
+            doc["reason"] = None
+            self.journal.record(
+                run_id,
+                "manual_execution_retry",
+                {
+                    "session_id": feedback["session_id"],
+                    "stage": feedback["stage"],
+                },
+            )
+        self._save(run_id, doc)
+
     def _repair(self, run_id, doc, feedback, fingerprint):
         if getattr(self, "_evidence_only", False):
             doc.update(
@@ -653,13 +687,20 @@ class Delivery:
                     doc.update(
                         state="planning", plan_attempt=doc["plan_attempt"] + 1, feedback=result
                     )
-                elif stage in {"validating", "reviewing"}:
+                elif stage in {"implementing", "fixing", "validating", "reviewing"}:
+                    empty = stage in {"implementing", "fixing"} and not result["payload"].get(
+                        "changes"
+                    )
                     self._repair(
                         run_id,
                         doc,
                         result,
-                        digest({"stage": stage, "findings": result["blocking_findings"]}),
+                        digest({"kind": "empty_implementation"})
+                        if empty
+                        else digest({"stage": stage, "findings": result["blocking_findings"]}),
                     )
+                    if empty and doc["state"] == "fixing":
+                        doc["same_cause"] = max(1, doc["same_cause"])
                 else:
                     doc.update(
                         state="failed",

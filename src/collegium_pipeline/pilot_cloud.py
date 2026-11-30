@@ -121,6 +121,8 @@ def run(event, root, environ, hooks, http=None):
                         http,
                         state / "artifacts",
                     )
+                    if operation == "resume":
+                        driver.retry_failed_execution(run_id)
                     if operation in {"start", "resume"}:
                         from .control_plane import channel
                         from .manual_delivery import drive

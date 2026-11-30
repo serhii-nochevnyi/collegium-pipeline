@@ -85,3 +85,32 @@ class ManualDeliveryTests(unittest.TestCase):
         self.assertEqual(
             len([k for k in f.driver._load(f.run)["used_jobs"] if ":planning:" in k]), 1
         )
+
+    def test_empty_implementation_escalates_and_completes_without_replanning(self):
+        import json
+
+        from test_delivery import DeliveryTests
+
+        f = DeliveryTests()
+        f.setUp()
+        self.addCleanup(f.tearDown)
+        f.github.red_commits = 0
+
+        def fail_empty(packet, observed):
+            if packet["stage"] == "implementing":
+                result = json.loads(observed["turn"]["answer"])
+                result.update(
+                    verdict="fail",
+                    blocking_findings=["No implementation produced"],
+                    payload={"changes": {}},
+                )
+                observed["turn"]["answer"] = json.dumps(result)
+
+        f.http.mutate = fail_empty
+        with contextlib.redirect_stdout(io.StringIO()):
+            result = drive(f.driver, f.journal, f.run, pause=lambda _: None)
+        self.assertEqual(result["state"], "ready_for_acceptance")
+        doc = f.driver._load(f.run)
+        self.assertEqual(doc["repairs"], 1)
+        self.assertEqual(len([k for k in doc["used_jobs"] if ":planning:" in k]), 1)
+        self.assertEqual(len([k for k in doc["used_jobs"] if ":fixing:" in k]), 1)
