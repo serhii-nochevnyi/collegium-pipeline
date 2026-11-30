@@ -34,6 +34,12 @@
     "previous_head": "46c2610a3c3a586043907993a00ee34154e01fb3",
     "reason": "Accepted review fixes plus CI noEmit compatibility for new MJS inputs"
   },
+  "input_recovery": {
+    "native_run": "run_ac320ca445794443bd64b972f97406a6",
+    "session_id": "ses_363762113d0c4f83a01603867901ef5a",
+    "job_key": "3:implementing:1",
+    "diagnostic_turn": "run_51eca1690eed41029ca845d905cf8dd8"
+  },
   "candidate_checker": {
     "automation_id": "aut_e4f0fe1bad1a43cf8d837e8fcb9659da",
     "files_digest": "e57add2f25a6f584c4a43feaff7b32ff71456cb71afc8e199ec82e6d562fd408"

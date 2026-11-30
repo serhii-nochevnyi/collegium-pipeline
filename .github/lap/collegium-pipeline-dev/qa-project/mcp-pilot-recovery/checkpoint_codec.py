@@ -12,7 +12,7 @@ from pathlib import Path
 
 BLOCK = 4096
 PART = 120_000
-MAX_RAW = 24_000_000
+MAX_RAW = 64_000_000
 CHECKPOINT_XZ_V2 = True
 STATE_BUDGET = 4_500_000  # Leave room below the observed 5 MB archive/write ceiling.
 

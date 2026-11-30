@@ -40,3 +40,16 @@ replan archives the prior task/profile and permits only tsconfig.json in additio
 to the original six paths, a bounded 20-job/40M-token continuation, and a fresh
 plan/review cycle. compilerOptions.noEmit prevents reproduced TS5055 in the
 existing Actions tsc job with the new MJS inputs. No workflow or package changes.
+
+## Proven original-input bootstrap
+
+The first new executor refused the 74,699-byte checkout command before checkout.
+A read-only diagnostic confirmed the exact original packet exists in its own
+Claude JSONL transcript. Use a short pinned bootstrap to recover the exact payload
+by SHA from user packet messages; no transcription, network or secret access.
+Bound the scan and require one distinct matching payload. Keep the failed turn
+failed, charge both original and diagnostic usage, and preserve the approved plan,
+head and branch under one guarded input-recovery operation. No new task/profile
+admission. The native attempt also hit the 24 MB decoded checkpoint ceiling;
+raise only that bounded decoded limit to 64 MB, retain the 4.5 MB storage guard,
+legacy decoding, CAS and complete history. Pin the exact QA store codec upgrade.

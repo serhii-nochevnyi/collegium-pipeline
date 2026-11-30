@@ -109,3 +109,15 @@ paths, UTF-8 bytes and all three check commands before returning SHA-bound parts
 the controller independently reads native tool evidence and rejects missing or
 altered parts. Local tests cover the complete transfer and owner transition.
 One-start acceptance is still failed; this is an explicit repair continuation.
+
+## Input transport and decoded history bound
+
+The real executor performed only its runtime probe and explicitly declined the
+oversized bootstrap. Its original user packet was found in the harness-owned
+JSONL file. The short bootstrap checks the payload SHA before execution; mutation
+is rejected in the regression. Input recovery is limited to this exact closed
+native run/session/job, no candidate/PR, unchanged base/head and existing approved
+plan. It preserves plan, history and usage, closes the refused job, accounts the
+read-only diagnostic separately, and advances the job key idempotently. The new
+64 MB decoded bound does not increase the 4.5 MB persisted budget or decoder
+memory limit. Actual compressed checkpoint evidence is retained locally.
