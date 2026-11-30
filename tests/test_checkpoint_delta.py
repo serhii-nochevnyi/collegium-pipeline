@@ -243,3 +243,15 @@ class CheckpointDeltaTests(unittest.TestCase):
             sum(p.stat().st_size for p in (self.path / "store").rglob("*") if p.is_file()),
             cc.STATE_BUDGET,
         )
+
+    def test_long_history_compression_preserves_legacy_and_full_evidence(self):
+        value = copy.deepcopy(self.value)
+        context = base64.b64encode(random.Random(55).randbytes(100_000)).decode()
+        for n in range(15):
+            artifact = {"context": context, "ordinal": n}
+            value["artifacts"][cc.sha(cc.canonical(artifact))] = artifact
+        old = cc.pack(value, legacy=True)
+        new = cc.pack(value)
+        self.assertLess(len(new), len(old) // 2)
+        self.assertEqual(cc.unpack(old), value)
+        self.assertEqual(cc.unpack(new), value)

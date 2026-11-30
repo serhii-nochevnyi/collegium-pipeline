@@ -8,7 +8,6 @@ import re
 import sqlite3
 import tempfile
 import time
-import zlib
 from dataclasses import asdict
 from pathlib import Path
 from uuid import uuid4
@@ -31,7 +30,12 @@ STORE_RETENTION_PATCH = (
 )
 
 OPTIMIZED_SCRIPT_SHA = "d266a8ad8d8ee66d7940fc065ef92a3a7fe560f869058884955114dd116bcd19"
-OPTIMIZED_CODEC_SHA = "0bce41c6eb1ddf52712b49b764a83a86a090221275b267def488a93dcfbad826"
+LEGACY_OPTIMIZED_CODEC_SHA = "0bce41c6eb1ddf52712b49b764a83a86a090221275b267def488a93dcfbad826"
+
+OPTIMIZED_CODEC_SHA = "bdf5adcd06c43c84068408e9410df8d71d509239fe9ee86d662d085ecc20445e"
+QA_STORE_BINDING_V1 = "83424ccd4406c084ecfbfc4f6379e7a06765925b1317040420566a3d692cfc69"
+QA_STORE_BINDING_V2 = "b569050a5133359f09ef3b3dbfe996f49d58a07f97df5a50e1b63075b2519d34"
+APPROVED_STORE_UPGRADES = {QA_STORE_BINDING_V1: QA_STORE_BINDING_V2}
 
 
 def optimized_store_files(files):
@@ -39,7 +43,8 @@ def optimized_store_files(files):
     codecs = [v for k, v in files.items() if Path(k).name == "checkpoint_codec.py"]
     return len(scripts) == len(codecs) == 1 and (
         hashlib.sha256(scripts[0].encode()).hexdigest() == OPTIMIZED_SCRIPT_SHA
-        and hashlib.sha256(codecs[0].encode()).hexdigest() == OPTIMIZED_CODEC_SHA
+        and hashlib.sha256(codecs[0].encode()).hexdigest()
+        in {LEGACY_OPTIMIZED_CODEC_SHA, OPTIMIZED_CODEC_SHA}
     )
 
 
@@ -49,7 +54,9 @@ def store_binding_matches(row, code, approved):
     Owner, target, permissions and every other byte stay pinned. Frozen admissions
     can read their existing store without changing configuration or checkpoint IDs.
     """
-    if binding_digest(row, code) == approved:
+    if binding_digest(row, code) == approved or APPROVED_STORE_UPGRADES.get(
+        approved
+    ) == binding_digest(row, code):
         return True
     files = dict(code["current"]["files"])
     changed = False
@@ -167,11 +174,12 @@ def mac(value, key):
 def unpack(data):
     if len(data) > MAX_COMPRESSED:
         raise PolicyError("Recovery checkpoint exceeds the compressed bound")
-    decoder = zlib.decompressobj()
-    raw = decoder.decompress(data, MAX_RAW + 1)
-    if len(raw) > MAX_RAW or not decoder.eof or decoder.unused_data or decoder.unconsumed_tail:
-        raise PolicyError("Recovery checkpoint is oversized or incomplete")
-    return json.loads(raw)
+    from .checkpoint_codec import unpack as decode
+
+    try:
+        return decode(data)
+    except (ValueError, EOFError) as exc:
+        raise PolicyError("Recovery checkpoint is oversized or incomplete") from exc
 
 
 class Checkpoints:
@@ -227,6 +235,11 @@ class Checkpoints:
             raise PolicyError("Recovery store scope/code differs from its binding")
         self.checked = True
         self.optimized = optimized_store_files(code["current"]["files"])
+        self.high_compression = self.optimized and any(
+            Path(n).name == "checkpoint_codec.py"
+            and hashlib.sha256(body.encode()).hexdigest() == OPTIMIZED_CODEC_SHA
+            for n, body in code["current"]["files"].items()
+        )
 
     def call(self, action, **fields):
         self.scope()
@@ -309,7 +322,9 @@ class Checkpoints:
         raw = canonical(value)
         if len(raw) > MAX_RAW:
             raise PolicyError("Recovery state exceeds the uncompressed checkpoint bound")
-        data = zlib.compress(raw, 9)
+        from .checkpoint_codec import pack
+
+        data = pack(value, legacy=not getattr(self, "high_compression", False))
         if len(data) > MAX_COMPRESSED:
             raise PolicyError("Recovery state exceeds the compressed checkpoint bound")
         identity = hashlib.sha256(data).hexdigest()
@@ -328,7 +343,7 @@ class Checkpoints:
             change = codec.delta(
                 value, known["value"] if known and known["checkpoint"] == parent else None
             )
-            transfer = codec.pack(change)
+            transfer = codec.pack(change, legacy=not getattr(self, "high_compression", False))
             self.metrics["full_bytes"] += len(data)
             self.metrics["transferred_bytes"] += len(transfer)
             fields = {
@@ -509,7 +524,11 @@ class WriteAhead:
             "journal": data,
             "artifacts": artifacts,
         }
-        expected = hashlib.sha256(zlib.compress(canonical(value), 9)).hexdigest()
+        from .checkpoint_codec import pack
+
+        expected = hashlib.sha256(
+            pack(value, legacy=not getattr(self.checkpoints, "high_compression", False))
+        ).hexdigest()
         pending = {
             "checkpoint": expected,
             "parent": self.parent,

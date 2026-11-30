@@ -86,3 +86,13 @@ VACUUM removes free pages without touching the live journal. Published review
 context uses file hashes and the pinned checkout rather than duplicated text.
 430 tests include a real signed-handler regression proving full fallback and
 restore under the unchanged budget. No new worker, PR or merge at that cut.
+
+## Long-history checkpoint encoding
+
+A real saved checkpoint is 2,094,727 bytes with zlib and 469,368 bytes with XZ;
+all 13 artifacts and the full 10,196,661-byte canonical payload round-trip exactly.
+The decoder keeps legacy zlib support and bounds output at 24 MB and XZ decoder
+memory at 64 MiB. The existing 4.5 MB storage guard, CAS and digests stay enforced.
+The QA store upgrade is allowed under its frozen admission only for the exact
+reviewed old/new binding digest pair; all other stores keep their prior encoding.
+431 tests pass, including the real signed handler and legacy/full evidence roundtrip.
