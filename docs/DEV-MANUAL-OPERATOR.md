@@ -30,6 +30,48 @@ execution/write permission. Paid execution remains a separate explicit native
 `tick`/delivery action behind installed policy gates. This release leaves those
 gates disabled outside the previously authorized service fixtures.
 
+## Read-only readiness and evidence
+
+Use the standard client to check the installed working lane and its Jira/epic
+mapping without admitting a task or launching a model:
+
+```sh
+uv run --locked python -m collegium_pipeline.operator preflight --lane ticket \
+  --profile working --receipt .local/working-preflight.json --wait 45
+uv run --locked python -m collegium_pipeline.operator preflight --lane epic \
+  --profile working --receipt .local/epic-preflight.json --wait 45
+uv run --locked python -m collegium_pipeline.operator preflight --lane investigate \
+  --receipt .local/investigate-preflight.json --wait 45
+uv run --locked python -m collegium_pipeline.operator mcp-preflight --lane investigate \
+  --receipt .local/mcp-preflight.json --wait 45
+```
+
+Ticket preflight requires the explicitly selected working profile. Epic preflight
+reads the configured Jira cloud and broker scope. Investigation preflight checks
+its pinned workers/read-only repository; MCP preflight checks the controller's
+exact DEV/SHARED grants and authenticated tool schemas. These are manually invoked
+paused scripts, with no paid agent, tracker write or execution activation.
+
+An existing investigation status returns evidence_catalog and evidence_fresh.
+Use one of its admitted source IDs to inspect that captured evidence:
+
+```sh
+uv run --locked python -m collegium_pipeline.operator evidence --lane investigate \
+  --run-id ROOT --source-id SOURCE_ID \
+  --receipt .local/investigate-evidence.json --wait 45
+```
+
+This verifies/reads the stored source; it does not query the backend again, refresh
+an expired observation or approve the proposal. The native response omits the raw
+backend response; captured excerpts and private metadata remain in ignored receipts.
+
+Ticket status now includes head/base, branch, PR, repair cycle, tokens, compact
+validation/review and the last observed CI for that head. evidence_is_snapshot is
+true: reading status does not replace a fresh GitHub gate at acceptance. Raw
+worker payloads/logs are not returned. A succeeded native process without a parsed
+structured result, truncated output or invalid Jira preview returns nonzero from
+the operator rather than a successful verification.
+
 Jira can be read before admission:
 
 ```sh

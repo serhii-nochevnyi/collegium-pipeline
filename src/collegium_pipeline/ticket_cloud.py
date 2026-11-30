@@ -39,6 +39,11 @@ def status(journal, root, config):
         else None
     )
     doc = json.loads(row[0]) if row else {}
+    observations = [
+        e["data"]
+        for e in journal.events(root)
+        if e["kind"] == "ci_observed" and e["data"]["head"] == doc.get("head")
+    ]
     return {
         "run_id": root,
         "state": doc.get("state", "queued"),
@@ -46,6 +51,19 @@ def status(journal, root, config):
         "source": run["source"],
         "source_id": run["source_id"],
         "admission_config_digest": run["config_digest"],
+        **{k: doc.get(k) for k in ("head", "base", "branch", "pr", "reason")},
+        "cycle": doc.get("cycle", 0),
+        "tokens": doc.get("tokens", 0),
+        "delivered": doc.get("delivered", False),
+        "delivery_target": "reviewed_pr",
+        "quality": {
+            stage: {k: doc[stage].get(k) for k in ("verdict", "revision", "session_id")}
+            if doc.get(stage)
+            else None
+            for stage in ("validation", "review")
+        },
+        "ci": observations[-1] if observations else None,
+        "evidence_is_snapshot": True,
         "agent_started": False,
         "automation_resumed": False,
     }

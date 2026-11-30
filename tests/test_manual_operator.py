@@ -7,8 +7,8 @@ from dataclasses import asdict
 from unittest.mock import Mock, patch
 
 from collegium_pipeline.delivery import Delivery
-from collegium_pipeline.domain import Task
-from collegium_pipeline.operator import event_for, observe, submit
+from collegium_pipeline.domain import PolicyError, Task
+from collegium_pipeline.operator import event_for, main, observe, submit
 from collegium_pipeline.ticket_cloud import dispatch
 
 
@@ -107,3 +107,100 @@ class ManualOperatorTests(unittest.TestCase):
                 {"action": lane, "operation": "resume", "run_id": "root"},
             )
             self.assertNotIn("live", event_for("start", lane, payload={}))
+
+    def test_native_preflights_and_evidence_use_read_only_canonical_operations(self):
+        self.assertEqual(
+            event_for("preflight", "ticket", profile="working"),
+            {"action": "working-preflight"},
+        )
+        self.assertEqual(
+            event_for("preflight", "epic", profile="working"),
+            {"action": "epic", "operation": "preflight", "profile": "working"},
+        )
+        for command in ("preflight", "mcp-preflight"):
+            self.assertEqual(
+                event_for(command, "investigate"),
+                {"action": "investigate", "operation": command},
+            )
+        self.assertEqual(
+            event_for("evidence", "investigate", root="root", source_id="source"),
+            {
+                "action": "investigate",
+                "operation": "evidence",
+                "run_id": "root",
+                "source_id": "source",
+            },
+        )
+        with self.assertRaises(PolicyError):
+            event_for("preflight", "ticket", profile="working", payload=self.task)
+
+    def test_operator_returns_structured_preflight_and_rejects_missing_results(self):
+        receipt = self.fixture.fixture.fixture.path / "preflight.json"
+        receipt.write_text(json.dumps({"automation_id": "aut_test", "remote_run": "run_test"}))
+        http = Mock()
+        for marker in ("WORKING", "EPIC", "INVESTIGATION"):
+            http.request.return_value = (
+                {
+                    "status": "succeeded",
+                    "output_tail": "COLLEGIUM_" + marker + '_PREFLIGHT={"agent_started":false}',
+                },
+                None,
+            )
+            with (
+                patch("collegium_pipeline.operator.local_platform", return_value=http),
+                contextlib.redirect_stdout(io.StringIO()) as out,
+            ):
+                self.assertEqual(main(["observe", "--receipt", str(receipt)]), 0)
+            self.assertFalse(json.loads(out.getvalue())["result"]["agent_started"])
+        receipt.write_text(json.dumps({"automation_id": "aut_test", "remote_run": "run_test"}))
+        http.request.return_value = ({"status": "succeeded", "output_tail": "No result"}, None)
+        with (
+            patch("collegium_pipeline.operator.local_platform", return_value=http),
+            contextlib.redirect_stdout(io.StringIO()),
+        ):
+            self.assertEqual(main(["observe", "--receipt", str(receipt)]), 1)
+        self.assertTrue(all(call.args[0] == "GET" for call in http.request.call_args_list))
+
+    def test_ticket_status_exposes_current_pr_quality_and_ci_without_raw_worker_payload(self):
+        root = self.call("prepare", task=self.task)["run_id"]
+        from collegium_pipeline.recovery import intended_execution
+        from collegium_pipeline.store import Journal
+
+        journal = Journal(self.state / "journal.sqlite3")
+        try:
+            driver = Delivery(
+                intended_execution(self.config), journal, Mock(), Mock(), self.state / "artifacts"
+            )
+            result = {
+                "verdict": "pass",
+                "revision": {"head": "b" * 40},
+                "session_id": "ses_validation",
+                "payload": {"raw": "private-log"},
+            }
+            driver._save(
+                root,
+                {
+                    "state": "waiting_ci",
+                    "head": "b" * 40,
+                    "base": "a" * 40,
+                    "cycle": 1,
+                    "branch": "collegium/" + root,
+                    "pr": {"number": 42, "url": "https://pr"},
+                    "validation": result,
+                    "review": {**result, "session_id": "ses_review"},
+                    "tokens": 100,
+                    "delivered": False,
+                },
+            )
+            journal.record(root, "ci_observed", {"head": "a" * 40, "state": "green"})
+            journal.record(root, "ci_observed", {"head": "b" * 40, "state": "red"})
+        finally:
+            journal.close()
+        status = self.call("status", run_id=root)
+        self.assertEqual(status["pr"]["number"], 42)
+        self.assertEqual(status["ci"], {"head": status["head"], "state": "red"})
+        self.assertEqual(status["quality"]["review"]["session_id"], "ses_review")
+        self.assertTrue(status["evidence_is_snapshot"])
+        self.assertFalse(status["delivered"])
+        self.assertNotIn("private-log", json.dumps(status))
+        self.fixture.http.request.assert_not_called()

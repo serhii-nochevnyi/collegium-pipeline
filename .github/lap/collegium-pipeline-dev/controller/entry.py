@@ -5,7 +5,7 @@ import os
 import sys
 from pathlib import Path
 
-_BUNDLE_RUNTIME_SHA256 = "2e4d91049cdff775f65ad24b25315353beb625bfb0eade11eeeca7afb9743e0f"
+_BUNDLE_RUNTIME_SHA256 = "7ede866336e013db537b07a4bebf21fef63e4177b8538660c836a42e43f7eaed"
 _BUNDLE_RUNTIME = None
 
 
