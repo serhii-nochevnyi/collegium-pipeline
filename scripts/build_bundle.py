@@ -142,6 +142,8 @@ def build(config_path, integrations_path, output=None, *, profiles_dir=None):
         "control_bundle.py",
         "candidate_artifacts.py",
         "candidate_recovery.py",
+        "pilot_replan.py",
+        "candidate_transfer.py",
     }
     if not (profiles / "mcp-pilot.json").exists():
         local_only.add("pilot_cloud.py")

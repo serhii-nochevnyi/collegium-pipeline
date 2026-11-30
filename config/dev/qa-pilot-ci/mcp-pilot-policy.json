@@ -1,0 +1,37 @@
+{
+  "ticket": "PDF-16316",
+  "jira_issue_id": "797629",
+  "repository": "pdffiller/qa-pdffiller-tests",
+  "task_digest": "a4b751b80eb20d45debb9816d9c61a55ff6258979cb96409be5af1e5f3ed8d1c",
+  "allowed_paths": [
+    "tests/data/mcp-external/registry.json",
+    "tests/data/mcp-external/historical-crosswalk.json",
+    "scripts/mcp-external/coverage-registry.mjs",
+    "scripts/mcp-external/coverage-registry.test.mjs",
+    "scripts/mcp-external/external-case-ids.mjs",
+    "tests/data/mcp-external/qa-testops-reservations.json",
+    "tsconfig.json"
+  ],
+  "worker_secrets": [
+    "NPM_TOKEN"
+  ],
+  "source_hashes": {
+    ".planning/phases/23-continuous-external-mcp-testing/23-02-PLAN.md": "27dc67bdabac6d2841249564a274438b5ea935a343edf7a761265d2e0aebf783",
+    ".planning/phases/23-continuous-external-mcp-testing/23-CONTEXT.md": "5e68270f9fb71cb6812c8098c6a37d789916cf990f7b388e14508e8d6397e256",
+    ".planning/investigations/INV-037-continuous-external-mcp-testing/CORPUS-INVENTORY.json": "ffa130e251e4e3d550ab32eae58c3e58da22760c0e09620a3608dceb8512b4a9",
+    ".planning/investigations/INV-037-continuous-external-mcp-testing/SOURCES.md": "5ca20efa879bf9c36da2b286e1a50e5bbdd83e815280c91dc9f29e3d0d72b050",
+    ".planning/verification/PDF-15973-full-prod-20261127/matrix.json": "df88874ee6f6c4edbef2f767763871de6c7157779f6635659eb4d627310391c0",
+    ".planning/verification/PDF-15973-full-prod-20261127/refactor-65.json": "f87d91c0d5ba314010dab65b44f78fee0ca384603353ca63ac9ae7bf97737885",
+    ".planning/verification/phase22-prod-retest-20261129/RESULTS.json": "db6ab8fbe83a8c269ac2ca78f27eda5f1536bd03d7d06474204dc91144fb3f74"
+  },
+  "base": "46a9125aa7f4350ef8616cbbae5835e024cc072c",
+  "resume_budget_limit": 40000000,
+  "initial_token_budget": 40000000,
+  "replan": {
+    "previous_config_digest": "398907d4838d0d8c2c4e1e6651236735839a883bde1832e1e1596017ee551eb1",
+    "previous_task_digest": "f2db2f9301cf10d45a59f4f4716e7226149b08581ee9cb7ffe7bd6c264f26275",
+    "previous_broker_digest": "c0f82375c594afece14c8abe434c0134c24cd8aa51ea82325de7b8c396679f01",
+    "previous_head": "46c2610a3c3a586043907993a00ee34154e01fb3",
+    "reason": "Accepted review fixes plus CI noEmit compatibility for new MJS inputs"
+  }
+}

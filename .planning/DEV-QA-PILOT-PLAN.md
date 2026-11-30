@@ -26,3 +26,17 @@ pass. Preserve planning and plan review. Continue normal independent validation,
 review, draft PR and exact-head CI. Repeated recovery must not reset a published
 candidate. Explicit bounded maintenance deadline and 20M token admission cap;
 all automations paused, no merge. One-start acceptance remains failed.
+
+## Review remediation and compiler-compatible replan
+
+The installed independent reviewer found five substantive acceptance gaps; the
+repair worker declined to transcribe a 160 KB candidate. Add a pinned producer
+artifact exporter with real precommit checks, SHA-bound native tool evidence and
+bounded compressed parts. The worker returns a short reference; file bytes come
+from the checked sandbox, and independent validation/review remain mandatory.
+
+Retain the original admission, head, branch, usage and history. A guarded owner
+replan archives the prior task/profile and permits only tsconfig.json in addition
+to the original six paths, a bounded 20-job/40M-token continuation, and a fresh
+plan/review cycle. compilerOptions.noEmit prevents reproduced TS5055 in the
+existing Actions tsc job with the new MJS inputs. No workflow or package changes.

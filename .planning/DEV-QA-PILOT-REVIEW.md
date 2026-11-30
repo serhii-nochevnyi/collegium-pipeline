@@ -96,3 +96,16 @@ memory at 64 MiB. The existing 4.5 MB storage guard, CAS and digests stay enforc
 The QA store upgrade is allowed under its frozen admission only for the exact
 reviewed old/new binding digest pair; all other stores keep their prior encoding.
 431 tests pass, including the real signed handler and legacy/full evidence roundtrip.
+
+## Controlled replan and exact candidate transfer
+
+The old task/config digest and repository head are pinned. The amended profile
+can only add tsconfig.json, raise the explicit job cap, and update the matching
+broker scope digest. All original workers must be closed and all actions settled.
+The transition preserves usage, head, branch and any existing PR, archives the
+previous delivery, and is idempotent. Previous checkpoint reads remain guarded by
+the complete original digest. Producer export verifies its pinned script, head,
+paths, UTF-8 bytes and all three check commands before returning SHA-bound parts;
+the controller independently reads native tool evidence and rejects missing or
+altered parts. Local tests cover the complete transfer and owner transition.
+One-start acceptance is still failed; this is an explicit repair continuation.

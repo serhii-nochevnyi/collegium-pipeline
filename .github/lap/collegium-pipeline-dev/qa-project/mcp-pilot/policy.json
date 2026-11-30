@@ -2,14 +2,15 @@
   "ticket": "PDF-16316",
   "jira_issue_id": "797629",
   "repository": "pdffiller/qa-pdffiller-tests",
-  "task_digest": "f2db2f9301cf10d45a59f4f4716e7226149b08581ee9cb7ffe7bd6c264f26275",
+  "task_digest": "a4b751b80eb20d45debb9816d9c61a55ff6258979cb96409be5af1e5f3ed8d1c",
   "allowed_paths": [
     "tests/data/mcp-external/registry.json",
     "tests/data/mcp-external/historical-crosswalk.json",
     "scripts/mcp-external/coverage-registry.mjs",
     "scripts/mcp-external/coverage-registry.test.mjs",
     "scripts/mcp-external/external-case-ids.mjs",
-    "tests/data/mcp-external/qa-testops-reservations.json"
+    "tests/data/mcp-external/qa-testops-reservations.json",
+    "tsconfig.json"
   ],
   "worker_secrets": [
     "NPM_TOKEN"
@@ -24,10 +25,17 @@
     ".planning/verification/phase22-prod-retest-20261129/RESULTS.json": "db6ab8fbe83a8c269ac2ca78f27eda5f1536bd03d7d06474204dc91144fb3f74"
   },
   "base": "46a9125aa7f4350ef8616cbbae5835e024cc072c",
-  "resume_budget_limit": 20000000,
-  "initial_token_budget": 20000000,
+  "resume_budget_limit": 40000000,
+  "initial_token_budget": 40000000,
+  "replan": {
+    "previous_config_digest": "398907d4838d0d8c2c4e1e6651236735839a883bde1832e1e1596017ee551eb1",
+    "previous_task_digest": "f2db2f9301cf10d45a59f4f4716e7226149b08581ee9cb7ffe7bd6c264f26275",
+    "previous_broker_digest": "c0f82375c594afece14c8abe434c0134c24cd8aa51ea82325de7b8c396679f01",
+    "previous_head": "46c2610a3c3a586043907993a00ee34154e01fb3",
+    "reason": "Accepted review fixes plus CI noEmit compatibility for new MJS inputs"
+  },
   "candidate_checker": {
     "automation_id": "aut_e4f0fe1bad1a43cf8d837e8fcb9659da",
-    "files_digest": "acff826f1228b6e8669384daa6cf805a92aba5003110bd6f4317b302fb0982de"
+    "files_digest": "e57add2f25a6f584c4a43feaff7b32ff71456cb71afc8e199ec82e6d562fd408"
   }
 }
