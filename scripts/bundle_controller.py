@@ -952,7 +952,15 @@ def main(event=None, *, root=None, environ=None, http=None):
             if event.get("operation") in {"decision-preview", "approve-decision"}
             else None,
         )
-    if action in {"epic", "ticket", "deliver", "reconcile", "working-preflight", "working-service"}:
+    if action in {
+        "epic",
+        "ticket",
+        "deliver",
+        "reconcile",
+        "working-preflight",
+        "working-service",
+        "shutdown-service",
+    }:
         from collegium_pipeline.recovery import recovery_profiles
 
         epic_config = load_config(root / "epic-settings.json")
@@ -968,6 +976,15 @@ def main(event=None, *, root=None, environ=None, http=None):
             if working_config is None:
                 raise PolicyError("Working profile is not installed")
             config_path, config, epic_config = working_path, working_config, working_config
+    if action == "shutdown-service":
+        from collegium_pipeline.shutdown_service import run
+        from collegium_pipeline.transport import JsonHttp
+
+        key = environ.get("PIPELINE_CONTROL_KEY")
+        if working_config is None or not key:
+            raise PolicyError("Active shutdown service requires its installed DEV profile/key")
+        http = http or JsonHttp(working_config["server"], {"X-Api-Key": key})
+        return run(event, state, working_config, environ, http, globals(), profiles)
     if action == "working-service":
         from collegium_pipeline.transport import JsonHttp
 

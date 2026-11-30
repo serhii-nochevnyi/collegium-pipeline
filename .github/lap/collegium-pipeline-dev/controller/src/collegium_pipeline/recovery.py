@@ -833,6 +833,11 @@ def restore_checkpoint(
     allowed = data.get("action") == ("recovery-probe" if diagnostic else "deliver")
     if not diagnostic and getattr(checkpoints, "namespace", "delivery") == "delivery":
         allowed = allowed or (
+            data.get("action") == "shutdown-service"
+            and data.get("mode") in {"start", "inspect"}
+            and data.get("case") in {"ticket-cancel", "ticket-drain", "epic-cancel", "epic-drain"}
+        )
+        allowed = allowed or (
             data.get("action") == "epic"
             and data.get("operation")
             in {
