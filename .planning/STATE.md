@@ -1,3 +1,30 @@
+# Current DEV Jira/manual readiness — verified 2026-11-30
+
+Controller/investigate v10, runtime55053f2efdbb982b6633c937591b87a3f83aa724,
+CI46368060705 green372/Ruff. Seven installed automation file sets match DEV bundle.
+Manual ticket b470c485-c69a-4591-aed9-795ade3dbaea and epic
+ d9dad733-e1c0-4e3a-abb7-3c6a0f0195dd: start/status/pause/resume verified, repeated
+start retains root/child identities, new queued fixtures left paused with zero
+workers. Existing investigate d92cb7cd... reused with unchanged7stage evidence,
+2401817tokens and ready_for_decision; no new paid turns or evidence recapture.
+
+DEV Jira cloud/OAuth/schema preflight and actual single-ticket preview pass.
+Shared mapping Epic10000/Blocks10000inward/Depends10400outward configured in DEV.
+Real epic read eight children, refuses missing requirements with safe structured
+validation. Empty historical epic also refused; no Jira issue admitted/executed.
+Epic status marker mismatch found in v9 and fixed in v10; old receipts retained.
+No product pilot or Jira writes. Frozen .local batches/admissions append-only.
+
+All10DEV/27PROD paused,18privatebindings each preserved; PROD code/main unchanged.
+DEV write ceiling stays tests/test_live_service.py; product write profile is not
+yet configured. Optional GrafanaDEV/LangfuseDEV are not accepted sources. No
+new effort/fault campaigns. Roadmap5 complete; owner chooses pilot only later.
+Reports docs/DEV-READINESS.md, docs/DEV-MANUAL-OPERATOR.md and
+reports/dev-manual-readiness-verification.json. Final documentation-only source
+publication/sync may advance applied commit without changing runtime55053f2/v10.
+
+--- Previous verified history follows ---
+
 # Current DEV MCP investigate — verified
 
 Native rootd92cb7cd-d95a-42c1-92df-3a6fa78937e0 is ready_for_decision, decision_approved=false,

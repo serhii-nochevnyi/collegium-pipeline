@@ -13,7 +13,7 @@ checks. This iteration prioritizes basic user flows and a usable conveyor.
    tickets, then integration checks. Use service work, not a product pilot.
 4. [x] Normal DEV investigate with Git/MCP evidence and a reviewed proposal; combine
    it with task/epic intake instead of another isolated effort test.
-5. [ ] DEV Jira/MCP connections and read mapping in combined normal scenarios;
+5. [x] DEV Jira/MCP connections and read mapping in combined normal scenarios;
    convenient manual start/status/resume and a consolidated readiness report.
 6. [ ] Review basic-flow results and choose the pilot only when the owner asks.
 
@@ -27,3 +27,7 @@ Evidence: reports/DEV-BASELINE.md and reports/dev-baseline-verification.json.
 MCP basic acceptance now verified with actual AK DEV and Jira SHARED snapshots,
 Git evidence and independent review. Grafana/Langfuse DEV remain pending separate
 connection prerequisites; no PROD equivalence or full catalog readiness is claimed.
+
+Manual basic controls/readiness verified 2026-11-30: docs/DEV-READINESS.md.
+Jira preview is read-only; native source validation is explicit. Product write
+profile, valid Jira epic admission/execution and pilot remain deliberately deferred.

@@ -28,3 +28,10 @@ strict. Preview now returns safe structured empty_epic/missing_requirements
 validation, counts and issue identity, without exporting full requirements.
 Valid previews return compact identity/digest/dependency summaries. This is source
 validation, not selection or admission of a pilot. No Jira content is published.
+
+Native v10 verification complete: epic status marker passes; same root and child
+identities retained after repeat start. Ticket controls pass. Existing reviewed
+investigate returns unchanged7 stage evidence/usage, no model replay. Jira native
+single preview valid; eight-child epic reports missing_requirements safely.
+Cloud and GitHub scope preflight pass. Exact seven code file sets and private pins
+verified; all schedules paused. Full product write profile/pilot stays deferred.

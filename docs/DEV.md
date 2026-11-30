@@ -91,3 +91,6 @@ The original DEV A/B→C service is ready_for_acceptance after actual parallel w
 dependent C and final integration validation, independent review and green CI.
 See [DEV epic evidence](DEV-EPIC-BASIC.md). All automation schedules remain paused;
 authenticated MCP acceptance remains separate pending work.
+
+Current consolidated status: [DEV readiness](DEV-READINESS.md) and
+[manual start/status/resume](DEV-MANUAL-OPERATOR.md).
