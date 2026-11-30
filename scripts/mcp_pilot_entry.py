@@ -20,7 +20,6 @@ if __name__ == "__main__":
         raise SystemExit(main())
     except (RuntimeError, ValueError) as exc:
         from collegium_pipeline.automatic_recovery import temporary_failure
-
         from collegium_pipeline.domain import PolicyError
 
         temporary = temporary_failure(exc)
