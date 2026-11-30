@@ -210,6 +210,17 @@ def recover(driver, root, event, policy, identity):
                 "session_id": launch["session_id"],
                 "payload": {"changes": files},
                 "producer_status": "failed_unaccepted",
+                "schema_version": "owner-candidate/v1",
+                "precommit": {
+                    **{k: receipt[k] for k in ("automation_id", "native_run", "code_ref")},
+                    "candidate_sha256": sha,
+                    "base": doc["base"],
+                    "results": [
+                        {k: row[k] for k in ("argv", "exit_code", "log_sha256")}
+                        for row in receipt["result"]["results"]
+                    ],
+                    "passed": True,
+                },
                 "provenance_digest": artifact,
             },
             validation=None,
