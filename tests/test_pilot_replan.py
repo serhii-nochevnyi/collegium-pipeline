@@ -110,5 +110,15 @@ class PilotReplanTests(unittest.TestCase):
                 capacity = Capacity(j, config)
                 capacity.register(root)
                 self.assertEqual(capacity.get(root)["paths"], config["allowed_paths"])
+                from collegium_pipeline.recovery import recovery_profiles, resolve_recovery_profile
+
+                registry = recovery_profiles(config, previous)
+                self.assertEqual(
+                    resolve_recovery_profile(config, config_digest(previous), registry), previous
+                )
+                self.assertEqual(
+                    resolve_recovery_profile(config, config_digest(config), registry), config
+                )
+
             finally:
                 j.close()

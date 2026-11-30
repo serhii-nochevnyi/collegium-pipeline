@@ -17,6 +17,7 @@ from .recovery import (
     intended_execution,
     reconcile_existing,
     recovery_owner,
+    recovery_profiles,
 )
 from .store import Journal
 from .ticket_cloud import status
@@ -94,7 +95,7 @@ def run(event, root, environ, hooks, http=None):
         from .pilot_replan import previous_config
 
         previous = previous_config(scoped, policy)
-    profiles = {"current": scoped, "previous": previous} if previous else None
+    profiles = recovery_profiles(scoped, previous) if previous else None
     if operation == "start":
         from .automatic_recovery import prepare
 
@@ -104,7 +105,9 @@ def run(event, root, environ, hooks, http=None):
             event, state, environ, http, recoverable=operation == "start"
         )
     except ExternalRecoveryRequired:
-        hooks["reconcile_controller"](scoped, state, http, environ["PIPELINE_CONTROL_KEY"])
+        hooks["reconcile_controller"](
+            scoped, state, http, environ["PIPELINE_CONTROL_KEY"], profiles=profiles
+        )
         fence, receipt = hooks["cloud_fence"](
             event, state, environ, http, recoverable=operation == "start"
         )
