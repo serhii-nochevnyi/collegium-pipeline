@@ -160,3 +160,13 @@ for accepted and discarded turns alike. Integration waiting for capacity has no 
 revision yet; it rechecks dependencies against a refreshed base before starting work.
 A ready child and its resource-only claim transition commit atomically, with recovery
 support for older documents saved before that claim transition.
+
+## Approved investigation input
+
+The explicit import-decision operation in the working profile accepts only a
+sealed operator-approved graph from the installed investigation controller. It
+verifies the completed person-origin source approval and exact target policy,
+then atomically admits the canonical epic/children paused with source provenance.
+Repeat imports retain IDs and do not override a later pause choice. This grants
+no execution/merge authority and creates no Jira issues.
+See [decision handoff](DEV-DECISION-HANDOFF.md) for the standard remote client.

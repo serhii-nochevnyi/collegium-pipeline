@@ -21,3 +21,17 @@ stays terminal with no new model dispatch. Unknown/failed source runs remain gat
 No new edge/fault/effort campaign, Jira export, product task or schedule activation.
 
 Full CI/install/native service proof remain to complete after source publication.
+
+## Native acceptance complete
+
+Source175141487fd6122e5c6303e6364ae53a0aadec2e, CI46399672975 GREEN390/Ruff.
+Exactplan7dfb2a2c00415d2cc89f56da61cd6aa26c5daa7a2de25946e6e1fbd177011ba3
+applied; both controllersv16. Service032fbe84... approved by the server person
+principal, then graphA→B admitted aspaused epic10a4d370-7f01-4072-83a1-519b9e3e87c4.
+Identical approval repeat and same root/child IDs on import repeat are verified.
+Original7worker turns/proposal/1089849tokens retained; MCP service unchanged.
+No new paid turn, Jira/product GitHub write, pilot or schedule activation.
+All10 managed code sets match;13DEV/27PROD paused,18privatepins each, PROD unchanged.
+Machine proof reports/dev-decision-handoff-verification.json. No unresolved
+blocker for this operator-confirmed paused-admission scope; Jira export and
+product execution/approval revocation remain explicit later policies.

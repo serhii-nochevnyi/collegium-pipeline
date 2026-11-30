@@ -102,8 +102,19 @@ correct the response; the citation validator itself remains strict. Only the rej
 perspective is repeated, so already-running sibling packets remain immutable.
 
 Success ends at `ready_for_decision`, or `needs_input` when any blocking question
-remains. Both return `decision_approved:false` and `delivered:false`. Human acceptance,
-Jira export and delivery admission are separate future actions. Defaults allow 16 jobs,
+remains. Both return `decision_approved:false` and `delivered:false`. An explicit
+operator confirmation transitions the reviewed result to `decision_approved`;
+`delivered` remains false. Jira export remains a separate future action. Explicit operator-confirmed graph admission
+into paused working delivery is implemented; see [decision handoff](DEV-DECISION-HANDOFF.md). Defaults allow 16 jobs,
 300 seconds per stage and 2 million observed tokens; an admitted turn may exceed the
 token threshold. There is no hard USD/provider token cap. Paid rejected terminal
 results are counted once and unresolved turns retain ownership.
+
+## Application decision approval
+
+A completed reviewed proposal can be previewed, confirmed by an authenticated
+person-origin manual operation, and imported into paused working delivery. The
+receipt binds source artifacts/revision, exact graph and installed target policy;
+agent prose cannot set it. Approval leaves research/proposal artifacts immutable
+and is terminal without more model work. [Decision handoff](DEV-DECISION-HANDOFF.md)
+documents commands, native actor verification, service evidence and remaining scope.

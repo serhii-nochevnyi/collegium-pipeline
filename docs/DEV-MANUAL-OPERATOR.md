@@ -119,3 +119,15 @@ start, status, pause, resume and preview. The same flag is required on each
 operation for that admission; omit it for the preserved service profiles.
 See [working profile and GitHub broker](DEV-WORKING-PROFILE.md). Execution stays
 disabled and schedules paused until explicitly activated; no pilot was selected.
+
+## Confirm a reviewed decision and hand it to delivery
+
+Use decision-preview and approve-decision in the investigate lane, then handoff
+in the epic lane with --profile working. The input to handoff can be the succeeded
+approval receipt itself. Confirmation requires exact proposal/graph/target-policy
+digests and the server-authenticated person/manual origin. It creates a durable
+application decision; platform Inbox/access approvals keep their native boundary.
+
+[Complete commands and verified service IDs](DEV-DECISION-HANDOFF.md).
+The imported graph starts queued/paused, without paid execution, Jira export or
+schedule activation. Repeat confirmations/imports retain the same receipt/root IDs.

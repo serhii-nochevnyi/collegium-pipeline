@@ -1,9 +1,9 @@
 # Готовність DEV-конвеєра — 30 листопада 2026
 
 Базові службові сценарії, робочий профіль і ручне керування перевірено.
-Встановлені контролер та investigate v15, runtime із
-commit e074f07c6b00846ecabac2af3766fce2e77cbe60.
-[CI зелений: 385 тестів й Ruff](https://github.com/serhii-nochevnyi/collegium-pipeline/actions/runs/46394583123).
+Встановлені контролер та investigate v16, runtime із
+commit 175141487fd6122e5c6303e6364ae53a0aadec2e.
+[CI зелений: 390 тестів й Ruff](https://github.com/serhii-nochevnyi/collegium-pipeline/actions/runs/46399672975).
 DEV bundle керує десятьма автоматизаціями; всього у проєкті 13, усі paused.
 Документаційні source-оновлення після цього commit не змінюють runtime.
 
@@ -84,12 +84,12 @@ C на базі обох merged-залежностей. Три зелені до
 [Матриця A01–A20 і всіх шести implementation slices](DEV-PLAN-ACCEPTANCE.md)
 фіксує межу готовності: **базовий DEV-контур перевірено й залишено paused**.
 Повна продуктова специфікація має відкриті вимоги: Jira workflow projection,
-прийняття рішення investigate та approved graph/Jira export, загальний фінальний
+Jira export затвердженого графа, загальний фінальний
 PR епіка, публічне cancel/drain, multi-writer database/webhook semantics і частину
 операційних політик. Вони не позначені виконаними службовими тестами. Пілот та
 активація залишаються окремими рішеннями власника.
 
-У цій звірці закрито базові прогалини керування: штатні preflight для робочої
+У попередній базовій звірці закрито прогалини керування: штатні preflight для робочої
 ланки, Jira/епіка й investigate, mcp-preflight та evidence, а також PR/head/CI і
 компактні quality verdicts у статусі тікета. CLI розпізнає структуровані native
 результати; успішний процес без результату не означає успішної перевірки клієнта.
@@ -98,7 +98,7 @@ PR епіка, публічне cancel/drain, multi-writer database/webhook sema
 підтвердили контрольний ключ,18 worker pins, App broker, Jira,2 MCP-джерела та9
 схем інструментів. Результат investigate з тими самими7 сесіями, proposal і
 доказами збережений; source freshness повертається окремо. Службові queued
-тікет та епік залишилися paused. У цій ітерації:0 нових admissions,0 платних
+тікет та епік залишилися paused. У базовій звірці v15:0 нових admissions,0 платних
 ходів,0 Jira-записів, без нової effort/аварійної кампанії.
 
 Поточні head і зелені CI PR14/16/17/18 та спільної інтеграції звірено читаннями
@@ -106,3 +106,20 @@ GitHub; main незмінний, probe PR15 закритий без merge. Вс�
 відповідають bundle, звичайні working settings/broker pin і18 приватних прив’язок
 кожного середовища збережені. Усі13 DEV і27 PROD автоматизацій paused, PROD
 runtime незмінний. Машинний доказ: reports/dev-plan-acceptance-verification.json.
+
+## Підтвердження investigate → delivery
+
+[Живий службовий сценарій](DEV-DECISION-HANDOFF.md) завершено на v16: перевірена
+пропозиція Git-only investigate отримала явний operator decision, підписаний
+receipt передано в normal working delivery. Створено службовий епік
+10a4d370-7f01-4072-83a1-519b9e3e87c4 із двома тікетами A→B, queued і paused.
+Повторне підтвердження повернуло той самий receipt; повторний import — ті самі
+root/child IDs та provenance. Сім початкових сесій і1089849 токенів збережені;
+платні етапи, Jira-записи, виконання delivery та пілот не запускалися.
+
+Контролер перевіряє server-owned started_by=person/manual/attempt, точні digest
+пропозиції/графа/політики та незалежний review. Це application decision, який не
+змінює platform Inbox/access approvals. Звичайні working flags залишаються false,
+усі13 DEV/27 PROD автоматизацій paused. Машинний доказ:
+reports/dev-decision-handoff-verification.json. Jira export лишається окремою
+незакритою вимогою A12.

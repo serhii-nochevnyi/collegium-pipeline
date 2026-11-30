@@ -75,10 +75,37 @@ bound to its original source head; expiring observations must still be fresh at
 first import. Jira issue export, revocation/replanning and product activation are
 separate future policies. Keep raw requests/receipts private in ignored .local.
 
-## Service verification
+## Verified service scenario — 2026-11-30
 
-The existing reviewed Git-only service investigation032fbe84-a081-43f4-9f72-0b9eaf5fb6c9
-is the selected diagnostic source. Its paid research is not rerun; the MCP service
-investigation remains unchanged. Native installation/service receipts and final
-acceptance are recorded after the reviewed DEV update in
-reports/dev-decision-handoff-verification.json. No product pilot is selected.
+Installed controller/investigatev16, runtime175141487fd6122e5c6303e6364ae53a0aadec2e;
+[CI390 tests/Ruff](https://github.com/serhii-nochevnyi/collegium-pipeline/actions/runs/46399672975).
+The original reviewed Git-only service investigation `032fbe84-a081-43f4-9f72-0b9eaf5fb6c9`
+reached `decision_approved`. Its seven model sessions, proposal and1089849 observed
+tokens are unchanged. The separate MCP service remains ready_for_decision and
+unapproved with its original seven sessions/2401817tokens.
+
+Approval `0b317d14d80d4bb1acbe99723c28efca716ee4e6c2e63393def7347c220d3576` was bound to server-owned person/manual run and
+attempt metadata. Repeating the exact confirmation returned the identical signed
+receipt. Its graph `1d1cc86932b1b18f5d63c1991656d43467e5420a921cc8f4c5c058752aea34fb` preserves A→B and both original scoped
+documentation tickets, acceptance and configured test commands.
+
+Delivery root `10a4d370-7f01-4072-83a1-519b9e3e87c4` was admitted `queued + paused`:
+
+| Node | Canonical delivery ID | Prerequisites |
+|---|---|---|
+| A | `517bb9d8-a538-4ced-8dc9-be7f5f31eabe` | none |
+| B | `ff6c25d7-3860-4c23-80a8-2ba2becb26c9` | A |
+
+Repeated import returned exactly the same epic/child IDs and source linkage.
+A normal working-profile status verified the persisted paused admission. Eight
+native scenario operations completed on v16; no delivery worker, new model turn,
+Jira write or product GitHub mutation was started. No product pilot was selected.
+
+All ten managed code sets match the installed DEV bundle. Eighteen private pins
+in each environment are preserved; all13 DEV and27 PROD automations are paused,
+PROD runtime unchanged. Ordinary working execution/broker flags remain false.
+Jira export, product execution and broader revocation/replanning are separate work.
+
+Machine proof: reports/dev-decision-handoff-verification.json. Original private
+native requests, signed receipt and status results: .local/dev-decision-*. Existing
+research artifacts and historical acceptance reports were retained unchanged.

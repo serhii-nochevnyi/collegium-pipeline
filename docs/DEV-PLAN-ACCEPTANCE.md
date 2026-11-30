@@ -44,7 +44,7 @@ claim. `Partial` and `Deferred` retain real gaps in the full specification.
 | A09 | DEV live: PR14 red→one bounded repair→fresh validation/review→green. | No repeated escalation/effort campaign in this iteration. |
 | A10 | Owner-accepted existing model/effort proof; current private agent pins remain unchanged. | The initial Codex table was a proposal; the owner subsequently authorized private Claude and DEV. Effort is not retested. |
 | A11 | DEV live independent plan/code/integration reviews and enforced current CI; schedules and writes cannot self-enable. | Repository-specific external reviewers and device/manual-check policies are future configuration, not universally certified gates. |
-| A12 | Partial: sourced findings, alternatives, proposed ADR and ticket proposals reach an unapproved human decision checkpoint. | Authenticated decision acceptance, approved graph handoff and idempotent Jira decomposition export are not implemented. |
+| A12 | Partial: sourced findings/ADR proposals, person-authenticated decision and paused approved-graph handoff are verified on v16. | Idempotent Jira decomposition export remains unimplemented. |
 | A13 | Contract + normal service failure evidence: blocked child/descendant propagation, accepted sibling work retained, separate combined integration gates. | No new induced-failure campaign. |
 | A14 | DEV live normal pause/resume/status and signed restoration. | Public cancel/drain control and late-result cancellation acceptance are not complete full-spec features. |
 | A15 | Deferred: authoritative polling/checkpoint reconciliation is used today. | Generic durable webhook inbox, out-of-order replay and provider rate-limit campaigns remain later work. |
@@ -59,9 +59,9 @@ claim. `Partial` and `Deferred` retain real gaps in the full specification.
 1. Keep this basic acceptance baseline paused and review the owner's intended
    first product workflow when requested. Selecting a pilot, activating product
    execution and Jira writes are separate owner decisions, not bugs to auto-clear.
-2. Complete product-level Jira workflow projection and approved investigation →
-   decomposition → Jira/epic handoff with stable action IDs. These need explicit
-   issue-write/approval policy; no existing Jira content was modified here.
+2. Complete product-level Jira workflow projection and approved graph → Jira export
+   with stable action IDs. Operator approval and paused epic admission are now
+   verified separately; issue-write/export policy is still required.
 3. Complete general epic integration/final PR policy, public cancel/drain/retry,
    and repository-specific external/manual review configuration as needed.
 4. Before unattended/multiple-writer use, choose the durable database strategy and
@@ -79,7 +79,7 @@ claim. `Partial` and `Deferred` retain real gaps in the full specification.
 [working epic evidence](DEV-WORKING-EPIC.md),
 [MCP investigation evidence](DEV-MCP-LIVE.md).
 
-## Audit closure
+## Historical basic audit closure (v15)
 
 The basic operator gaps above pass385 CI tests/Ruff and twelve native read-only
 requests. Updated controller/investigatev15 are installed; ten managed code sets,
@@ -93,3 +93,9 @@ Current optional checks report mcp_authorization_required for Grafana DEV and
 mcp_connection_not_usable for the saved Langfuse DEV project pin. They are explicit
 external prerequisites, outside the accepted two-source investigation catalog.
 No replacement platform/PROD connection or secret was silently selected.
+
+Decision acceptance and approved graph handoff have since been verified in native
+v16 using the existing Git-only service proposal: [service proof](DEV-DECISION-HANDOFF.md).
+One paused epic/two children were admitted, repeated approval/import retained IDs,
+and no new model turns or Jira writes occurred. A12 remains partial solely for its
+remaining Jira-export scope; historical audit reports are not rewritten.

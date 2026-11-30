@@ -1,7 +1,7 @@
 # Implementation plan and current DEV baseline
 
 Updated 2026-11-30. The installed DEV conveyor has verified normal service flows
-for a single working task, dependent epic A/B→C, sourced investigation and manual
+for a single working task, dependent epic A/B→C, sourced investigation, operator-confirmed graph handoff and manual
 intake/control. Development uses the owner's private Claude connection. Effort is
 accepted, all schedules remain paused, and a product Jira pilot is not selected.
 
@@ -16,7 +16,7 @@ and [current readiness](DEV-READINESS.md) before planning the next slice.
 | 1: task→PR | Fixed working text task, independent plan/code review, meaningful validation, actual red CI, bounded correction and green PR14. Jira read/normalization is verified separately. | Chosen real Jira ticket→PR, Jira workflow projection and product execution activation. |
 | 2: durability | Serialized controller, signed checkpoint/outbox recovery, uncertain-effect reconciliation and canonical action identities; native historical recovery evidence is retained. | PostgreSQL multi-writer coordination, complete public cancel/drain controls and a new DEV interruption campaign. |
 | 3: epic | Native A/B parallel work, C after actual accepted dependency merges, exact fixture tree, independent combined review and green integration CI. Resource/canonical-identity contracts have focused tests. | General product integration-branch/final-PR workflow and multi-writer stress acceptance. Working service merges use a separate exact-fixture adapter; ordinary broker cannot merge. |
-| 4: investigate | Complexity assessment, four research perspectives, sourced proposal and independent review, ready_for_decision. Git, AK DEV and Jira SHARED evidence have native provenance. | Authenticated human decision acceptance, approved delivery-graph handoff and idempotent Jira export. No investigation directly dispatches delivery. |
+| 4: investigate | Complexity assessment, four research perspectives, sourced proposal and independent review, ready_for_decision. Git, AK DEV and Jira SHARED evidence have native provenance. Operator decision acceptance and paused delivery-graph handoff are verified. | Idempotent Jira export and product workflow projection. No investigation directly dispatches delivery. |
 | 5: operations | Fixed policy/model variants, token/job/time budgets, current-head quality gates, normal manual commands, native preflight/evidence inspection and reviewed bundle updates. | Generic webhook inbox/replay, billed-USD enforcement, external reviewer/waiver configuration, operational monitoring and deeper boundary scenarios. |
 
 ## This audit closes normal operator gaps
@@ -34,8 +34,9 @@ source refresh; evidence freshness remains visible.
 
 ## Next implementation decisions
 
-The next product slice must define Jira write/transition and decision-approval
-policy before implementing Jira projection/decomposition export. A product epic
+The next product slice must define Jira write/transition and export policy before
+implementing Jira projection/decomposition export. Person-authenticated decision
+acceptance and paused graph admission are now implemented. A product epic
 also needs a selected integration/final-PR strategy and repository-specific
 review policy. Keep PR-only delivery until merge authority is explicitly granted.
 
@@ -47,3 +48,5 @@ they are not proof of the originally proposed PostgreSQL coordination layer.
 Automation activation and pilot selection remain owner decisions. The next testing
 iteration can deepen interrupted writes, lease races, limits, webhooks and late
 results. This audit does not add another effort or fault-injection campaign.
+
+[Verified decision-to-delivery handoff](DEV-DECISION-HANDOFF.md): native v16,390CI tests/Ruff, no new paid stage.

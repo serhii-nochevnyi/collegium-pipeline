@@ -1,3 +1,36 @@
+# Current DEV decision → delivery handoff — verified 2026-11-30
+
+Runtime175141487fd6122e5c6303e6364ae53a0aadec2e / CI46399672975 GREEN390/Ruff,
+controller/investigatev16 installed under exactplan
+7dfb2a2c00415d2cc89f56da61cd6aa26c5daa7a2de25946e6e1fbd177011ba3.
+Application operator confirmation uses native server-owned person/manual/attempt
+identity and exact synthesis/graph/target-policy digests. A sealed approval is
+stored in investigation artifacts/signed checkpoint; it grants no new execution,
+Jira, merge, schedule or platform Inbox approval authority.
+
+Existing Git-only service032fbe84-a081-43f4-9f72-0b9eaf5fb6c9 is decision_approved.
+Its original7worker sessions/proposal/1089849tokens are unchanged. Approval
+0b317d14d80d4bb1acbe99723c28efca716ee4e6c2e63393def7347c220d3576 repeated identically.
+Working delivery epic10a4d370-7f01-4072-83a1-519b9e3e87c4 isqueued/paused withA→B;
+children517bb9d8-a538-4ced-8dc9-be7f5f31eabe andff6c25d7-3860-4c23-80a8-2ba2becb26c9.
+Repeated import/status retains exact graph/provenance/root IDs; no new paid turn
+or worker dispatch. Separate MCP investigationd92cb7cd... remains unapproved with
+same7sessions/2401817tokens. No product pilot or Jira issue was selected/created.
+
+All10 managed DEV code sets match,13DEV/27PROD paused and18privatepins each;
+ordinary working flags and broker/helper pins unchanged, PROD runtime untouched.
+Full-spec completion remains FALSE: Jira export/projection, generic final epic PR,
+public cancel/drain and production multi-writer/webhook policies remain work.
+Operator decision and paused approved-graph admission are now complete in A12.
+
+Proof docs/DEV-DECISION-HANDOFF.md, reports/dev-decision-handoff-verification.json,
+original .local/dev-decision-* receipts. Preserve all frozen inputs/source batches
+and paid histories; append current publication manifest, no local git commit,
+branch/worktree/reset. Later product execution requires a separate explicit scope
+and activation; do not infer a pilot or replay completed investigations.
+
+--- Earlier acceptance history follows ---
+
 # Current DEV whole-pipeline basic audit — verified 2026-11-30
 
 Basic DEV service/manual baseline is verified and paused; full SPEC completion is
