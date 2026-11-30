@@ -815,6 +815,7 @@ def restore_checkpoint(
     diagnostic=False,
     checkpoint_data=None,
     profiles=None,
+    current_identity=None,
 ):
     """Verify a lost attempt independently, reconcile in staging, then atomically import."""
     from .artifacts import Artifacts
@@ -912,20 +913,36 @@ def restore_checkpoint(
             {"action": "service-test", "mode": "finalize"},
         )
     attempts = prior.get("attempts") or []
+    from .automatic_recovery import current_attempt
+
+    live_origin = bool(
+        current_identity
+        and current_identity["automation_id"] == owner
+        and current_identity["run_id"] == identity["run_id"]
+        and prior.get("status") == "running"
+        and current_attempt(prior, current_identity, recovery=True)
+        and identity["attempt_id"] in {a["id"] for a in attempts}
+        and data.get("action") in {"ticket", "mcp-pilot"}
+        and data.get("operation") in {"start", "start-jira"}
+        and prior.get("started_by", {}).get("kind") == "person"
+        and prior.get("item", {}).get("source") == "manual"
+    )
     if (
         prior.get("automation_id") != owner
         or prior.get("id") != identity["run_id"]
-        or prior.get("status") not in {"cancelled", "failed"}
+        or (prior.get("status") not in {"cancelled", "failed"} and not live_origin)
         or not allowed
         or not attempts
-        or attempts[0].get("id") != identity["attempt_id"]
+        or identity["attempt_id"] not in {a["id"] for a in attempts}
         or attempts[0].get("n") != 1
         or len(attempts) > 2
     ):
         raise PolicyError("Checkpoint origin is not a closed recoverable first attempt")
     receipts = state / "reconciled"
     receipts.mkdir(mode=0o700, parents=True, exist_ok=True)
-    receipt_path = receipts / (identity["run_id"] + ".json")
+    receipt_path = receipts / (
+        identity["run_id"] + ("-" + checkpoint if live_origin else "") + ".json"
+    )
     if receipt_path.exists():
         receipt = json.loads(receipt_path.read_text())
         if receipt.get("checkpoint") != checkpoint:
@@ -943,7 +960,7 @@ def restore_checkpoint(
     if fence_path.exists():
         fence = json.loads(fence_path.read_text())
         anchor, _ = http.request("GET", "/api/automations/" + owner + "/runs/" + fence["run_id"])
-        if anchor["started_at"] >= prior["started_at"]:
+        if anchor["started_at"] >= prior["started_at"] and not live_origin:
             raise PolicyError("Adopted controller state is newer than the lost attempt")
     with tempfile.TemporaryDirectory(prefix="recovery-stage-", dir=state) as folder:
         folder = Path(folder)

@@ -444,9 +444,10 @@
           "controller/settings.json",
           "controller/epic-settings.json",
           "controller/integrations.json",
+          "controller/supervisor.py",
           "controller/control-plane.json"
         ],
-        "command": "python3 controller/entry.py",
+        "command": "python3 controller/supervisor.py controller/entry.py",
         "executor": "aranarium",
         "environment_ref": "custom",
         "environment": "base",
