@@ -75,7 +75,7 @@
     {
       "need": "pipeline-jira-export",
       "url": "https://mcp.atlassian.com/v2/mcp",
-      "connection_id": "mcpc_fae821ed5da54bfa85f70c1e1986d369",
+      "connection_id": "mcpc_a788f6c9df074d55811e691dde08b87e",
       "state": "connected",
       "authenticated_discovery": true,
       "allowed_tools": [
@@ -99,8 +99,8 @@
       "connection_id": "mcpc_fae821ed5da54bfa85f70c1e1986d369"
     },
     "pipeline-jira-export": {
-      "target": "project/pipeline-jira-export",
-      "connection_id": "mcpc_fae821ed5da54bfa85f70c1e1986d369"
+      "target": "project/atlassian-rovo",
+      "connection_id": "mcpc_a788f6c9df074d55811e691dde08b87e"
     }
   },
   "role_connections": {}

@@ -61,7 +61,25 @@ class Export:
         self.engine.journal.checkpoint({"kind": "tick", "run_id": self.root})
 
     def call(self, tool, **inputs):
-        return result_object(self.connection.call(tool, cloudId=self.policy["cloud_id"], **inputs))
+        value = result_object(self.connection.call(tool, cloudId=self.policy["cloud_id"], **inputs))
+        # Atlassian primary tools return raw entities in structuredContent issues.nodes;
+        # text content and empty searches retain the REST-shaped envelope.
+        collection = value.get("issues")
+        if isinstance(collection, dict) and isinstance(collection.get("nodes"), list):
+            nodes = collection["nodes"]
+            if tool == "searchJiraIssuesUsingJql":
+                page = collection.get("pageInfo", {})
+                if type(page.get("hasNextPage")) is not bool:
+                    raise PolicyError("Jira structured search has no pagination proof")
+                return {
+                    "issues": nodes,
+                    "isLast": not page["hasNextPage"],
+                    "nextPageToken": page.get("endCursor"),
+                }
+            if len(nodes) != 1 or not isinstance(nodes[0], dict):
+                raise PolicyError("Jira response has no unique issue")
+            return nodes[0]
+        return value
 
     def issue(self, key):
         return self.call(

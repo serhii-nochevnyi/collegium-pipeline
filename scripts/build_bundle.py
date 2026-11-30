@@ -35,7 +35,8 @@ def validate_integrations(integrations):
             or len(tools) != len(set(tools))
             or tools != status["allowed_tools"]
             or connection["url"] != status["url"]
-            or bindings[name]["target"] != "project/" + name
+            or bindings[name]["target"]
+            not in {"project/" + c["name"] for c in connections if c["url"] == connection["url"]}
             or bindings[name]["connection_id"] != status["connection_id"]
         ):
             raise PolicyError(f"MCP {name} needs an explicit, consistent project tool ceiling")

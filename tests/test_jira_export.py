@@ -94,6 +94,26 @@ class JiraExportTests(unittest.TestCase):
         self.assertEqual(self.links, [("SNTEST1-2", "SNTEST1-3")])
         self.assertTrue(self.doc["paused"])
 
+    def test_native_atlassian_structured_entities_and_pagination(self):
+        def native(tool, **args):
+            value = self.call(tool, **args)
+            if tool == "searchJiraIssuesUsingJql":
+                return {
+                    "issues": {
+                        "nodes": value["issues"],
+                        "pageInfo": {"hasNextPage": False, "endCursor": None},
+                    }
+                }
+            if tool == "getJiraIssue" or args.get("name") == "createJiraIssue":
+                return {"issues": {"nodes": [value]}}
+            return value
+
+        self.connection.call.side_effect = native
+        first = copy.deepcopy(self.run_export())
+        self.assertEqual(first["state"], "verified")
+        self.assertEqual(self.run_export(), first)
+        self.assertEqual(self.writes, 4)
+
     def test_lost_reply_reconciles_without_blind_create_on_index_lag(self):
         self.lost = True
         with self.assertRaises(TimeoutError):

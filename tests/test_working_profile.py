@@ -67,6 +67,25 @@ class WorkingProfileTests(unittest.TestCase):
             intended_execution(working),
         )
 
+    def test_jira_writer_binding_keeps_investigation_read_only(self):
+        manifest = json.loads((self.root / "lap.yaml").read_text())
+        grants = {c["name"]: c["tools"] for c in manifest["connections"]}
+        self.assertEqual(
+            set(grants["pipeline-jira-export"]),
+            {"getJiraIssue", "searchJiraIssuesUsingJql", "executeWrite"},
+        )
+        self.assertNotIn("executeWrite", grants["atlassian-rovo"])
+        scripts = {a["name"]: a["script"] for a in manifest["automations"]}
+        self.assertEqual(scripts["pipeline-controller"]["mcp_servers"], ["pipeline-jira-export"])
+        self.assertNotIn("pipeline-jira-export", scripts["pipeline-investigate"]["mcp_servers"])
+        integrations = json.loads((ROOT / "config/dev/integrations.json").read_text())
+        bindings = integrations["bindings"]
+        self.assertEqual(bindings["pipeline-jira-export"]["target"], "project/atlassian-rovo")
+        self.assertNotEqual(
+            bindings["pipeline-jira-export"]["connection_id"],
+            bindings["atlassian-rovo"]["connection_id"],
+        )
+
     def test_decision_routes_have_target_and_source_policy_in_installed_files(self):
         manifest = json.loads((self.root / "lap.yaml").read_text())
         for name, module, event in (
