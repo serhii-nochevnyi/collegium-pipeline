@@ -63,3 +63,10 @@ Installation and native verification receipts will be recorded in the readiness
 report. GitHub read access and code/scope pins can be checked without a commit,
 PR or model session. Source updates use the existing authorized App publisher;
 no new product branch or task is needed for this preparation.
+
+Installed verification (2026-11-30): controller/investigate v11, native scope and
+private worker-binding preflight pass, historical four profile files unchanged.
+Independent DEV broker aut_9d57e0e498fd496488680586ce190f05 is claimed by the bundle
+under its original ID. Native repository read returns the expected repository ID
+1474663859 and main base. This documentation path is inside its working ceiling;
+source publication remains on the existing PR1 branch, leaving main unchanged.
