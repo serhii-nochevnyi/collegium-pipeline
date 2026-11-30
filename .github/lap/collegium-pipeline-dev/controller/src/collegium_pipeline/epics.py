@@ -218,6 +218,10 @@ class Epics:
         if type(paused) is not bool:
             raise PolicyError("Pause must be boolean")
         doc = self.load(root)
+        from .shutdown import requested
+
+        if not paused and requested(self.journal, root):
+            raise PolicyError("A cancelled/drained epic cannot resume")
         with self.journal.transaction():
             doc["paused"] = paused
             if paused:
@@ -387,6 +391,10 @@ class Epics:
         }
 
     def step(self, root, *, expected_base=None):
+        from .shutdown import requested
+
+        if requested(self.journal, root):
+            return {"run_id": root, **self.load(root)}
         if not self.config.get("execution_enabled") or not self.config.get("broker_enabled"):
             raise PolicyError("Epic execution and broker are disabled")
         doc = self.load(root)

@@ -158,6 +158,8 @@ def _dispatch(
         "preview-jira": {"action", "operation", "key"},
         "status": {"action", "operation", "run_id"},
         "tick": {"action", "operation", "run_id", "live"},
+        "cancel": {"action", "operation", "run_id"},
+        "drain": {"action", "operation", "run_id"},
         "pause": {"action", "operation", "run_id"},
         "resume": {"action", "operation", "run_id"},
     }
@@ -276,6 +278,26 @@ def _dispatch(
                     state / "artifacts",
                     final_policy=final_policy,
                 )
+                if operation in {"cancel", "drain"}:
+                    from .decision_handoff import person_run
+                    from .shutdown import run as shutdown
+
+                    person_run(http, identity, event)
+                    root = event["run_id"]
+                    shutdown(
+                        journal,
+                        execution,
+                        http,
+                        state / "artifacts",
+                        root,
+                        operation,
+                        engine=engine,
+                    )
+                    print(
+                        "COLLEGIUM_EPIC_RESULT="
+                        + json.dumps(summary({"run_id": root, **engine.load(root)}))
+                    )
+                    return 0
                 if operation == "final-pr":
                     from .decision_handoff import person_run
                     from .epic_final_pr import publish
