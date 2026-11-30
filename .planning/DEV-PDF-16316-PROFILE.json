@@ -1,0 +1,37 @@
+{
+  "status": "prepared_not_installed",
+  "ticket": "PDF-16316",
+  "jira_issue_id": "797629",
+  "environment": "DEV",
+  "repository": "pdffiller/qa-pdffiller-tests",
+  "base_branch": "feat/PDF-16314-continuous-external-mcp-testing",
+  "observed_base_sha": "46a9125aa7f4350ef8616cbbae5835e024cc072c",
+  "allowed_paths": [
+    "tests/data/mcp-external/registry.json",
+    "tests/data/mcp-external/historical-crosswalk.json",
+    "scripts/mcp-external/coverage-registry.mjs",
+    "scripts/mcp-external/coverage-registry.test.mjs",
+    "scripts/mcp-external/external-case-ids.mjs",
+    "tests/data/mcp-external/qa-testops-reservations.json"
+  ],
+  "model_connection": "platform/litellm",
+  "execution_enabled": false,
+  "broker_enabled": false,
+  "automations_start": "paused",
+  "pr_draft": true,
+  "merge_allowed": false,
+  "validation_commands": [
+    "nvm use && yarn install --frozen-lockfile && yarn ci:static",
+    "node --test scripts/mcp-external/coverage-registry.test.mjs",
+    "node scripts/mcp-external/external-case-ids.mjs --declarations-only"
+  ],
+  "required_checks": [
+    "build"
+  ],
+  "prerequisites": [
+    "Bind read-only npm registry access for DEV QA workers; never reuse the control key as an npm credential",
+    "Install an independently scoped QA controller/broker/worker profile; current MCP profile must remain scoped to PDF-16315",
+    "Preserve exact QA AGENTS.md gate and draft PR policy; no source paths widened",
+    "Use approved TestOps reservations only; unallocated variants stay explicitly owned and blocked"
+  ]
+}

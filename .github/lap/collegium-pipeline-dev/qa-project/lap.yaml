@@ -1,0 +1,320 @@
+{
+  "apiVersion": "lap.airslate.com/v1alpha1",
+  "kind": "Bundle",
+  "metadata": {
+    "name": "collegium-qa-delivery",
+    "description": "Manual MCP delivery; paused; no merge"
+  },
+  "agents": [
+    {
+      "name": "pipeline-qa-pilot-code-reviewer-v1",
+      "system_file": "agents/mcp-pilot-code_reviewer.md",
+      "harness": "claude-code",
+      "model": "anthropic/claude-opus-5-5",
+      "effort": "high",
+      "model_connection": "litellm",
+      "max_runtime_minutes": 20,
+      "rules": [
+        "pipeline-qa-quality"
+      ],
+      "repositories": [
+        {
+          "url": "https://github.com/pdffiller/qa-pdffiller-tests",
+          "connection": "ghc_platform_app",
+          "access": "read"
+        }
+      ],
+      "mcp_servers": [],
+      "vault_keys": [
+        "NPM_TOKEN"
+      ]
+    },
+    {
+      "name": "pipeline-qa-pilot-executor-v1",
+      "system_file": "agents/mcp-pilot-executor.md",
+      "harness": "claude-code",
+      "model": "anthropic/claude-sonnet-5-5",
+      "effort": "low",
+      "model_connection": "litellm",
+      "max_runtime_minutes": 20,
+      "rules": [
+        "pipeline-qa-quality"
+      ],
+      "repositories": [
+        {
+          "url": "https://github.com/pdffiller/qa-pdffiller-tests",
+          "connection": "ghc_platform_app",
+          "access": "read"
+        }
+      ],
+      "mcp_servers": [],
+      "vault_keys": [
+        "NPM_TOKEN"
+      ]
+    },
+    {
+      "name": "pipeline-qa-pilot-fixer-v1",
+      "system_file": "agents/mcp-pilot-fixer.md",
+      "harness": "claude-code",
+      "model": "anthropic/claude-sonnet-5-5",
+      "effort": "low",
+      "model_connection": "litellm",
+      "max_runtime_minutes": 20,
+      "rules": [
+        "pipeline-qa-quality"
+      ],
+      "repositories": [
+        {
+          "url": "https://github.com/pdffiller/qa-pdffiller-tests",
+          "connection": "ghc_platform_app",
+          "access": "read"
+        }
+      ],
+      "mcp_servers": [],
+      "vault_keys": [
+        "NPM_TOKEN"
+      ]
+    },
+    {
+      "name": "pipeline-qa-pilot-fixer-high-v1",
+      "system_file": "agents/mcp-pilot-fixer-high.md",
+      "harness": "claude-code",
+      "model": "anthropic/claude-sonnet-5-5",
+      "effort": "high",
+      "model_connection": "litellm",
+      "max_runtime_minutes": 20,
+      "rules": [
+        "pipeline-qa-quality"
+      ],
+      "repositories": [
+        {
+          "url": "https://github.com/pdffiller/qa-pdffiller-tests",
+          "connection": "ghc_platform_app",
+          "access": "read"
+        }
+      ],
+      "mcp_servers": [],
+      "vault_keys": [
+        "NPM_TOKEN"
+      ]
+    },
+    {
+      "name": "pipeline-qa-pilot-fixer-max-v1",
+      "system_file": "agents/mcp-pilot-fixer-max.md",
+      "harness": "claude-code",
+      "model": "anthropic/claude-opus-5-5",
+      "effort": "max",
+      "model_connection": "litellm",
+      "max_runtime_minutes": 20,
+      "rules": [
+        "pipeline-qa-quality"
+      ],
+      "repositories": [
+        {
+          "url": "https://github.com/pdffiller/qa-pdffiller-tests",
+          "connection": "ghc_platform_app",
+          "access": "read"
+        }
+      ],
+      "mcp_servers": [],
+      "vault_keys": [
+        "NPM_TOKEN"
+      ]
+    },
+    {
+      "name": "pipeline-qa-pilot-plan-reviewer-v1",
+      "system_file": "agents/mcp-pilot-plan_reviewer.md",
+      "harness": "claude-code",
+      "model": "anthropic/claude-opus-5-5",
+      "effort": "high",
+      "model_connection": "litellm",
+      "max_runtime_minutes": 20,
+      "rules": [
+        "pipeline-qa-quality"
+      ],
+      "repositories": [
+        {
+          "url": "https://github.com/pdffiller/qa-pdffiller-tests",
+          "connection": "ghc_platform_app",
+          "access": "read"
+        }
+      ],
+      "mcp_servers": [],
+      "vault_keys": [
+        "NPM_TOKEN"
+      ]
+    },
+    {
+      "name": "pipeline-qa-pilot-planner-v1",
+      "system_file": "agents/mcp-pilot-planner.md",
+      "harness": "claude-code",
+      "model": "anthropic/claude-opus-5-5",
+      "effort": "high",
+      "model_connection": "litellm",
+      "max_runtime_minutes": 20,
+      "rules": [
+        "pipeline-qa-quality"
+      ],
+      "repositories": [
+        {
+          "url": "https://github.com/pdffiller/qa-pdffiller-tests",
+          "connection": "ghc_platform_app",
+          "access": "read"
+        }
+      ],
+      "mcp_servers": [],
+      "vault_keys": [
+        "NPM_TOKEN"
+      ]
+    },
+    {
+      "name": "pipeline-qa-pilot-sentinel-v1",
+      "system_file": "agents/mcp-pilot-sentinel.md",
+      "harness": "claude-code",
+      "model": "anthropic/claude-sonnet-5-5",
+      "effort": "medium",
+      "model_connection": "litellm",
+      "max_runtime_minutes": 20,
+      "rules": [
+        "pipeline-qa-quality"
+      ],
+      "repositories": [
+        {
+          "url": "https://github.com/pdffiller/qa-pdffiller-tests",
+          "connection": "ghc_platform_app",
+          "access": "read"
+        }
+      ],
+      "mcp_servers": [],
+      "vault_keys": [
+        "NPM_TOKEN"
+      ]
+    }
+  ],
+  "automations": [
+    {
+      "name": "pipeline-qa-pilot-controller-v1",
+      "limits": {
+        "attempt_seconds": 4200
+      },
+      "start": "paused",
+      "schedule": "0 0 1 1 *",
+      "notify": "none",
+      "script": {
+        "executor": "aranarium",
+        "environment_ref": "custom",
+        "environment": "base",
+        "size": "small",
+        "files": [
+          "controller/entry.py",
+          "controller/runtime.b64",
+          "controller/supervisor.py",
+          "mcp-pilot/entry.py",
+          "mcp-pilot/settings.json",
+          "mcp-pilot/policy.json",
+          "mcp-pilot/control-plane.json"
+        ],
+        "command": "python3 controller/supervisor.py mcp-pilot/entry.py",
+        "secrets": [
+          "PIPELINE_CONTROL_KEY"
+        ]
+      }
+    },
+    {
+      "name": "pipeline-native-broker-936141712-v1",
+      "start": "paused",
+      "schedule": "0 0 1 1 *",
+      "notify": "none",
+      "script": {
+        "executor": "aranarium",
+        "environment_ref": "custom",
+        "environment": "base",
+        "size": "small",
+        "files": [
+          "mcp-pilot-broker/native_github_broker.py",
+          "mcp-pilot-broker/broker_scope.json"
+        ],
+        "command": "cd mcp-pilot-broker && python3 native_github_broker.py",
+        "repositories": [
+          {
+            "url": "https://github.com/pdffiller/qa-pdffiller-tests",
+            "connection": "ghc_platform_app",
+            "access": "contributor"
+          }
+        ]
+      }
+    },
+    {
+      "name": "pipeline-qa-pilot-recovery-v1",
+      "start": "paused",
+      "schedule": "0 0 1 1 *",
+      "notify": "none",
+      "script": {
+        "executor": "aranarium",
+        "environment_ref": "custom",
+        "environment": "base",
+        "size": "small",
+        "files": [
+          "mcp-pilot-recovery/recovery_store.py",
+          "mcp-pilot-recovery/checkpoint_codec.py",
+          "mcp-pilot-recovery/recovery_scope.json"
+        ],
+        "command": "cd mcp-pilot-recovery && python3 recovery_store.py",
+        "secrets": [
+          "PIPELINE_CONTROL_KEY"
+        ]
+      }
+    },
+    {
+      "name": "pipeline-qa-live-control-v1",
+      "start": "paused",
+      "schedule": "0 0 1 1 *",
+      "notify": "none",
+      "limits": {
+        "attempt_seconds": 120
+      },
+      "script": {
+        "executor": "aranarium",
+        "environment_ref": "custom",
+        "environment": "base",
+        "size": "small",
+        "command": "python3 control/entry.py",
+        "files": [
+          "controller/entry.py",
+          "controller/runtime.b64",
+          "control/entry.py",
+          "control/settings.json"
+        ],
+        "secrets": [
+          "PIPELINE_CONTROL_KEY"
+        ]
+      }
+    }
+  ],
+  "rules": [
+    {
+      "name": "pipeline-qa-quality",
+      "file": "rules/quality.md"
+    }
+  ],
+  "model_connections": [
+    {
+      "name": "litellm",
+      "description": "Shared platform/litellm on DEV"
+    }
+  ],
+  "secrets": [
+    {
+      "name": "PIPELINE_CONTROL_KEY",
+      "delivery": "env",
+      "description": "API key scoped to this DEV project; not an LLM key"
+    },
+    {
+      "name": "NPM_TOKEN",
+      "hosts": [
+        "artifactory.infrateam.xyz"
+      ],
+      "description": "Read-only private npm registry access for QA workers"
+    }
+  ]
+}
