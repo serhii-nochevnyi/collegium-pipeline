@@ -28,6 +28,16 @@ def event_for(command, lane, *, payload=None, root=None, jira=None, profile=None
         event = {"action": lane, "operation": command, "run_id": root}
         if payload is not None:
             event["decision"] = payload
+    elif command in {"export-preview", "export-jira"}:
+        if lane != "epic" or profile != "working" or not root or jira or source_id:
+            raise PolicyError("Jira export requires a working epic root")
+        event = {"action": lane, "operation": command, "run_id": root}
+        if command == "export-jira":
+            if not isinstance(payload, dict) or set(payload) != {"plan_digest"}:
+                raise PolicyError("Export needs the exact preview plan digest")
+            event.update(payload)
+        elif payload is not None:
+            raise PolicyError("Export preview accepts no payload")
     elif command == "handoff":
         if lane != "epic" or profile != "working" or payload is None or root or jira or source_id:
             raise PolicyError("Handoff requires a signed approval and the working epic lane")
@@ -157,6 +167,8 @@ def main(argv=None):
             "decision-preview",
             "approve-decision",
             "handoff",
+            "export-preview",
+            "export-jira",
         ],
     )
     parser.add_argument("--lane", choices=["ticket", "epic", "investigate"])

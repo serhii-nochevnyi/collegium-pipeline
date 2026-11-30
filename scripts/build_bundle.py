@@ -137,6 +137,8 @@ def build(config_path, integrations_path, output=None, *, profiles_dir=None):
         "readiness.py",
         "runner.py",
     }
+    if not (profiles / "jira-export.json").exists():
+        local_only.add("jira_export.py")
     with zipfile.ZipFile(
         runtime, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=9
     ) as archive:
@@ -295,6 +297,10 @@ def build(config_path, integrations_path, output=None, *, profiles_dir=None):
             write("controller/epic-service-v1-settings.json", archived.read_text())
             load_config(output / "controller/epic-service-v1-settings.json")
             script_files.append("controller/epic-service-v1-settings.json")
+    jira_export_path = profiles / "jira-export.json"
+    if jira_export_path.exists():
+        write("controller/jira-export.json", jira_export_path.read_text())
+        script_files.append("controller/jira-export.json")
     investigation_path = profiles / "investigation.json"
     investigation = load_config(investigation_path) if investigation_path.exists() else None
     if investigation:
@@ -429,7 +435,13 @@ def build(config_path, integrations_path, output=None, *, profiles_dir=None):
                     "environment": "base",
                     "size": "small",
                     "secrets": ["PIPELINE_CONTROL_KEY"],
-                    "mcp_servers": ["atlassian-rovo"] if "atlassian-rovo" in active_needs else [],
+                    "mcp_servers": (
+                        ["pipeline-jira-export"]
+                        if "pipeline-jira-export" in active_needs
+                        else ["atlassian-rovo"]
+                        if "atlassian-rovo" in active_needs
+                        else []
+                    ),
                 },
             },
             {

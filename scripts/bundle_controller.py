@@ -1026,6 +1026,9 @@ def main(event=None, *, root=None, environ=None, http=None):
             http,
             globals(),
             profiles=profiles,
+            export_policy=json.loads((root / "jira-export.json").read_text())
+            if event.get("operation") in {"export-preview", "export-jira"}
+            else None,
             decision_owner=json.loads((root / "decision-policy.json").read_text())[
                 "investigation_owner"
             ]
