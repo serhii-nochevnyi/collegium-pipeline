@@ -237,6 +237,14 @@ class NativeJobs:
                 "publication_order": "candidate commit, validation, independent review, PR/CI",
                 "service_test": self.config.get("service_test"),
                 "service_phase": "repaired_green" if repaired else "initial",
+                "validation_scope": {
+                    "commands": validation_commands(self.config, repaired=repaired),
+                    "verdict_rule": "pass iff every configured command exits 0",
+                    "later_coordinator_gates": ["independent code review", "PR", "GitHub Actions"],
+                    "later_acceptance_items": "pending at this stage, not validation blockers",
+                }
+                if stage == "validating"
+                else None,
                 "service_gates": (
                     "Exact initial fixture before first commit. No fixer before observed "
                     "initial-head Actions assertion failure and its logs. Exact repaired "
@@ -258,7 +266,13 @@ class NativeJobs:
                 "reviews context.plan against requirements and coordinator_contract; it is not "
                 "an audit of the baseline controller. Code review independently inspects the "
                 "actual candidate git diff base..head and returns blocking_findings. "
-                "Validation reflects actual configured commands. Failed requirements mean "
+                "Validation verdict covers exactly the configured commands and must agree "
+                "with their exit codes. Overall acceptance items for independent review, "
+                "PR publication or GitHub Actions are enforced by the coordinator later; "
+                "do not fail validation because those later stages have not run. Do not "
+                "invent additional validation commands. Code review evaluates the diff "
+                "and observed validation, without requiring future PR/CI evidence. "
+                "Failed requirements within the current stage mean "
                 "verdict fail. Preserve every envelope field. "
             ),
             "allowed_paths": self.config["allowed_paths"],

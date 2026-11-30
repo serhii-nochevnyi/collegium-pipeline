@@ -254,6 +254,40 @@ def graph(config):
     }
 
 
+def retry_validation_scope(engine, root):
+    doc = engine.load(root)
+    if doc.get("validation_scope_corrected"):
+        return
+    if (
+        not engine.config["epic_service_test"].get("working_paths")
+        or doc["state"] != "blocked_children"
+        or any(n["merged"] for n in doc["nodes"].values())
+        or doc["nodes"]["C"]["state"] != "queued"
+    ):
+        raise PolicyError("Scope retry requires the original unmerged working service epic")
+    rejected = [n for n in doc["nodes"].values() if n["state"] == "blocked"]
+    if (
+        len(rejected) != 1
+        or rejected[0]["reason"] != "Validation verdict contradicts actual command results"
+    ):
+        raise PolicyError("Scope retry cannot replace another failure")
+    node = rejected[0]
+    driver = engine.driver(node["run_id"])
+    delivery = driver._load(node["run_id"])
+    if (
+        not delivery
+        or delivery["state"] != "validating"
+        or delivery.get("pr")
+        or delivery["cycle"] != 0
+        or engine.github_factory(node["run_id"]).ref(delivery["branch"]) != delivery["head"]
+    ):
+        raise PolicyError("Scope retry requires the same original candidate before PR publication")
+    driver.retry_validation_scope(node["run_id"])
+    node.update(state="validating", reason="Explicit completed stage-scope receipt retry")
+    doc.update(state="running", validation_scope_corrected=True)
+    engine.save(root, doc)
+
+
 def retry_locked_dependencies(engine, root):
     """Revalidate the same service commits after correcting locked dependency setup."""
     doc = engine.load(root)
@@ -496,6 +530,7 @@ def _run(event, state, config, environ, http, hooks, guard, legacy):
         "reconcile-merges",
         "retry-integration",
         "retry-dependencies",
+        "retry-validation-scope",
     }:
         raise PolicyError("Fixed epic service mode accepts no arbitrary event fields")
     if config["execution_enabled"] or config["broker_enabled"]:
@@ -591,6 +626,14 @@ def _run(event, state, config, environ, http, hooks, guard, legacy):
                 )
                 root = engine.admit(graph(scoped))["run_id"]
                 verified_base = baseline(engine, root, key)
+                if event["mode"] == "retry-validation-scope":
+                    retry_validation_scope(engine, root)
+                    journal.checkpoint({"kind": "tick", "run_id": root})
+                    print(
+                        "COLLEGIUM_EPIC_SERVICE_RESULT=" + json.dumps(inspect(engine, root)),
+                        flush=True,
+                    )
+                    return 0
                 if event["mode"] == "retry-dependencies":
                     retry_locked_dependencies(engine, root)
                     journal.checkpoint({"kind": "tick", "run_id": root})

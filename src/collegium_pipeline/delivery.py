@@ -134,13 +134,20 @@ class Delivery:
             self.workers.http, self.workers.platform.http = worker_http, platform_http
 
     def retry_truncated_validation(self, run_id):
+        return self._retry_validation(run_id)
+
+    def retry_validation_scope(self, run_id):
+        return self._retry_validation(run_id, scope=True)
+
+    def _retry_validation(self, run_id, *, scope=False):
         """Explicitly reject a terminal legacy receipt hidden by Claude's output preview.
 
         The candidate, admission, configuration and old packet remain immutable. A
         fresh bounded validation attempt is permitted only after this exact failure.
         """
+        kind = "validation_scope_retry" if scope else "validation_output_retry"
         doc = self._load(run_id)
-        if doc and (doc.get("feedback") or {}).get("kind") == "validation_output_retry":
+        if doc and (doc.get("feedback") or {}).get("kind") == kind:
             return doc
         if (
             not doc
@@ -194,7 +201,24 @@ class Delivery:
             observed, packet["checkout_command"], index=1, harness=binding.harness
         )
         output = checked.get("output", "")
-        if (
+        if scope:
+            lines = [line for line in output.splitlines() if line.startswith("COLLEGIUM_CHECKOUT=")]
+            checkout = json.loads(lines[0].split("=", 1)[1]) if len(lines) == 1 else {}
+            result = json.loads(observed["turn"].get("answer") or "null")
+            commands = checkout.get("results", [])
+            if (
+                checkout.get("head") != doc["head"]
+                or not commands
+                or [c.get("argv") for c in commands] != validation_commands(self.config)
+                or any(c.get("exit_code") != 0 for c in commands)
+                or not isinstance(result, dict)
+                or result.get("verdict") != "fail"
+                or not result.get("blocking_findings")
+            ):
+                raise PolicyError(
+                    "Scope retry requires completed passing commands and a rejected verdict"
+                )
+        elif (
             not output.startswith("<persisted-output>")
             or "Output too large" not in output
             or any(line.startswith("COLLEGIUM_CHECKOUT=") for line in output.splitlines())
@@ -208,7 +232,11 @@ class Delivery:
                 observed,
                 {
                     "observation_digest": self.artifacts.put(observed),
-                    "reason": "Pinned checkout receipt hidden by persisted output",
+                    "reason": (
+                        "Validation verdict scope rejected; configured commands passed"
+                        if scope
+                        else "Pinned checkout receipt hidden by persisted output"
+                    ),
                 },
             )
         elif not any(e["kind"] == "checkout_rejected" for e in events):
@@ -217,9 +245,9 @@ class Delivery:
         doc.update(
             plan_attempt=doc["plan_attempt"] + 1,
             protocol_failures=doc.get("protocol_failures", 0) + 1,
-            feedback={"kind": "validation_output_retry", "rejected_job": job, "head": doc["head"]},
+            feedback={"kind": kind, "rejected_job": job, "head": doc["head"]},
         )
-        self.journal.record(run_id, "validation_output_retry", doc["feedback"])
+        self.journal.record(run_id, kind, doc["feedback"])
         return self._save(run_id, doc)
 
     def reconfigure_validation(self, run_id, previous_config, reason):

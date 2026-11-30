@@ -858,6 +858,7 @@ def restore_checkpoint(
                 "reconcile-merges",
                 "retry-integration",
                 "retry-dependencies",
+                "retry-validation-scope",
             }
         )
     allowed = allowed or (

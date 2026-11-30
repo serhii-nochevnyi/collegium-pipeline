@@ -518,6 +518,34 @@ class DeliveryTests(unittest.TestCase):
         self.assertEqual(self.github.writes, writes)
         self.assertEqual(self.until("reviewing")["head"], before["head"])
 
+    def test_validation_scope_retry_preserves_revision_and_rejects_old_verdict(self):
+        self.until("validating")
+        before = self.driver._load(self.run)
+
+        def future_gate(packet, observed):
+            if packet["stage"] == "validating" and packet["job_key"].endswith(":0"):
+                result = json.loads(observed["turn"]["answer"])
+                result.update(
+                    verdict="fail", blocking_findings=["Future PR CI is not yet observed"]
+                )
+                observed["turn"]["answer"] = json.dumps(result)
+
+        self.http.mutate = future_gate
+        self.driver.step(self.run)
+        with self.assertRaisesRegex(PolicyError, "contradicts"):
+            self.driver.step(self.run)
+        writes = list(self.github.writes)
+        result = self.driver.retry_validation_scope(self.run)
+        self.assertEqual(result["head"], before["head"])
+        self.assertEqual(result["candidate"], before["candidate"])
+        self.assertEqual(result["plan_attempt"], 1)
+        self.assertEqual(result["unaccepted_tokens"], 20)
+        saved = self.driver._load(self.run)
+        self.driver.retry_validation_scope(self.run)
+        self.assertEqual(self.driver._load(self.run), saved)
+        self.assertEqual(self.github.writes, writes)
+        self.assertEqual(self.until("reviewing")["head"], before["head"])
+
     def test_persisted_retry_refuses_unfinished_turn(self):
         self.until("validating")
 
