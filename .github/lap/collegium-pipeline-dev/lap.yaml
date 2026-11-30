@@ -421,6 +421,7 @@
       "notify": "failures",
       "script": {
         "files": [
+          "controller/working-settings.json",
           "controller/epic-service-settings.json",
           "controller/runtime.b64",
           "controller/entry.py",
@@ -452,6 +453,30 @@
           "broker_scope.json"
         ],
         "command": "python3 native_github_broker.py",
+        "executor": "aranarium",
+        "environment_ref": "custom",
+        "environment": "base",
+        "size": "small",
+        "repositories": [
+          {
+            "url": "https://github.com/serhii-nochevnyi/collegium-pipeline",
+            "connection": "ghc_platform_app",
+            "access": "contributor"
+          }
+        ]
+      }
+    },
+    {
+      "name": "pipeline-working-broker-1474663859-v1",
+      "start": "paused",
+      "schedule": "0 0 1 1 *",
+      "notify": "none",
+      "script": {
+        "files": [
+          "working-broker/native_github_broker.py",
+          "working-broker/broker_scope.json"
+        ],
+        "command": "cd working-broker && python3 native_github_broker.py",
         "executor": "aranarium",
         "environment_ref": "custom",
         "environment": "base",

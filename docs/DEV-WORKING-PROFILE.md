@@ -1,0 +1,65 @@
+# DEV working profile
+
+This profile prepares real changes in serhii-nochevnyi/collegium-pipeline through
+an independent, pinned GitHub App script broker. It is explicitly selected with
+`--profile working` for ticket/epic operations. The historical service profiles,
+source publisher and their admitted settings remain unchanged.
+
+Allowed changed paths:
+
+- src/collegium_pipeline/
+- tests/
+- docs/
+- README.md
+- pyproject.toml
+- uv.lock
+
+The broker permits reads of approved repository endpoints, run-owned
+collegium/<run UUID> branches, leased commits on those branches and reviewable
+PRs targeting main. It cannot merge, write main, force-push, delete branches or
+change .github/workflows/, config/, scripts/ or root .env. Repository credentials
+are provided by the platform's GitHub connection at egress; no PAT is placed in
+Vault or exported to the controller/workers. Workers retain their existing read
+repository bindings and private model connection.
+
+The profile is generated from config/dev/working-policy.json into the bundle's
+controller/working-settings.json. Its source file can change only the broker
+identity and paths within the fixed working ceiling. It cannot select another
+repository, worker, model, effort or execution authority. It omits service_test
+and uses the existing normal validation commands, quality check and PR review
+requirements. Recovery accepts only the installed, pinned profile registry;
+existing service roots retain their original admission digests.
+
+Example after the owner selects work:
+
+```sh
+uv run --locked python -m collegium_pipeline.operator start --lane ticket \
+  --profile working --input /absolute/path/task.json \
+  --receipt .local/working-start.json --wait 45
+uv run --locked python -m collegium_pipeline.operator status --lane ticket \
+  --profile working --run-id ROOT --receipt .local/working-status.json --wait 45
+```
+
+Use the same profile flag on pause/resume and Jira preview/import, or lane epic
+for a graph. Keep the profile flag on every operation for that admission.
+Equivalent console Run-now data for a read-only scope check:
+
+```json
+{"action":"working-preflight"}
+```
+
+An epic scope/Jira check is:
+
+```json
+{"action":"epic","operation":"preflight","profile":"working"}
+```
+
+Manual admission/control does not turn on paid execution. The installed profile
+keeps execution_enabled=false and broker_enabled=false; schedules remain paused.
+Actual work still requires explicit execution authorization/activation and a task
+chosen by the owner. Preparing this profile selects no pilot or Jira issue.
+
+Installation and native verification receipts will be recorded in the readiness
+report. GitHub read access and code/scope pins can be checked without a commit,
+PR or model session. Source updates use the existing authorized App publisher;
+no new product branch or task is needed for this preparation.

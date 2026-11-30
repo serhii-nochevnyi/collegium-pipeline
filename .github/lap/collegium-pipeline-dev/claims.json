@@ -18,6 +18,7 @@
   "agent/pipeline-investigation-reviewer-opus-high-v1": "agent_23b253ac08664ab8ad0c842fd0185022",
   "agent/pipeline-investigation-reviewer-opus-max-v1": "agent_2f2196cb78f646ac8d248b9fc585af07",
   "automation/pipeline-native-broker-1474663859-v1": "aut_d6b094e1b64949fca3391a72a4de8709",
+  "automation/pipeline-working-broker-1474663859-v1": "aut_9d57e0e498fd496488680586ce190f05",
   "automation/pipeline-recovery-store-v1": "aut_b7822d7fa26b46c8b0a71468a457287c",
   "automation/pipeline-native-broker-1474663859-v10": "aut_26639c7287a14e78af95ea8b441580c5",
   "automation/pipeline-epic-service-recovery-v1": "aut_303b09de641543e1b9904e7f90a947c9",

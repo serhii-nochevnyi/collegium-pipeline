@@ -104,6 +104,7 @@ def main(argv=None):
     parser.add_argument("--lane", choices=["ticket", "epic", "investigate"])
     parser.add_argument("--input", type=Path)
     parser.add_argument("--jira")
+    parser.add_argument("--profile", choices=["working"])
     parser.add_argument("--run-id")
     parser.add_argument("--receipt", required=True, type=Path)
     parser.add_argument("--wait", type=int, choices=range(0, 46), default=0, metavar="0..45")
@@ -116,6 +117,10 @@ def main(argv=None):
         event = event_for(
             args.command, args.lane, payload=payload, root=args.run_id, jira=args.jira
         )
+        if args.profile:
+            if args.lane not in {"ticket", "epic"}:
+                parser.error("--profile working applies only to ticket/epic")
+            event["profile"] = args.profile
         record = submit(http, args.receipt, args.lane, event)
     else:
         record = observe(http, args.receipt)

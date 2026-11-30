@@ -206,6 +206,42 @@ def build(config_path, integrations_path, output=None, *, profiles_dir=None):
         json.dumps(epic_settings, sort_keys=True, separators=(",", ":")),
     )
     load_config(output / "controller/epic-settings.json")
+    # Optional explicit DEV working profile; historical admissions keep their settings.
+    working_path = profiles / "working-policy.json"
+    manual_working = json.loads(working_path.read_text()) if working_path.exists() else None
+    working_settings = None
+    if manual_working is not None:
+        from collegium_pipeline.capacity import checked_paths
+
+        if (
+            config["server"] != DEV_SERVER
+            or working is not None
+            or set(manual_working) != {"name", "allowed_paths", "native_broker"}
+            or manual_working["name"] != f"pipeline-working-broker-{config['repository_id']}-v1"
+            or manual_working["native_broker"] == settings["native_broker"]
+        ):
+            raise PolicyError("Working profile needs its own explicit DEV broker")
+        checked_paths(
+            manual_working["allowed_paths"],
+            [
+                "src/collegium_pipeline/",
+                "tests/",
+                "docs/",
+                "README.md",
+                "pyproject.toml",
+                "uv.lock",
+            ],
+        )
+        working_settings = {
+            **epic_settings,
+            **{k: manual_working[k] for k in ("allowed_paths", "native_broker")},
+        }
+        write(
+            "controller/working-settings.json",
+            json.dumps(working_settings, sort_keys=True, separators=(",", ":")),
+        )
+        load_config(output / "controller/working-settings.json")
+        script_files.append("controller/working-settings.json")
     service_path = profiles / "epic-service.json"
     service = json.loads(service_path.read_text()) if service_path.exists() else None
     if service:
@@ -387,31 +423,36 @@ def build(config_path, integrations_path, output=None, *, profiles_dir=None):
             },
         ],
     }
-    if working is not None:
+    broker_working = working or manual_working
+    if broker_working is not None:
+        prefix = "working-broker/" if manual_working else "epic-broker/"
+        broker_settings = working_settings if manual_working else epic_settings
         write(
-            "epic-broker/native_github_broker.py",
+            prefix + "native_github_broker.py",
             (ROOT / "scripts/native_github_broker.py").read_text(),
         )
         write(
-            "epic-broker/broker_scope.json",
+            prefix + "broker_scope.json",
             json.dumps(
-                {k: epic_settings[k] for k in ("repository", "base_branch", "allowed_paths")},
+                {k: broker_settings[k] for k in ("repository", "base_branch", "allowed_paths")},
                 sort_keys=True,
             ),
         )
-        claims["automation/" + working["name"]] = working["native_broker"]["automation_id"]
+        claims["automation/" + broker_working["name"]] = broker_working["native_broker"][
+            "automation_id"
+        ]
         manifest["automations"].append(
             {
-                "name": working["name"],
+                "name": broker_working["name"],
                 "start": "paused",
                 "schedule": "0 0 1 1 *",
                 "notify": "none",
                 "script": {
                     "files": [
-                        "epic-broker/native_github_broker.py",
-                        "epic-broker/broker_scope.json",
+                        prefix + "native_github_broker.py",
+                        prefix + "broker_scope.json",
                     ],
-                    "command": "cd epic-broker && python3 native_github_broker.py",
+                    "command": "cd " + prefix.rstrip("/") + " && python3 native_github_broker.py",
                     "executor": "aranarium",
                     "environment_ref": "custom",
                     "environment": "base",
