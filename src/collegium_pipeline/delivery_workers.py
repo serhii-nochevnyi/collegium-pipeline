@@ -290,6 +290,22 @@ class NativeJobs:
             "acceptance_digest": task.acceptance_digest,
             "config_digest": self.journal.get(root)["config_digest"],
         }
+        if (
+            self.config.get("repository") == "pdffiller/qa-pdffiller-tests"
+            and stage == "reviewing"
+            and context.get("candidate")
+        ):
+            # Review reads the published, pinned diff; repeated source text grows
+            # both the prompt and the independent recovery snapshot needlessly.
+            import hashlib
+
+            candidate = {**context["candidate"], "payload": dict(context["candidate"]["payload"])}
+            changes = candidate["payload"].pop("changes", {})
+            candidate["payload"]["change_manifest"] = {
+                p: hashlib.sha256(t.encode()).hexdigest() if t is not None else None
+                for p, t in changes.items()
+            }
+            context = {**context, "candidate": candidate}
         packet = {
             "schema_version": "delivery-packet/v1",
             "run_id": root,

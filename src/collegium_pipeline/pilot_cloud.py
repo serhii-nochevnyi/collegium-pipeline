@@ -56,6 +56,10 @@ def run(event, root, environ, hooks, http=None):
             "drain",
         }
         or set(event) != expected
+        or (
+            operation == "recover-candidate"
+            and config["repository"] != "pdffiller/qa-pdffiller-tests"
+        )
         or config["server"] != DEV_SERVER
         or config["repository"] not in {"pdffiller/pdffiller-mcp", "pdffiller/qa-pdffiller-tests"}
         or config["repository"] != policy.get("repository", "pdffiller/pdffiller-mcp")

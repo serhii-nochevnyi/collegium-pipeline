@@ -1,6 +1,11 @@
 """Build-time packaging for the separately owned manual MCP pilot."""
 
+import base64
+import hashlib
+import io
 import json
+import zipfile
+import zlib
 from pathlib import Path
 
 from .config import load_config
@@ -163,6 +168,30 @@ def standalone(root, profiles, base_bundle, output, *, namespace="mcp"):
 
     for path in ["controller/entry.py", "controller/runtime.b64", "rules/quality.md"]:
         write(path, (base_bundle / path).read_text())
+    if namespace == "qa":
+        old = base64.b64decode((output / "controller/runtime.b64").read_text())
+        archive = io.BytesIO()
+        modules = {"candidate_artifacts.py", "candidate_recovery.py"}
+        with (
+            zipfile.ZipFile(io.BytesIO(zlib.decompress(old))) as source,
+            zipfile.ZipFile(archive, "w") as target,
+        ):
+            for info in source.infolist():
+                if info.filename.rsplit("/", 1)[-1] not in modules:
+                    target.writestr(info, source.read(info.filename))
+            for name in sorted(modules):
+                info = zipfile.ZipInfo(
+                    "collegium_pipeline/" + name, date_time=(1980, 1, 1, 0, 0, 0)
+                )
+                info.external_attr = 0o100600 << 16
+                target.writestr(info, (root / "src/collegium_pipeline" / name).read_bytes())
+        packed = zlib.compress(archive.getvalue(), 9)
+        write("controller/runtime.b64", base64.b64encode(packed).decode())
+        entry = (output / "controller/entry.py").read_text()
+        original = hashlib.sha256(old).hexdigest()
+        if entry.count(original) != 1:
+            raise PolicyError("QA runtime base digest is ambiguous")
+        write("controller/entry.py", entry.replace(original, hashlib.sha256(packed).hexdigest()))
     manifest = {
         "apiVersion": "lap.airslate.com/v1alpha1",
         "kind": "Bundle",

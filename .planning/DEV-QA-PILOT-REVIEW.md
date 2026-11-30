@@ -72,3 +72,17 @@ remote precommit run. Failed producer remains failed; usage uses its original tr
 rather than the later export turn. All later independent validation, code review,
 draft PR and exact-head CI remain mandatory. Recovery digest prevents reimport and
 state reset after publication. No merge path or scheduled start was added.
+
+## Live registry and checkpoint peak
+
+The proxy credential installed dependencies successfully (45 s), and the unchanged
+candidate passed all three gates on the offered large build size. Small is only
+512 MiB and standard 1 GiB; standard produced a concrete TypeScript heap OOM.
+Large (4 GiB) is now pinned in QA build worker dispatch and its immutable intent.
+After one target commit, checkpoint delta peak refused the next session before
+creation. The full-upload fallback handles only a signed storage-budget refusal;
+it retains the ordinary CAS, content digest and 4.5 MB guard. Temporary snapshot
+VACUUM removes free pages without touching the live journal. Published review
+context uses file hashes and the pinned checkout rather than duplicated text.
+430 tests include a real signed-handler regression proving full fallback and
+restore under the unchanged budget. No new worker, PR or merge at that cut.
