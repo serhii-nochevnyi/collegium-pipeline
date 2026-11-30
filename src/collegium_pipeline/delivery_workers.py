@@ -23,6 +23,12 @@ def validation_commands(config, *, repaired=False):
     )
 
 
+def _shutdown_service_permitted(config):
+    from .shutdown_service import permitted
+
+    return permitted(config)
+
+
 def checkout_command(config, head, *, validate=False, repaired=False, hold_seconds=0):
     # Inputs are JSON data, never interpolated as shell syntax. Runs only remotely.
     data = base64.b64encode(
@@ -98,7 +104,7 @@ print("COLLEGIUM_CHECKOUT="+json.dumps(out,sort_keys=True))
         if (
             type(hold_seconds) is not int
             or hold_seconds != 120
-            or not config.get("epic_service_test")
+            or not (config.get("epic_service_test") or _shutdown_service_permitted(config))
         ):
             raise PolicyError("Checkout hold is reserved for the fixed epic service test")
         script = script.replace("results=[]\n", "import time\ntime.sleep(120)\nresults=[]\n", 1)
@@ -200,6 +206,8 @@ class NativeJobs:
         binding = self.binding(selection)
         task = Task(**json.loads(self.journal.get(root)["task"]))
         repaired = bool(context.get("service_red"))
+        from .shutdown_service import hold
+
         checkout = checkout_command(
             self.config,
             head,
@@ -218,7 +226,7 @@ class NativeJobs:
                         else (":A", ":B")
                     )
                 }
-                else 0
+                else hold(self.config, task)
             ),
         )
         revision = {
