@@ -147,6 +147,7 @@ def _dispatch(
         "catalog-jira": {"action", "operation"},
         "prepare": {"action", "operation", "graph"},
         "import-jira": {"action", "operation", "key"},
+        "reconcile-jira": {"action", "operation", "run_id", "profile", "plan_digest", "denied_run"},
         "export-preview": {"action", "operation", "run_id", "profile"},
         "export-jira": {"action", "operation", "run_id", "profile", "plan_digest"},
         "import-decision": {"action", "operation", "decision", "profile"},
@@ -270,7 +271,7 @@ def _dispatch(
                     http,
                     state / "artifacts",
                 )
-                if operation in {"export-preview", "export-jira"}:
+                if operation in {"export-preview", "export-jira", "reconcile-jira"}:
                     from .jira_export import dispatch
 
                     return dispatch(engine, event, export_policy, journal, http, identity)

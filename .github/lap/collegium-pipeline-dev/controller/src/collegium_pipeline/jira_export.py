@@ -119,7 +119,7 @@ class Export:
             matches = self.search(spec)
             if matches:
                 found = self.verify(self.issue(matches[0]["key"]), spec, parent)
-            elif state:
+            elif state and state.get("state") != "not_started":
                 self.record["state"] = "reconciling"
                 self.save()
                 return None
@@ -212,6 +212,67 @@ class Export:
         return self.record
 
 
+def reconcile_denial(engine, event, policy, checkpoint, http, identity):
+    import json
+
+    from .decision_handoff import person_run
+
+    person_run(http, identity, event)
+    plan = preview(engine, event["run_id"], policy)
+    if event["plan_digest"] != digest(plan):
+        raise PolicyError("Denial reconciliation requires the original export plan")
+    doc = engine.load(event["run_id"])
+    record = doc.get("jira_export", {})
+    proof = record.get("refused_creates", {}).get(event["denied_run"])
+    if proof:
+        return proof
+    origin = checkpoint["identity"]
+    if (
+        origin["automation_id"] != identity["automation_id"]
+        or origin["run_id"] != event["denied_run"]
+        or checkpoint["operation"] != {"kind": "tick", "run_id": event["run_id"]}
+        or record.get("plan_digest") != digest(plan)
+    ):
+        raise PolicyError("Denied write is not the latest checkpoint origin")
+    original = {k: v for k, v in event.items() if k != "denied_run"}
+    original["operation"] = "export-jira"
+    native = person_run(http, origin, original, status="failed")
+    tail = native.get("output_tail", "")
+    prefix = "lap_mcp.HttpError: HTTP 403: "
+    lines = [line[len(prefix) :] for line in tail.splitlines() if line.startswith(prefix)]
+    if len(lines) != 1:
+        raise PolicyError("No definitive native scope refusal; keep pending intent")
+    error = json.loads(lines[0]).get("error", {})
+    if error.get("code") != -32000 or error.get("message") != (
+        'Insufficient scope for "createJiraIssue". '
+        "Re-authorize the Atlassian MCP server to grant: write:jira:agent-interface."
+    ):
+        raise PolicyError("Native failure does not prove the create was refused")
+    pending = [
+        (node, value)
+        for node, value in record.get("issues", {}).items()
+        if value.get("state") == "creating" and not value.get("id") and not value.get("key")
+    ]
+    if len(pending) != 1:
+        raise PolicyError("Scope refusal has no single pending create")
+    node, state = pending[0]
+    spec = next((s for s in plan["issues"] if s["node"] == node), None)
+    if not spec or state.get("marker") != spec["marker"]:
+        raise PolicyError("Pending create marker differs")
+    proof = {
+        "node": node,
+        "origin": origin,
+        "plan_digest": digest(plan),
+        "native_output_digest": digest(tail),
+        "reason": "native_oauth_scope_refused",
+    }
+    record.setdefault("refused_creates", {})[event["denied_run"]] = proof
+    state["state"] = "not_started"
+    engine.save(event["run_id"], doc)
+    engine.journal.checkpoint({"kind": "tick", "run_id": event["run_id"]})
+    return proof
+
+
 def dispatch(engine, event, policy, journal, http, identity):
     import json
 
@@ -221,7 +282,12 @@ def dispatch(engine, event, policy, journal, http, identity):
         raise PolicyError("Jira export requires its installed working policy")
     root = event["run_id"]
     plan = preview(engine, root, policy)
-    if event["operation"] == "export-preview":
+    if event["operation"] == "reconcile-jira":
+        _, checkpoint = journal.before_effect.__self__.checkpoints.get()
+        value = {
+            "refused_create": reconcile_denial(engine, event, policy, checkpoint, http, identity)
+        }
+    elif event["operation"] == "export-preview":
         value = {"plan": plan, "plan_digest": digest(plan)}
     else:
         from lap_mcp import connection
