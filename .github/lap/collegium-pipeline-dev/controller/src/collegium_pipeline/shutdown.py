@@ -68,7 +68,6 @@ def run(journal, config, http, artifacts, root, mode, *, engine=None):
     journal.checkpoint({"kind": "tick", "run_id": root})
     capacity = Capacity(journal, config)
     results = {}
-    child_delta = 0
     for owner in owners:
         chosen = requested(journal, owner)["mode"]
         if chosen == "cancel":
@@ -106,12 +105,19 @@ def run(journal, config, http, artifacts, root, mode, *, engine=None):
                 if drained["tokens"] > applied:
                     delta = drained["tokens"] - applied
                     d["tokens"] += delta
-                    if doc and owner != root:
-                        child_delta += delta
                     d["unaccepted_tokens"] = drained["tokens"]
-                    journal.connection.execute(
-                        "UPDATE deliveries SET document=? WHERE run_id=?", (json.dumps(d), owner)
-                    )
+                    with journal.transaction():
+                        journal.connection.execute(
+                            "UPDATE deliveries SET document=? WHERE run_id=?",
+                            (json.dumps(d), owner),
+                        )
+                        if doc and owner != root:
+                            doc["tokens"] += delta
+                            engine.save(root, doc)
+        if doc and owner == root:
+            doc["tokens"] += drained["tokens"] - doc.get("drained_tokens", 0)
+            doc["drained_tokens"] = drained["tokens"]
+            engine.save(root, doc)
         results[owner] = value
     result = results[root]
     if doc:
@@ -126,10 +132,6 @@ def run(journal, config, http, artifacts, root, mode, *, engine=None):
         doc.update(state=result["state"], shutdown=result)
         for node in doc["nodes"].values():
             node.update(state=results[node["run_id"]]["state"], reason="manual_shutdown")
-        doc["tokens"] += (
-            child_delta + results[root]["discarded_tokens"] - doc.get("drained_tokens", 0)
-        )
-        doc["drained_tokens"] = results[root]["discarded_tokens"]
         engine.save(root, doc)
         if snapshot(journal, root) != result:
             journal.record(root, "manual_shutdown_result", result)
