@@ -52,7 +52,7 @@ claim. `Partial` and `Deferred` retain real gaps in the full specification.
 | A17 | Contract: strict schemas, immutable scope/config and explicit coordinator write gates treat issue/tool text as data. | A comprehensive adversarial prompt-injection campaign remains deferred. |
 | A18 | DEV live repeated manual admission/status retains canonical roots and investigation sessions; service commit/PR receipt counts remain exact. | Wider completed-run/recovery replay campaigns remain next-iteration work. |
 | A19 | DEV live read-only preflights verify Vault control access, worker pins, App broker, Jira and permitted MCP schemas without paid agents. | No external production database capability is claimed. |
-| A20 | Partial: actual combined isolated head passes independent validation/review and green CI, not just child merges. | General final product epic PR creation/merge workflow is not implemented; the service CI probe was closed unmerged. |
+| A20 | DEV live: accepted combined head is published as final PR19; its own PR/head-bound workflow is green and native v21 records ready_for_acceptance. Re-entry retains one PR; it remains open/unmerged. | The installed policy uses an isolated service target. Product integration/target configuration and owner acceptance remain explicit; automatic final merge is not granted. |
 
 ## Remaining work, in order
 
@@ -63,7 +63,7 @@ claim. `Partial` and `Deferred` retain real gaps in the full specification.
    allowlists when requested. Approved graph → Jira export with stable markers,
    parents, dependencies and repeated native execution is verified in the service
    project; it does not authorize product tasks or status transitions.
-3. Complete general epic integration/final PR policy, public cancel/drain/retry,
+3. Configure product epic integration/final PR targets when requested; complete public cancel/drain/retry,
    and repository-specific external/manual review configuration as needed.
 4. Before unattended/multiple-writer use, choose the durable database strategy and
    implement/prove its transactional semantics, webhook inbox and operational

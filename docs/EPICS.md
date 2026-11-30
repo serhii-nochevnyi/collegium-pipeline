@@ -170,3 +170,25 @@ then atomically admits the canonical epic/children paused with source provenance
 Repeat imports retain IDs and do not override a later pause choice. This grants
 no execution/merge authority and creates no Jira issues.
 See [decision handoff](DEV-DECISION-HANDOFF.md) for the standard remote client.
+
+## Final PR after combined integration
+
+An installed final-PR policy separates the integration ref (where accepted child
+PRs are merged) from the target ref. The finalizer preserves the integrated commit
+as the final run-owned branch head; it creates no new candidate commit and never
+merges the final PR. The policy binds epic/root, repository, accepted head,
+source/target refs, target revision, allowed paths and a pinned App publication
+broker. This service policy targets an isolated acceptance ref, not main.
+
+The final stage rechecks child merge containment, independent accepted combined
+validation/review, source/target refs and the claimed diff. It then opens one
+reviewable PR through the durable broker. Only checks tied to this PR's own
+pull_request workflow/check suite and exact head can finish it. A green child CI
+on the same SHA is insufficient. Fresh ref/head/base/mergeability checks precede
+ready_for_acceptance; delivered remains false until separate owner acceptance.
+
+For configured policies it follows integrated CI in the scheduler; manual
+final-pr --lane epic --profile working --run-id ROOT invokes the same stage.
+The existing isolated working service exposes mode final-pr. The final stage
+reuses accepted work and never recalibrates model effort. Wider product target
+configuration/activation remains explicit and is not selected by a service test.

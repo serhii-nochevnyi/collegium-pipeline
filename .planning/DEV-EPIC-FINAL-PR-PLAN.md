@@ -21,3 +21,7 @@ read-only DEV/PROD isolation. Preserve prior receipts and Jira test issues.
 Runtime packaging may need more space: compress the whole deterministic stored
 ZIP with bounded zlib, preserving exact module bytes and zipimport. Keep the
 256000 byte code.files limit and existing archive integrity/member/size checks.
+
+Service acceptance complete on installed v21: final PR19, own exact-head CI green,
+ready_for_acceptance and delivered=false; original child workers retained. New
+product configuration and final merge are not authorized by this service test.

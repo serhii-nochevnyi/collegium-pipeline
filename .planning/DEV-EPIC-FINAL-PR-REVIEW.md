@@ -15,4 +15,4 @@ limit stays256000; source mirrors are not required to execute.
 Focused tests: normal final publication/repeat retains one PR and all identities;
 old child CI cannot accept the final PR; missing accepted review refuses writes.
 Existing packaging, cloud/service and working-profile checks are being run.
-Live results and remaining limitations will be recorded after installation.
+Installed v21 native service passed: PR19, own workflow46413333452 green at exact head; one PR for the run branch. Existing18 sessions/token accounting unchanged. All14DEV/27PROD remain paused. An extra read-only diagnostic replay failed with executor_lost and is retained, not claimed as a successful repeat.

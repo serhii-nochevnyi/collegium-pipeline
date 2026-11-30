@@ -1,13 +1,15 @@
 # Готовність DEV-конвеєра — 30 листопада 2026
 
 Базові службові сценарії, робочий профіль і ручне керування перевірено.
-Встановлені контролер та investigate v20, runtime із
-commit 6f370589fb7df527225aef6681a50a0e8f21f8ad.
-[CI зелений: 397 тестів й Ruff](https://github.com/serhii-nochevnyi/collegium-pipeline/actions/runs/46407549136).
-DEV bundle керує десятьма автоматизаціями; всього у проєкті 13, усі paused.
+Встановлені контролер та investigate v21, runtime із
+commit 18c0902193a20b43133ccb33e72b1cfb96e811e8.
+[CI зелений: 399 тестів й Ruff](https://github.com/serhii-nochevnyi/collegium-pipeline/actions/runs/46412585581).
+DEV bundle керує одинадцятьма автоматизаціями; всього у проєкті 14, усі paused.
 Документаційні source-оновлення після цього commit не змінюють runtime.
 
 Jira export затвердженого графа перевірено наживо: SNTEST1-250 (Epic), SNTEST1-251 (A), SNTEST1-252 (B), один зв’язок A blocks B. Окремий повтор повернув ті самі ID; Jira підтвердила відсутність дублів. Деталі: [DEV-JIRA-EXPORT.md](DEV-JIRA-EXPORT.md).
+
+Фінальний службовий PR епіка також перевірено: [PR19](https://github.com/serhii-nochevnyi/collegium-pipeline/pull/19), власний CI зелений, `ready_for_acceptance`; PR відкритий без merge. [Доказ](DEV-EPIC-FINAL-PR.md).
 
 | Сценарій | Перевірений результат |
 |---|---|
@@ -86,8 +88,7 @@ C на базі обох merged-залежностей. Три зелені до
 [Матриця A01–A20 і всіх шести implementation slices](DEV-PLAN-ACCEPTANCE.md)
 фіксує межу готовності: **базовий DEV-контур перевірено й залишено paused**.
 Повна продуктова специфікація має відкриті вимоги: Jira workflow projection,
-загальний фінальний
-PR епіка, публічне cancel/drain, multi-writer database/webhook semantics і частину
+продуктова конфігурація фінального PR епіка, публічне cancel/drain, multi-writer database/webhook semantics і частину
 операційних політик. Вони не позначені виконаними службовими тестами. Пілот та
 активація залишаються окремими рішеннями власника.
 

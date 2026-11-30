@@ -1,3 +1,33 @@
+# Current DEV final epic PR — verified 2026-11-30
+
+Installed controller/investigate v21, runtime18c0902193a20b43133ccb33e72b1cfb96e811e8,
+CI46412585581 GREEN399/Ruff. Exact installation claim/apply SHA
+ a629e64f3ec543543f21f3c58a68672a6e591a4ca93782472313da874a0e5439.
+New paused final broker aut_21f4a23d25184e98b68b26a1c036385a claimed, no duplicate.
+Eleven managed code sets match. Whole-ZIP bounded compression preserves source
+bytes and the unchanged256000 code.files guard; old ZIP fixtures still load.
+
+Accepted working service root8049688e-6092-4335-89fa-b9caa657d3ad (A17/B16/C18)
+retains combined008aa0061aa01cd3595001b55c8542571ad108f1 and original18 workers /
+1950673tokens. Final PR19 open/non-draft/unmerged, run-owned root branch to isolated
+collegium/2a4a5d10-17ca-4171-ae2d-2a54b7c49d52 at original e4c99f... seed.
+Diff exactly3 child fixture files. Own PR/head CI46413333452/job141829615754 GREEN381/Ruff.
+Native run_7678bacc34034a5585ac3d76f36a0379 waiting_final_pr_ci →
+run_e1807161254047fd83cdd67c8418b1b8 ready_for_acceptance; same PR/node/head.
+Commit receipts3, PR receipts4 inclfinal; delivered=false; main unchanged.
+Extra diagnostic replay failed on executor_lost read; preserve failure, do not
+count it as successful repeat or replace accepted evidence. No duplicate PR.
+
+14DEV/27PROD paused,18private pins each, historical broker/settings pins and PROD
+runtime unchanged. No new paid worker turn, effort retest, pilot or Jira write.
+Core final stage and service A20 verified; product rollout/target policies,
+cancel/drain and distributed DB/webhook semantics remain full-spec work.
+Proof docs/DEV-EPIC-FINAL-PR.md and reports/dev-epic-final-pr-verification.json.
+Frozen receipts/source batches append-only. Source50 resumed from broker_not_started
+after connectivity outage; no local commits/branches/worktrees/reset.
+
+--- Earlier acceptance history follows ---
+
 # Current DEV approved graph → Jira — verified 2026-11-30
 
 Runtime6f370589fb7df527225aef6681a50a0e8f21f8ad / CI46407549136 GREEN397/Ruff;

@@ -27,7 +27,9 @@ checks. This iteration prioritizes basic user flows and a usable conveyor.
     its sealed graph into paused working delivery with stable receipt/root IDs.
 11. [x] Export an approved service graph to Jira Epic/Tasks/dependency through
     the installed DEV bundle; repeat with stable IDs and no duplicates.
-12. [ ] Choose/activate the product pilot only when the owner asks.
+12. [x] Publish the accepted integrated service epic as final PR19; verify its
+    own exact-head PR CI and keep it open/unmerged with stable identity.
+13. [ ] Choose/activate the product pilot only when the owner asks.
 
 Next iteration: deeper interruption, busy-message, race, limit and drift scenarios.
 Keep existing quality/credential/scope gates; do not spend this iteration expanding
