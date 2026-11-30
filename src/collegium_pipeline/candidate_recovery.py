@@ -67,6 +67,7 @@ def check_receipt(http, policy, config, envelope, base, remote_run):
         != [
             {
                 "type": "github_repository",
+                "connection": config["github_connection_id"],
                 "url": "https://github.com/" + config["repository"],
                 "access": "read",
             }

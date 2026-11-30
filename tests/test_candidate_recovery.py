@@ -56,6 +56,7 @@ class CandidateRecoveryTests(unittest.TestCase):
         files = {"registry-check/entry.py": "reviewed"}
         c = {
             "project_id": "p",
+            "github_connection_id": "ghc_test",
             "repository": "pdffiller/qa-pdffiller-tests",
             "validation_commands": [["node", "--test"]],
         }
@@ -71,6 +72,7 @@ class CandidateRecoveryTests(unittest.TestCase):
                 "repositories": [
                     {
                         "type": "github_repository",
+                        "connection": "ghc_test",
                         "url": "https://github.com/" + c["repository"],
                         "access": "read",
                     }
