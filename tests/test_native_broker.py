@@ -274,3 +274,31 @@ class NativeTransportTests(unittest.TestCase):
         )
         self.assertEqual(result["id"], 123)
         self.assertEqual(self.platform.requests["1"]["payload"], payload)
+
+    def test_frozen_draft_correction_passes_the_complete_scope_gate(self):
+        script = (
+            Path(__file__).resolve().parents[1] / "scripts/native_github_broker.py"
+        ).read_text()
+        legacy = script.replace('        draft = scope.get("pr_draft", False)\n', "").replace(
+            'or payload.get("draft") is not draft:', 'or payload.get("draft") is not False:'
+        )
+        scope = {k: self.config[k] for k in ("repository", "base_branch", "allowed_paths")}
+        files = {
+            "broker/native_github_broker.py": legacy,
+            "broker/broker_scope.json": json.dumps(scope, sort_keys=True),
+        }
+        self.config["native_broker"]["approved_digest"] = binding_digest(
+            self.platform.row, {"current": {"files": files}}
+        )
+        self.config["pr_draft"] = True
+        self.platform.code = {
+            "current": {
+                "files": {
+                    "broker/native_github_broker.py": script,
+                    "broker/broker_scope.json": json.dumps(
+                        {**scope, "pr_draft": True}, sort_keys=True
+                    ),
+                }
+            }
+        }
+        self.assertEqual(self.transport.scope()["kind"], "github_app")

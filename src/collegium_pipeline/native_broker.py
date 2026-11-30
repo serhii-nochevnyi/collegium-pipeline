@@ -121,7 +121,10 @@ class ScriptTransport:
         if len(scope_files) != 1:
             raise PolicyError("Native broker needs one unambiguous pinned scope file")
         scope = json.loads(code["current"]["files"][scope_files[0]])
-        if scope != {k: self.config[k] for k in ("repository", "base_branch", "allowed_paths")}:
+        expected_scope = {k: self.config[k] for k in ("repository", "base_branch", "allowed_paths")}
+        if self.config.get("pr_draft"):
+            expected_scope["pr_draft"] = True
+        if scope != expected_scope:
             raise PolicyError("Native broker path/branch policy differs")
         # Connection kind is checked through the authoritative project connection list.
         connections, _ = self.http.request(
