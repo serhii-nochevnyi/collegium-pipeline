@@ -416,6 +416,7 @@ def cloud_fence(
                     data.get("action") == "working-service"
                     and data.get("mode") in {"run", "finalize"}
                 )
+                or (data.get("action") == "mcp-pilot" and data.get("operation") not in {"status"})
                 or (
                     data.get("action") == "ticket"
                     and data.get("operation") not in {"status", "preview-jira"}

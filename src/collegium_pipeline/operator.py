@@ -69,15 +69,21 @@ def event_for(command, lane, *, payload=None, root=None, jira=None, profile=None
         event = {"action": lane, "operation": command, "run_id": root, "source_id": source_id}
     elif source_id:
         raise PolicyError("Source ID applies only to evidence")
-    elif command == "start":
+    elif command in {"start", "prepare"}:
         if jira and lane in {"ticket", "epic"} and payload is None:
-            event = {"action": lane, "operation": "import-jira", "key": jira}
+            event = {
+                "action": lane,
+                "operation": "start-jira"
+                if command == "start" and lane == "ticket"
+                else "import-jira",
+                "key": jira,
+            }
         else:
             if payload is None or jira or root:
                 raise PolicyError("Start needs one snapshot file or a Jira key")
             event = {
                 "action": lane,
-                "operation": "prepare",
+                "operation": "start" if command == "start" and lane == "ticket" else "prepare",
                 {"ticket": "task", "epic": "graph", "investigate": "intake"}[lane]: payload,
             }
     elif command == "preview":
@@ -170,6 +176,7 @@ def main(argv=None):
         "command",
         choices=[
             "start",
+            "prepare",
             "preview",
             "status",
             "pause",

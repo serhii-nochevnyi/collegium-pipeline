@@ -148,3 +148,8 @@ root/child IDs та provenance. Сім початкових сесій і1089849
 усі13 DEV/27 PROD автоматизацій paused. Машинний доказ:
 reports/dev-decision-handoff-verification.json. Jira export цього затвердженого
 графа згодом закрито службовим сценарієм v20: [доказ](DEV-JIRA-EXPORT.md).
+
+
+## Перший реальний пілот PDF-16315
+
+[Пілот](DEV-MCP-PILOT.md) завершено до відкритого [PR357](https://github.com/pdffiller/pdffiller-mcp/pull/357) із зеленим CI та незалежним рев’ю. Окремий DEV-проєкт `pdffiller-mcp-dev` використовує shared LiteLLM; bundle встановлено. Всі автоматизації paused. Merge, публікація ADR у main, fresh-main перевірка та Jira Done залишаються окремою незавершеною межею прийняття.

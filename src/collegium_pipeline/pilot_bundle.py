@@ -41,6 +41,7 @@ def add_pilot(root, profiles, output, manifest, claims, write, data, *, project_
         manifest["automations"].append(
             {
                 "name": name,
+                **({"limits": {"attempt_seconds": 4200}} if aid == owner else {}),
                 "start": "paused",
                 "schedule": "0 0 1 1 *",
                 "notify": "none",

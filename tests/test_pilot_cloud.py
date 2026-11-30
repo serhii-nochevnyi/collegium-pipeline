@@ -36,12 +36,15 @@ class PilotTests(unittest.TestCase):
                 patch("collegium_pipeline.pilot_cloud.person_run"),
                 patch("collegium_pipeline.pilot_cloud.Checkpoints"),
                 patch("collegium_pipeline.pilot_cloud.WriteAhead"),
+                patch("collegium_pipeline.pilot_cloud.NativeGithubApp"),
+                patch("collegium_pipeline.pilot_cloud.reconcile_existing"),
+                patch("collegium_pipeline.manual_delivery.drive") as drive,
             ):
                 values = []
-                for _ in range(2):
+                for operation in ("prepare", "start"):
                     with contextlib.redirect_stdout(io.StringIO()) as out:
                         run(
-                            {"action": "mcp-pilot", "operation": "prepare", "task": asdict(task)},
+                            {"action": "mcp-pilot", "operation": operation, "task": asdict(task)},
                             root,
                             environ,
                             f.hooks,
@@ -51,6 +54,7 @@ class PilotTests(unittest.TestCase):
                         json.loads(out.getvalue().split("COLLEGIUM_MCP_PILOT_RESULT=")[1])
                     )
                 self.assertEqual(values[0]["run_id"], values[1]["run_id"])
+                drive.assert_called_once()
                 self.assertEqual(values[0]["state"], "queued")
                 self.assertEqual(values[0]["workers"], [])
                 self.assertFalse(values[0]["default_branch_publication_verified"])

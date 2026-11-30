@@ -1524,3 +1524,16 @@ Active owned interrupt, late-result discard and accounting are contract-tested;
 no paid live interruption/fault/effort campaign. Final accounting/status refinement
 and installation proof tracked in reports/dev-cancel-drain-verification.json.
 14DEV/27PROD paused,18privatepins each; no product pilot or new delivery PR/Jira issue.
+
+
+### 2026-11-30 — first real MCP pilot, separate DEV project
+
+PDF-16315 reached reviewed green PR357 in pdffiller/pdffiller-mcp through the
+installed separate pdffiller-mcp-dev bundle/controller v3, shared platform/litellm.
+Root5088ed36-c33c-4df8-a141-1653d1ae8356, head a2d9b85e0082726880dc2eb34eff297682054f78;
+5 accepted independent-role sessions, document validation/review pass, exact-head
+GitHub check green. Three documentation paths only; 73 relative links verified,
+ADR decision body matches accepted local ADR-037. PR open/unmerged, target main
+unchanged. 3 new-project and17 original DEV automations paused, workers idle.
+Main publication/fresh-main acceptance/Jira Done/downstream unblock remain pending
+human merge. See docs/DEV-MCP-PILOT.md and reports/dev-mcp-pilot-verification.json.

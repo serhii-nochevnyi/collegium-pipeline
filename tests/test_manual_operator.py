@@ -100,6 +100,26 @@ class ManualOperatorTests(unittest.TestCase):
             submit(http, receipt, "ticket", event)
         self.assertEqual(sum(c.args[0] == "POST" for c in http.request.call_args_list), 1)
 
+    def test_start_dispatches_remote_loop_and_prepare_stays_admission_only(self):
+        from collegium_pipeline.credentials import DEV_SERVER
+
+        self.config["server"] = DEV_SERVER
+        self.fixture.http.request.return_value = ({"status": "paused"}, None)
+        with (
+            patch("collegium_pipeline.decision_handoff.person_run") as person,
+            patch("collegium_pipeline.recovery.reconcile_existing"),
+            patch("collegium_pipeline.manual_delivery.drive") as drive,
+            patch("collegium_pipeline.native_broker.NativeGithubApp"),
+        ):
+            started = self.call("start", task=self.task)
+        person.assert_called_once()
+        drive.assert_called_once()
+        self.assertEqual(drive.call_args.args[2], started["run_id"])
+        self.assertEqual(self.call("prepare", task=self.task)["run_id"], started["run_id"])
+        self.assertEqual(event_for("start", "ticket", payload=self.task)["operation"], "start")
+        self.assertEqual(event_for("prepare", "ticket", payload=self.task)["operation"], "prepare")
+        self.assertEqual(event_for("start", "ticket", jira="PDF-1")["operation"], "start-jira")
+
     def test_all_lanes_use_canonical_events_without_live_or_authority_overrides(self):
         for lane in ("ticket", "epic", "investigate"):
             self.assertEqual(

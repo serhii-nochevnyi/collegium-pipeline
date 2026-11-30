@@ -1,0 +1,39 @@
+import contextlib
+import io
+import unittest
+
+from collegium_pipeline.manual_delivery import drive
+
+
+class ManualDeliveryTests(unittest.TestCase):
+    def test_one_call_drives_real_stages_repairs_and_green_without_merge(self):
+        from test_delivery import DeliveryTests
+
+        f = DeliveryTests()
+        f.setUp()
+        self.addCleanup(f.tearDown)
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            result = drive(f.driver, f.journal, f.run, pause=lambda _: None)
+        self.assertEqual(result["state"], "ready_for_acceptance")
+        self.assertEqual(result["ci"]["state"], "green")
+        self.assertEqual(result["cycle"], 1)
+        self.assertEqual(result["quality"]["review"]["verdict"], "pass")
+        self.assertFalse(result["delivered"])
+        self.assertNotIn("merge", [op for op, _ in f.github.writes])
+        writes = len(f.github.writes)
+        with contextlib.redirect_stdout(io.StringIO()):
+            repeated = drive(f.driver, f.journal, f.run, pause=lambda _: None)
+        self.assertEqual(repeated["run_id"], result["run_id"])
+        self.assertEqual(len(f.github.writes), writes)
+        self.assertIn('"state": "waiting_ci"', out.getvalue())
+
+    def test_paused_admission_is_not_dispatched(self):
+        from test_delivery import DeliveryTests
+
+        f = DeliveryTests()
+        f.setUp()
+        self.addCleanup(f.tearDown)
+        f.journal.record(f.run, "manual_pause", {"paused": True})
+        result = drive(f.driver, f.journal, f.run, pause=lambda _: self.fail("Must not poll"))
+        self.assertTrue(result["paused"])
+        self.assertEqual(f.github.writes, [])

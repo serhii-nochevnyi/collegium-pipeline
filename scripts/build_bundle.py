@@ -431,6 +431,7 @@ def build(config_path, integrations_path, output=None, *, profiles_dir=None):
         "automations": [
             {
                 "name": "pipeline-controller",
+                "limits": {"attempt_seconds": 4200},
                 "start": "paused",
                 "schedule": "*/5 * * * *",
                 "notify": "failures",
