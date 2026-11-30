@@ -499,10 +499,10 @@ def retire_legacy(journal, legacy, http, state):
     }
 
 
-def run(event, state, config, environ, http, hooks, *, legacy=None):
+def run(event, state, config, environ, http, hooks, *, legacy=None, final_policy=None):
     guard = {}
     try:
-        return _run(event, state, config, environ, http, hooks, guard, legacy)
+        return _run(event, state, config, environ, http, hooks, guard, legacy, final_policy)
     finally:
         if not guard.get("fenced") and event.get("mode") not in {"preflight", "inspect"}:
             try:
@@ -519,9 +519,10 @@ def run(event, state, config, environ, http, hooks, *, legacy=None):
                 hooks["save_receipt"](target, identity)
 
 
-def _run(event, state, config, environ, http, hooks, guard, legacy):
+def _run(event, state, config, environ, http, hooks, guard, legacy, final_policy=None):
     if set(event) != {"action", "mode"} or event.get("mode") not in {
         "preflight",
+        "final-pr",
         "run",
         "inspect",
         "crash",
@@ -623,9 +624,25 @@ def _run(event, state, config, environ, http, hooks, guard, legacy):
                     lambda root: NativeGithubApp(scoped, http, journal, root),
                     http,
                     state / "artifacts",
+                    final_policy=final_policy,
                 )
                 root = engine.admit(graph(scoped))["run_id"]
                 verified_base = baseline(engine, root, key)
+                if event["mode"] == "final-pr" or (
+                    event["mode"] == "run" and final_policy and engine.load(root)["review"]
+                ):
+                    from .decision_handoff import person_run
+                    from .epic_final_pr import publish
+
+                    if not final_policy:
+                        raise PolicyError("No installed final epic publication policy")
+                    person_run(http, identity, event)
+                    publish(engine, root, final_policy)
+                    print(
+                        "COLLEGIUM_EPIC_SERVICE_RESULT=" + json.dumps(inspect(engine, root)),
+                        flush=True,
+                    )
+                    return 0
                 if event["mode"] == "retry-validation-scope":
                     retry_validation_scope(engine, root)
                     journal.checkpoint({"kind": "tick", "run_id": root})

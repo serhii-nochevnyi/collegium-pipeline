@@ -146,7 +146,9 @@ class BundleTests(unittest.TestCase):
             target.write_bytes((self.path / name).read_bytes())
         self.assertFalse((job / "controller/src").exists())
         archive = job / "controller/runtime.b64"
-        with zipfile.ZipFile(io.BytesIO(base64.b64decode(archive.read_bytes()))) as zipped:
+        with zipfile.ZipFile(
+            io.BytesIO(__import__("zlib").decompress(base64.b64decode(archive.read_bytes())))
+        ) as zipped:
             self.assertEqual(
                 zipped.read("collegium_pipeline/epics.py"),
                 (ROOT / "src/collegium_pipeline/epics.py").read_bytes(),

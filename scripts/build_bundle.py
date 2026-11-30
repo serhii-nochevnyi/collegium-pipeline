@@ -7,6 +7,7 @@ import hashlib
 import io
 import json
 import zipfile
+import zlib
 from pathlib import Path
 
 from collegium_pipeline.config import load_config
@@ -140,9 +141,7 @@ def build(config_path, integrations_path, output=None, *, profiles_dir=None):
     }
     if not (profiles / "jira-export.json").exists():
         local_only.add("jira_export.py")
-    with zipfile.ZipFile(
-        runtime, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=9
-    ) as archive:
+    with zipfile.ZipFile(runtime, "w", compression=zipfile.ZIP_STORED) as archive:
         for source in sorted((ROOT / "src/collegium_pipeline").glob("*.py")):
             name = "controller/src/collegium_pipeline/" + source.name
             if source.name in local_only:
@@ -152,10 +151,10 @@ def build(config_path, integrations_path, output=None, *, profiles_dir=None):
             member = zipfile.ZipInfo(
                 "collegium_pipeline/" + source.name, date_time=(1980, 1, 1, 0, 0, 0)
             )
-            member.compress_type = zipfile.ZIP_DEFLATED
+            member.compress_type = zipfile.ZIP_STORED
             member.external_attr = 0o100600 << 16
-            archive.writestr(member, source.read_bytes(), compresslevel=9)
-    runtime_bytes = runtime.getvalue()
+            archive.writestr(member, source.read_bytes())
+    runtime_bytes = zlib.compress(runtime.getvalue(), 9)
     write("controller/runtime.b64", base64.b64encode(runtime_bytes).decode())
     write(
         "controller/entry.py",
@@ -165,7 +164,8 @@ def build(config_path, integrations_path, output=None, *, profiles_dir=None):
             '_BUNDLE_RUNTIME_SHA256 = ""',
             '_BUNDLE_RUNTIME_SHA256 = "' + hashlib.sha256(runtime_bytes).hexdigest() + '"',
             1,
-        ),
+        )
+        .replace('_BUNDLE_RUNTIME_ENCODING = "zip"', '_BUNDLE_RUNTIME_ENCODING = "zlib-zip"', 1),
     )
     settings = {
         **config,
@@ -298,6 +298,11 @@ def build(config_path, integrations_path, output=None, *, profiles_dir=None):
             write("controller/epic-service-v1-settings.json", archived.read_text())
             load_config(output / "controller/epic-service-v1-settings.json")
             script_files.append("controller/epic-service-v1-settings.json")
+    final_path = profiles / "epic-final-pr.json"
+    final_policy = json.loads(final_path.read_text()) if final_path.exists() else None
+    if final_policy:
+        write("controller/epic-final-pr.json", final_path.read_text())
+        script_files.append("controller/epic-final-pr.json")
     jira_export_path = profiles / "jira-export.json"
     if jira_export_path.exists():
         write("controller/jira-export.json", jira_export_path.read_text())
@@ -617,6 +622,62 @@ def build(config_path, integrations_path, output=None, *, profiles_dir=None):
                     },
                 }
             )
+    if final_policy:
+        prefix = "epic-final-broker/"
+        for filename in ("native_github_broker.py", "epic_final_broker.py"):
+            write(prefix + filename, (ROOT / "scripts" / filename).read_text())
+        write(
+            prefix + "broker_scope.json",
+            json.dumps(
+                {k: final_policy[k] for k in ("repository", "base_branch", "allowed_paths")},
+                sort_keys=True,
+            ),
+        )
+        write(
+            prefix + "final_scope.json",
+            json.dumps(
+                {
+                    k: v
+                    for k, v in final_policy.items()
+                    if k not in {"native_broker", "broker_name"}
+                },
+                sort_keys=True,
+            ),
+        )
+        claims["automation/" + final_policy["broker_name"]] = final_policy["native_broker"][
+            "automation_id"
+        ]
+        manifest["automations"].append(
+            {
+                "name": final_policy["broker_name"],
+                "start": "paused",
+                "schedule": "0 0 1 1 *",
+                "notify": "none",
+                "script": {
+                    "files": [
+                        prefix + n
+                        for n in (
+                            "native_github_broker.py",
+                            "epic_final_broker.py",
+                            "broker_scope.json",
+                            "final_scope.json",
+                        )
+                    ],
+                    "command": "cd epic-final-broker && python3 epic_final_broker.py",
+                    "executor": "aranarium",
+                    "environment_ref": "custom",
+                    "environment": "base",
+                    "size": "small",
+                    "repositories": [
+                        {
+                            "url": "https://github.com/" + config["repository"],
+                            "connection": config["github_connection_id"],
+                            "access": "contributor",
+                        }
+                    ],
+                },
+            }
+        )
     if working_epic_spec:
         from collegium_pipeline.working_epic import broker_policy
 
