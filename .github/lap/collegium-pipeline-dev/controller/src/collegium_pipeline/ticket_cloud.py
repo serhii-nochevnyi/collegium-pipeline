@@ -181,7 +181,13 @@ def dispatch(event, state, config, environ, http, hooks, *, profiles=None, jira_
                     )
                 if operation != "status":
                     journal.checkpoint({"kind": "tick", "run_id": root})
-                print("COLLEGIUM_TICKET_RESULT=" + json.dumps(status(journal, root, execution)))
+                result = status(journal, root, execution)
+                print("COLLEGIUM_TICKET_RESULT=" + json.dumps(result))
+                if operation in {"start", "start-jira"} and result["state"] in {
+                    "blocked",
+                    "failed",
+                }:
+                    return 2
             finally:
                 journal.close()
     finally:
