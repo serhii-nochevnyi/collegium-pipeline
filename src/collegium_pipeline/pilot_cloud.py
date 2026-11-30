@@ -38,11 +38,23 @@ def run(event, root, environ, hooks, http=None):
     policy = json.loads((root / "policy.json").read_text())
     operation = event.get("operation")
     expected = {"action", "operation", "task" if operation in {"prepare", "start"} else "run_id"}
-    if operation == "resume":
+    if operation in {"resume", "recover-candidate"}:
         expected.add("max_total_tokens")
+    if operation == "recover-candidate":
+        expected.update({"candidate", "check_run"})
     if (
         event.get("action") != "mcp-pilot"
-        or operation not in {"prepare", "start", "resume", "status", "tick", "cancel", "drain"}
+        or operation
+        not in {
+            "prepare",
+            "start",
+            "resume",
+            "recover-candidate",
+            "status",
+            "tick",
+            "cancel",
+            "drain",
+        }
         or set(event) != expected
         or config["server"] != DEV_SERVER
         or config["repository"] not in {"pdffiller/pdffiller-mcp", "pdffiller/qa-pdffiller-tests"}
@@ -117,7 +129,7 @@ def run(event, root, environ, hooks, http=None):
                     task = Task(**json.loads(journal.get(run_id)["task"]))
                     check_task(task, policy, scoped)
                     status(journal, run_id, scoped)
-                if operation == "resume":
+                if operation in {"resume", "recover-candidate"}:
                     budget = event["max_total_tokens"]
                     if type(budget) is not int or not config[
                         "max_total_tokens"
@@ -132,7 +144,7 @@ def run(event, root, environ, hooks, http=None):
                             "reason": "Owner-authorized continuation of the same pilot admission",
                         },
                     )
-                if operation in {"tick", "start", "resume"}:
+                if operation in {"tick", "start", "resume", "recover-candidate"}:
                     reconcile_existing(
                         scoped, journal, http, NativeGithubApp(scoped, http, journal, run_id)
                     )
@@ -145,7 +157,11 @@ def run(event, root, environ, hooks, http=None):
                     )
                     if operation == "resume":
                         driver.retry_failed_execution(run_id)
-                    if operation in {"start", "resume"}:
+                    if operation == "recover-candidate":
+                        from .candidate_recovery import recover
+
+                        recover(driver, run_id, event, policy, identity)
+                    if operation in {"start", "resume", "recover-candidate"}:
                         from .control_plane import channel
                         from .manual_delivery import drive
 
@@ -198,7 +214,10 @@ def run(event, root, environ, hooks, http=None):
                     default_branch_publication_verified=False,
                 )
                 print("COLLEGIUM_MCP_PILOT_RESULT=" + json.dumps(result), flush=True)
-                if operation in {"start", "resume"} and result["state"] in {"blocked", "failed"}:
+                if operation in {"start", "resume", "recover-candidate"} and result["state"] in {
+                    "blocked",
+                    "failed",
+                }:
                     return 2
             finally:
                 journal.close()

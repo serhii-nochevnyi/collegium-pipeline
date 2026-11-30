@@ -594,9 +594,17 @@ class Delivery:
                 reason="Base changed; explicit replan and fresh validation/review required",
             )
             return self._save(run_id, doc)
-        if not getattr(self, "_evidence_only", False) and self.clock() - doc[
-            "started_at"
-        ] > config.get("max_delivery_seconds", 3600):
+        deadlines = [
+            e["data"]["deadline"]
+            for e in self.journal.events(run_id)
+            if e["kind"] == "manual_delivery_deadline"
+        ]
+        deadline = (
+            deadlines[-1]
+            if deadlines
+            else doc["started_at"] + config.get("max_delivery_seconds", 3600)
+        )
+        if not getattr(self, "_evidence_only", False) and self.clock() > deadline:
             self.workers.stop_root(run_id)
             # Do not abandon an active native turn and silently launch a replacement.
             doc.update(

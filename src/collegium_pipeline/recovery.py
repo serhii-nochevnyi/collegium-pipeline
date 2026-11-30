@@ -836,7 +836,16 @@ def restore_checkpoint(
         allowed = allowed or (
             data.get("action") == "mcp-pilot"
             and data.get("operation")
-            in {"prepare", "start", "resume", "status", "tick", "cancel", "drain"}
+            in {
+                "prepare",
+                "start",
+                "resume",
+                "recover-candidate",
+                "status",
+                "tick",
+                "cancel",
+                "drain",
+            }
         )
         allowed = allowed or (
             data.get("action") == "shutdown-service"

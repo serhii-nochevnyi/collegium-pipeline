@@ -42,11 +42,34 @@ def parse_result(answer):
 
 
 def validation_commands(config, *, repaired=False):
-    return (
+    commands = (
         config.get("repair_validation_commands", config["validation_commands"])
         if repaired
         else config["validation_commands"]
     )
+    # The original QA bootstrap selected npmjs for public names even though its
+    # lockfile resolves every scope through authenticated Artifactory. Correct
+    # setup only; the mandatory test commands and acceptance scope do not change.
+    if config.get("repository") == "pdffiller/qa-pdffiller-tests":
+        commands = [list(c) for c in commands]
+        for c in commands:
+            if c[:2] == ["bash", "-lc"] and len(c) == 3:
+                c[2] = c[2].replace(
+                    'source "$NVM_DIR/nvm.sh"\n', 'source "$NVM_DIR/nvm.sh" --no-use\n'
+                )
+                c[2] = c[2].replace(
+                    "registry=https://registry.npmjs.org/",
+                    "registry=https://artifactory.infrateam.xyz:443/artifactory/api/npm/npm/",
+                )
+                c[2] = c[2].replace(
+                    "//artifactory.infrateam.xyz/artifactory/",
+                    "//artifactory.infrateam.xyz:443/artifactory/",
+                )
+                c[2] = c[2].replace(
+                    "@pdffiller:registry=https://artifactory.infrateam.xyz/artifactory/",
+                    "@pdffiller:registry=https://artifactory.infrateam.xyz:443/artifactory/",
+                )
+    return commands
 
 
 def _shutdown_service_permitted(config):
@@ -102,6 +125,11 @@ print("COLLEGIUM_CHECKOUT="+json.dumps(out,sort_keys=True))
             "  stdout=subprocess.PIPE,stderr=subprocess.STDOUT)\n"
             ' run_env["PATH"]=str(Path(d)/".venv/bin")+os.pathsep+run_env.get("PATH","")\n'
             ' setup={"argv":setup_argv,"environment":".venv"}\n'
+            'if (Path(d)/".nvmrc").is_file():\n'
+            ' version=(Path(d)/".nvmrc").read_text().strip().removeprefix("v")\n'
+            ' nvm=Path(run_env.get("NVM_DIR",str(Path.home()/".nvm")))\n'
+            ' node=nvm/"versions/node"/("v"+version)/"bin"\n'
+            ' run_env["PATH"]=str(node)+os.pathsep+run_env.get("PATH","")\n'
             "results=[]\n",
             1,
         )

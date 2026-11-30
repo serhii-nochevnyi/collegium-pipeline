@@ -212,22 +212,53 @@ def standalone(root, profiles, base_bundle, output, *, namespace="mcp"):
                 }
             )
     if namespace == "qa":
-        write("registry-check/entry.py", (root / "scripts/qa_registry_check.py").read_text())
+        from .delivery_workers import validation_commands
+        from .domain import digest
+
+        checker_files = {
+            "registry-check/entry.py": (root / "scripts/qa_registry_check.py").read_text(),
+            "registry-check/candidate_artifacts.py": (
+                root / "src/collegium_pipeline/candidate_artifacts.py"
+            ).read_text(),
+            "registry-check/scope.json": json.dumps(
+                {
+                    **{k: config[k] for k in ("repository", "base_branch", "allowed_paths")},
+                    "validation_commands": validation_commands(config),
+                },
+                sort_keys=True,
+            ),
+        }
+        for name, body in checker_files.items():
+            write(name, body)
+        policy_path = output / "mcp-pilot/policy.json"
+        policy = json.loads(policy_path.read_text())
+        policy["candidate_checker"] = {
+            "automation_id": "aut_e4f0fe1bad1a43cf8d837e8fcb9659da",
+            "files_digest": digest(checker_files),
+        }
+        data("mcp-pilot/policy.json", policy)
         manifest["automations"].append(
             {
                 "name": "pipeline-qa-registry-check-v1",
                 "start": "paused",
                 "schedule": "0 0 1 1 *",
                 "notify": "none",
-                "limits": {"attempt_seconds": 120},
+                "limits": {"attempt_seconds": 1200},
                 "script": {
                     "executor": "aranarium",
                     "environment_ref": "custom",
                     "environment": "base",
                     "size": "small",
                     "command": "python3 registry-check/entry.py",
-                    "files": ["registry-check/entry.py"],
+                    "files": list(checker_files),
                     "secrets": ["NPM_TOKEN"],
+                    "repositories": [
+                        {
+                            "url": "https://github.com/" + config["repository"],
+                            "connection": config["github_connection_id"],
+                            "access": "read",
+                        }
+                    ],
                 },
             }
         )

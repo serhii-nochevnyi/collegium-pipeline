@@ -128,7 +128,7 @@ class PilotTests(unittest.TestCase):
                 self.assertEqual(a["vault_keys"], ["NPM_TOKEN"])
             for a in manifest["automations"]:
                 if a["name"] == "pipeline-qa-registry-check-v1":
-                    self.assertNotIn("repositories", a["script"])
+                    self.assertEqual(a["script"]["repositories"][0]["access"], "read")
                     continue
                 self.assertNotIn("NPM_TOKEN", a["script"].get("secrets", []))
         finally:
