@@ -128,6 +128,9 @@ def run(journal, config, http, artifacts, root, mode, *, engine=None):
             if pending
             else ("cancelled" if result["mode"] == "cancel" else "drained"),
             "children": {k: results[n["run_id"]] for k, n in doc["nodes"].items()},
+            "claims_released": all(v["claims_released"] for v in results.values()),
+            "external_pending": any(v["external_pending"] for v in results.values()),
+            "pending_jobs": [job for v in results.values() for job in v["pending_jobs"]],
         }
         doc.update(state=result["state"], shutdown=result)
         for node in doc["nodes"].values():

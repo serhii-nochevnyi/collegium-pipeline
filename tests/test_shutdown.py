@@ -82,6 +82,9 @@ class ShutdownTests(unittest.TestCase):
         self.f.http.request = request
         first = self.control("cancel")
         self.assertEqual(first["state"], "cancelling")
+        self.assertFalse(first["claims_released"])
+        self.assertTrue(first["external_pending"])
+        self.assertEqual(len(first["pending_jobs"]), 2)
         self.assertEqual(len(interrupts), 2)
         for key in "AB":
             child = self.f.engine.load(self.root)["nodes"][key]["run_id"]
@@ -94,6 +97,9 @@ class ShutdownTests(unittest.TestCase):
         self.assertEqual(settled["state"], "cancelled")
         self.assertEqual(len(interrupts), 2)
         before = copy.deepcopy(self.f.engine.load(self.root))
+        self.assertEqual(
+            before["tokens"], sum(v["discarded_tokens"] for v in settled["children"].values())
+        )
         self.control("cancel")
         self.assertEqual(self.f.engine.load(self.root)["tokens"], before["tokens"])
         self.assertEqual(self.f.http.created, 2)
