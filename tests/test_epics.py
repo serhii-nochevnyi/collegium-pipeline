@@ -400,7 +400,10 @@ class EpicTests(unittest.TestCase):
     def test_failed_child_blocks_descendant_but_sibling_finishes(self):
         def failed(packet, observed):
             self.scoped(packet, observed)
-            if packet["task"]["source_id"] == "101" and packet["stage"] == "implementing":
+            if packet["task"]["source_id"] == "101" and packet["stage"] in {
+                "implementing",
+                "fixing",
+            }:
                 value = json.loads(observed["turn"]["answer"])
                 value.update(verdict="fail", blocking_findings=["Cannot implement"])
                 observed["turn"]["answer"] = json.dumps(value)
