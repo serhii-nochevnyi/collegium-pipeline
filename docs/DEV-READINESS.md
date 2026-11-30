@@ -1,9 +1,9 @@
 # Готовність DEV-конвеєра — 30 листопада 2026
 
 Базові службові сценарії, робочий профіль і ручне керування перевірено.
-Встановлені контролер та investigate v14, runtime із
-commit4db24519e3f4482c7476518378f5e12d57d1d1f6.
-[CI зелений: 382 тести й Ruff](https://github.com/serhii-nochevnyi/collegium-pipeline/actions/runs/46384959299).
+Встановлені контролер та investigate v15, runtime із
+commit e074f07c6b00846ecabac2af3766fce2e77cbe60.
+[CI зелений: 385 тестів й Ruff](https://github.com/serhii-nochevnyi/collegium-pipeline/actions/runs/46394583123).
 DEV bundle керує десятьма автоматизаціями; всього у проєкті 13, усі paused.
 Документаційні source-оновлення після цього commit не змінюють runtime.
 
@@ -46,16 +46,17 @@ Jira admission, зміни Jira та виконання продуктової �
   Main, workflows, config, scripts та .env не входять у дозволені зміни.
   Службовий профіль з tests/test_live_service.py й чотири старі файли налаштувань
   збережені. Робоче виконання вимкнено до явної активації та вибору задачі.
-- Grafana DEV не була доступна під час останньої авторизованої перевірки;
-  Langfuse DEV потребує окремої авторизації. Ці джерела не входять у підтверджений
-  investigate-каталог. AK DEV і Jira SHARED працюють; джерела PROD не підставлялись.
+- Поточна перевірка Grafana DEV повертає mcp_authorization_required;
+  project pin Langfuse DEV — mcp_connection_not_usable. Для них потрібні робочі
+  DEV-підключення та перевірене оновлення прив’язок. Підтверджений каталог
+  investigate містить AK DEV і Jira SHARED; джерела PROD не підставлялись.
 - Пілот не вибрано. Effort прийнятий як робочий і повторно не тестувався;
   поглиблені крайові сценарії залишаються наступною ітерацією.
 
 Усі 13 автоматизацій DEV і 27 PROD залишаються paused. 18 приватних worker
 прив'язок у кожному середовищі збережені; PROD runtime незмінний. Main не змінено,
 [PR1](https://github.com/serhii-nochevnyi/collegium-pipeline/pull/1) відкритий.
-Пункти5–8 базового roadmap закрито, робочий профіль підготовлено. Вибір пілота
+Пункти5–9 базового roadmap закрито, робочий профіль підготовлено. Вибір пілота
 й активацію виконання відкладено до окремої вказівки власника.
 
 [Команди ручного керування](DEV-MANUAL-OPERATOR.md),
@@ -77,3 +78,31 @@ C на базі обох merged-залежностей. Три зелені до
 один rejected receipt збережено й враховано, повторено лише validation A.
 Окремий підписаний службовий adapter залишає звичайний working broker без merge.
 Машинний доказ: reports/dev-working-epic-verification.json.
+
+## Звірка із загальним планом
+
+[Матриця A01–A20 і всіх шести implementation slices](DEV-PLAN-ACCEPTANCE.md)
+фіксує межу готовності: **базовий DEV-контур перевірено й залишено paused**.
+Повна продуктова специфікація має відкриті вимоги: Jira workflow projection,
+прийняття рішення investigate та approved graph/Jira export, загальний фінальний
+PR епіка, публічне cancel/drain, multi-writer database/webhook semantics і частину
+операційних політик. Вони не позначені виконаними службовими тестами. Пілот та
+активація залишаються окремими рішеннями власника.
+
+У цій звірці закрито базові прогалини керування: штатні preflight для робочої
+ланки, Jira/епіка й investigate, mcp-preflight та evidence, а також PR/head/CI і
+компактні quality verdicts у статусі тікета. CLI розпізнає структуровані native
+результати; успішний процес без результату не означає успішної перевірки клієнта.
+
+12 живих read-only native запусків, зокрема перевірки через встановлений v15,
+підтвердили контрольний ключ,18 worker pins, App broker, Jira,2 MCP-джерела та9
+схем інструментів. Результат investigate з тими самими7 сесіями, proposal і
+доказами збережений; source freshness повертається окремо. Службові queued
+тікет та епік залишилися paused. У цій ітерації:0 нових admissions,0 платних
+ходів,0 Jira-записів, без нової effort/аварійної кампанії.
+
+Поточні head і зелені CI PR14/16/17/18 та спільної інтеграції звірено читаннями
+GitHub; main незмінний, probe PR15 закритий без merge. Всі10 керованих code sets
+відповідають bundle, звичайні working settings/broker pin і18 приватних прив’язок
+кожного середовища збережені. Усі13 DEV і27 PROD автоматизацій paused, PROD
+runtime незмінний. Машинний доказ: reports/dev-plan-acceptance-verification.json.

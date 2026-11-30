@@ -21,7 +21,9 @@ checks. This iteration prioritizes basic user flows and a usable conveyor.
    full validation/review → green CI; existing root/PR retained, no pilot.
 8. [x] Native working-profile service epic A/B→C, real A/B parallelism, C after
    both accepted isolated merges, green child PRs and independent integration.
-9. [ ] Review basic-flow results and choose the pilot only when the owner asks.
+9. [x] Audit the whole DEV baseline against SPEC A01–A20/slices0–5; close
+   standard preflight/evidence/status gaps and verify native read-only operation.
+10. [ ] Choose/activate the product pilot only when the owner asks.
 
 Next iteration: deeper interruption, busy-message, race, limit and drift scenarios.
 Keep existing quality/credential/scope gates; do not spend this iteration expanding
@@ -39,3 +41,10 @@ Jira preview is read-only; native source validation is explicit. Working profile
 execution activation and pilot remain deliberately deferred.
 
 Working-epic acceptance verified 2026-11-30: docs/DEV-WORKING-EPIC.md.
+
+General-plan audit: docs/DEV-PLAN-ACCEPTANCE.md. The basic DEV service baseline is
+verified; full SPEC completion is false. Remaining product work includes Jira
+workflow projection and approved investigation/Jira export, general final epic PR,
+public cancel/drain, and multi-writer/webhook/operational policy. Optional Grafana
+DEV authorization and the Langfuse DEV project pin remain prerequisites. No pilot,
+Jira write, execution activation or extra effort/fault campaign was selected.

@@ -78,3 +78,18 @@ claim. `Partial` and `Deferred` retain real gaps in the full specification.
 [working ticket evidence](DEV-WORKING-LIVE.md),
 [working epic evidence](DEV-WORKING-EPIC.md),
 [MCP investigation evidence](DEV-MCP-LIVE.md).
+
+## Audit closure
+
+The basic operator gaps above pass385 CI tests/Ruff and twelve native read-only
+requests. Updated controller/investigatev15 are installed; ten managed code sets,
+all paused statuses and private/helper pins were verified. The historical
+investigation retains the same seven sessions, evidence and proposal across the
+update. Current GitHub reads confirm the accepted service PR heads/green checks
+and the combined integration revision. No paid stage or product admission was
+replayed. Full-spec completion remains false.
+
+Current optional checks report mcp_authorization_required for Grafana DEV and
+mcp_connection_not_usable for the saved Langfuse DEV project pin. They are explicit
+external prerequisites, outside the accepted two-source investigation catalog.
+No replacement platform/PROD connection or secret was silently selected.

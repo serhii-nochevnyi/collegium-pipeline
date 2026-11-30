@@ -1,3 +1,39 @@
+# Current DEV whole-pipeline basic audit — verified 2026-11-30
+
+Basic DEV service/manual baseline is verified and paused; full SPEC completion is
+FALSE. docs/DEV-PLAN-ACCEPTANCE.md maps all A01–A20 and implementation slices0–5.
+Plan/readiness no longer describe an early prototype or suggest only pilot work
+remains. Product Jira projection/approved export, general final epic PR, public
+cancel/drain and multi-writer/webhook/operational semantics remain genuine work.
+Pilot choice and execution activation stay deferred until the owner requests them.
+
+Runtimee074f07c6b00846ecabac2af3766fce2e77cbe60 / CI46394583123 GREEN385/Ruff;
+controller/investigatev15 installed by exactplan
+cab0a852647a151d208b5a4cf892e70a49367f994b43a7058e8fbe01ce592519.
+New standard remote preflight/MCP/evidence commands and compact current-head
+PR/quality/CI ticket status pass focused tests and12 native read-only requests.
+Original manual ticket/epic stay paused. Investigationd92cb7cd... preserves the
+same7turns, proposals/evidence and2401817tokens across the update. No new admission,
+paid agent turn, Jira write, effort/fault campaign or product selection occurred.
+
+Fresh GitHub reads preserve greenPR14/16/17/18 and integration008aa006...;
+main unchanged, probePR15closedunmerged, sourcePR1open. All10 managed code sets
+match,13DEV/27PROD automations paused,18privatepins each and PROD runtime unchanged.
+Grafana DEV still requests auth; Langfuse DEV project pin is not usable. Accepted
+MCP catalog remains AK DEV/Jira SHARED with9schemas, no PROD substitution.
+
+Proof reports/dev-plan-acceptance-verification.json, docs/DEV-READINESS.md and
+.local/dev-baseline-audit-* original receipts. Historical paid proofs are retained
+by reference/hash; do not replay completed service roots. Original native actions,
+admissions and source batches are immutable. A prior sync envelope reconstruction
+is explicitly noted in the new machine report; its unchanged apply receipt holds
+the original signed plan. New helpers have separate plan/receipt files.
+Source publication must append the current manifest count; no local git commit,
+branch, worktree, reset or schedule activation. Next work is determined from the
+explicit remaining full-spec gaps, not inferred pilot selection.
+
+--- Earlier acceptance history follows ---
+
 # Current DEV working epic — verified 2026-11-30
 
 Working-profile service root8049688e-6092-4335-89fa-b9caa657d3ad is
