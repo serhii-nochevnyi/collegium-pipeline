@@ -263,3 +263,42 @@ COLLEGIUM_INPUT""".replace("EXPECTED", repr(expected))
     packet.clear()
     packet.update(ordered)
     return command
+
+
+def replay(journal, root, job_key, task, packet, checkout):
+    """Keep the persisted input of an existing QA worker across bundle updates."""
+    existing = journal.connection.execute(
+        "SELECT id,config_digest FROM runs WHERE repository=? AND source='text' AND source_id=?",
+        (task.repository, f"{root}:{job_key}"),
+    ).fetchone()
+    if existing:
+        requests = [
+            e["data"]["request"]
+            for e in journal.events(existing["id"])
+            if e["kind"] == "dispatch_request"
+        ]
+        if requests:
+            original = json.loads(requests[0]["prompt"])
+            if (
+                len(requests) != 1
+                or existing["config_digest"] != journal.get(root)["config_digest"]
+                or any(
+                    original.get(k) != packet.get(k)
+                    for k in (
+                        "schema_version",
+                        "run_id",
+                        "job_key",
+                        "stage",
+                        "revision",
+                        "task",
+                        "allowed_paths",
+                        "result_schema",
+                    )
+                )
+            ):
+                raise PolicyError("Persisted worker request differs from the frozen admission")
+            # Source updates may improve instructions for future jobs. The
+            # already-created worker always retains its exact original packet.
+            packet = original
+            checkout = packet["checkout_command"]
+    return packet, checkout

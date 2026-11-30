@@ -130,3 +130,49 @@ class CandidateTransferTests(unittest.TestCase):
                 with self.assertRaises(AssertionError):
                     exec(compile(body, "bootstrap", "exec"), {})
                 run.assert_not_called()
+
+    def test_existing_worker_replays_frozen_packet_after_instruction_update(self):
+        from dataclasses import asdict
+
+        from collegium_pipeline.candidate_transfer import replay
+        from collegium_pipeline.store import Journal
+
+        task = Task("jira", "1", "pdffiller/qa-pdffiller-tests", "Task", "Acceptance")
+        with tempfile.TemporaryDirectory() as name:
+            j = Journal(Path(name) / "state.sqlite3")
+            try:
+                root = j.admit(task, "frozen-config")
+                original = {
+                    "schema_version": "delivery-packet/v1",
+                    "run_id": root,
+                    "job_key": "0:validating:0",
+                    "stage": "validating",
+                    "revision": {"head": "a" * 40},
+                    "task": asdict(task),
+                    "allowed_paths": ["a"],
+                    "result_schema": {"verdict": "pass|fail"},
+                    "instructions": "original",
+                    "checkout_command": "pinned checkout",
+                }
+                child = j.admit(
+                    Task(
+                        "text",
+                        root + ":0:validating:0",
+                        task.repository,
+                        "Delivery worker",
+                        json.dumps(original, sort_keys=True),
+                    ),
+                    "frozen-config",
+                    purpose="delivery_worker",
+                )
+                j.record(child, "dispatch_request", {"request": {"prompt": json.dumps(original)}})
+                new = {**original, "instructions": "new timeout for future jobs"}
+                packet, checkout = replay(j, root, original["job_key"], task, new, "new checkout")
+                self.assertEqual(packet, original)
+                self.assertEqual(checkout, "pinned checkout")
+                with self.assertRaises(PolicyError):
+                    replay(
+                        j, root, original["job_key"], task, {**new, "allowed_paths": ["other"]}, "x"
+                    )
+            finally:
+                j.close()

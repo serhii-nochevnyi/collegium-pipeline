@@ -435,6 +435,10 @@ class NativeJobs:
     ):
         """Shared immutable launch/observation contract; caller constructs the stage packet."""
         task = Task(**json.loads(self.journal.get(root)["task"]))
+        if self.config.get("repository") == "pdffiller/qa-pdffiller-tests":
+            from .candidate_transfer import replay
+
+            packet, checkout = replay(self.journal, root, job_key, task, packet, checkout)
         job = self.journal.admit(
             Task(
                 "text",

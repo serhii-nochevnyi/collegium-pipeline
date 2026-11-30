@@ -139,6 +139,19 @@ def resume_validation(driver, root, policy, identity):
     doc = driver._load(root)
     if not pin or any(e["kind"] == "manual_validation_timeout_retry" for e in j.events(root)):
         return
+    if doc["state"] == "validating":
+        current = j.connection.execute(
+            "SELECT id,pending_intent FROM runs WHERE source_id=?",
+            (root + f":{doc['cycle']}:validating:{doc['plan_attempt']}",),
+        ).fetchone()
+        if (
+            current
+            and current["pending_intent"]
+            and any(e["kind"] == "launched" for e in j.events(current["id"]))
+        ):
+            # Reconciliation recovered the already-started successor. Normal
+            # NativeJobs proof checks decide its result; never discard/relaunch it.
+            return
     if (
         c["repository"] != "pdffiller/qa-pdffiller-tests"
         or j.get(root)["config_digest"] != config_digest(c)
