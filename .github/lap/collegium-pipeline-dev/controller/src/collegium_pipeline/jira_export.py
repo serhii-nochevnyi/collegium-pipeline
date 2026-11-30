@@ -1,0 +1,238 @@
+"""Checkpointed, manual export of an approved paused graph. No blind write retries."""
+
+from .domain import PolicyError, digest
+from .jira_epics import result_object
+
+
+def preview(engine, root, policy):
+    doc = engine.load(root)
+    link = doc.get("investigation_handoff", {})
+    if (
+        not doc.get("paused")
+        or not link.get("approval_id")
+        or link["approval_id"] not in policy["approval_ids"]
+        or link.get("graph_digest") != digest(doc["graph"])
+    ):
+        raise PolicyError("Export requires an allowed approved graph and paused delivery")
+    nodes = [{"key": "epic", "task": doc["graph"]["epic"]}] + doc["graph"]["tickets"]
+    scope = {"approval_id": link["approval_id"], "policy_digest": digest(policy)}
+    issues = []
+    for node in nodes:
+        issues.append(
+            {
+                "node": node["key"],
+                "marker": "collegium-export-" + digest({**scope, "node": node["key"]}),
+                "type_id": policy["epic_type"] if node["key"] == "epic" else policy["task_type"],
+                "summary": "[Collegium DEV service] " + node["task"]["title"][:220],
+                "description": (
+                    f"Collegium DEV service export; approval {link['approval_id']}; "
+                    f"graph {link['graph_digest']}; node {node['key']}.\n\n"
+                    + node["task"].get("requirements", "")
+                ),
+            }
+        )
+    return {
+        **scope,
+        "run_id": root,
+        "graph_digest": link["graph_digest"],
+        "project": policy["project_key"],
+        "issues": issues,
+        "links": [
+            {"from": dep, "to": node["key"], "type": policy["link_type"]}
+            for node in doc["graph"]["tickets"]
+            for dep in node["depends_on"]
+        ],
+    }
+
+
+class Export:
+    def __init__(self, engine, root, policy, connection):
+        self.engine, self.root, self.policy, self.connection = engine, root, policy, connection
+        self.plan = preview(engine, root, policy)
+        self.doc = engine.load(root)
+        self.record = self.doc.setdefault(
+            "jira_export", {"plan_digest": digest(self.plan), "issues": {}, "links": {}}
+        )
+        if self.record["plan_digest"] != digest(self.plan):
+            raise PolicyError("Jira export policy/graph changed; preserve the original mapping")
+
+    def save(self):
+        self.engine.save(self.root, self.doc)
+        self.engine.journal.checkpoint({"kind": "tick", "run_id": self.root})
+
+    def call(self, tool, **inputs):
+        return result_object(self.connection.call(tool, cloudId=self.policy["cloud_id"], **inputs))
+
+    def issue(self, key):
+        return self.call(
+            "getJiraIssue",
+            issueIdOrKey=key,
+            fields=["summary", "project", "issuetype", "labels", "parent", "issuelinks"],
+            view="full",
+            responseContentFormat="html",
+        )
+
+    def verify(self, issue, spec, parent):
+        f = issue.get("fields", {})
+        if (
+            not issue.get("id")
+            or not issue.get("key")
+            or str(f.get("project", {}).get("id")) != self.policy["project_id"]
+            or str(f.get("issuetype", {}).get("id")) != spec["type_id"]
+            or spec["marker"] not in f.get("labels", [])
+            or (parent and f.get("parent", {}).get("key") != parent)
+        ):
+            raise PolicyError("Jira issue does not match its immutable export identity/parent")
+        return {"id": str(issue["id"]), "key": issue["key"]}
+
+    def search(self, spec):
+        matches, token, seen = [], None, set()
+        while True:
+            args = {"nextPageToken": token} if token else {}
+            page = self.call(
+                "searchJiraIssuesUsingJql",
+                jql=f'project = "{self.policy["project_key"]}" AND labels = "{spec["marker"]}"',
+                fields=["id", "key"],
+                maxResults=100,
+                view="full",
+                **args,
+            )
+            if not isinstance(page.get("issues"), list):
+                raise PolicyError("Jira export search is incomplete")
+            matches.extend(page["issues"])
+            if len(matches) > 1:
+                raise PolicyError("Multiple Jira issues have the same export marker")
+            token = page.get("nextPageToken")
+            if page.get("isLast") is True:
+                return matches
+            if not token or token in seen:
+                raise PolicyError("Jira export search pagination is incomplete")
+            seen.add(token)
+
+    def create(self, spec, parent):
+        state = self.record["issues"].get(spec["node"], {})
+        if state.get("key"):
+            found = self.verify(self.issue(state["key"]), spec, parent)
+            if found != {k: state[k] for k in ("id", "key")}:
+                raise PolicyError("Jira immutable ID changed")
+        else:
+            matches = self.search(spec)
+            if matches:
+                found = self.verify(self.issue(matches[0]["key"]), spec, parent)
+            elif state:
+                self.record["state"] = "reconciling"
+                self.save()
+                return None
+            else:
+                # Durable intent precedes the write, including requests with lost replies.
+                self.record["issues"][spec["node"]] = {
+                    "state": "creating",
+                    "marker": spec["marker"],
+                }
+                self.save()
+                inputs = {
+                    "projectKey": self.policy["project_key"],
+                    "issueType": "Epic" if spec["node"] == "epic" else "Task",
+                    "summary": spec["summary"],
+                    "description": spec["description"],
+                    "labels": [self.policy["service_label"], spec["marker"]],
+                }
+                if parent:
+                    inputs["parent"] = parent
+                else:
+                    inputs["additional_fields"] = self.policy["epic_fields"]
+                created = self.call("executeWrite", name="createJiraIssue", inputs=inputs)
+                # Keep a returned identity before a verification read can fail/indexing can lag.
+                if not created.get("id") or not created.get("key"):
+                    raise PolicyError("Jira create reply uncertain; reconcile marker without retry")
+                self.record["issues"][spec["node"]].update(
+                    id=str(created["id"]), key=created["key"], state="created"
+                )
+                self.save()
+                found = self.verify(self.issue(created["key"]), spec, parent)
+        self.record["issues"][spec["node"]] = {
+            **found,
+            "marker": spec["marker"],
+            "state": "verified",
+        }
+        self.save()
+        return found["key"]
+
+    def linked(self, source, target):
+        links = self.issue(source).get("fields", {}).get("issuelinks")
+        if not isinstance(links, list):
+            raise PolicyError("Jira link readback is incomplete")
+        matches = [
+            link
+            for link in links
+            if str(link.get("type", {}).get("id")) == self.policy["link_type_id"]
+            and link.get("outwardIssue", {}).get("key") == target
+        ]
+        if len(matches) > 1:
+            raise PolicyError("Duplicate dependency links exist")
+        return bool(matches)
+
+    def run(self):
+        epic = None
+        self.record["state"] = "exporting"
+        for spec in self.plan["issues"]:
+            key = self.create(spec, epic)
+            if key is None:
+                return self.record
+            if spec["node"] == "epic":
+                epic = key
+        for spec in self.plan["links"]:
+            marker = digest(spec)
+            source = self.record["issues"][spec["from"]]["key"]
+            target = self.record["issues"][spec["to"]]["key"]
+            if not self.linked(source, target):
+                if marker in self.record["links"]:
+                    self.record["state"] = "reconciling"
+                    self.save()
+                    return self.record
+                self.record["links"][marker] = {**spec, "state": "creating"}
+                self.save()
+                self.call(
+                    "executeWrite",
+                    name="createJiraIssueLink",
+                    inputs={
+                        "linkType": spec["type"],
+                        "inwardIssue": source,
+                        "outwardIssue": target,
+                    },
+                )
+                if not self.linked(source, target):
+                    self.record["state"] = "reconciling"
+                    self.save()
+                    return self.record
+            self.record["links"][marker] = {**spec, "state": "verified"}
+            self.save()
+        self.record["state"] = "verified"
+        self.save()
+        return self.record
+
+
+def dispatch(engine, event, policy, journal, http, identity):
+    import json
+
+    from .decision_handoff import person_run
+
+    if event.get("profile") != "working" or not policy:
+        raise PolicyError("Jira export requires its installed working policy")
+    root = event["run_id"]
+    plan = preview(engine, root, policy)
+    if event["operation"] == "export-preview":
+        value = {"plan": plan, "plan_digest": digest(plan)}
+    else:
+        from lap_mcp import connection
+
+        person_run(http, identity, event)
+        if event["plan_digest"] != digest(plan):
+            raise PolicyError("Jira export plan differs from reviewed preview")
+        value = {"export": Export(engine, root, policy, connection("atlassian-rovo")).run()}
+    journal.checkpoint({"kind": "tick", "run_id": root})
+    print(
+        "COLLEGIUM_EPIC_RESULT="
+        + json.dumps({"run_id": root, **value, "agent_started": False, "paused": True})
+    )
+    return 0

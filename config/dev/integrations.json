@@ -25,6 +25,15 @@
         "getJiraIssue",
         "searchJiraIssuesUsingJql"
       ]
+    },
+    {
+      "name": "pipeline-jira-export",
+      "url": "https://mcp.atlassian.com/v2/mcp",
+      "tools": [
+        "getJiraIssue",
+        "searchJiraIssuesUsingJql",
+        "executeWrite"
+      ]
     }
   ],
   "status": [
@@ -62,6 +71,18 @@
         "getJiraIssue",
         "searchJiraIssuesUsingJql"
       ]
+    },
+    {
+      "need": "pipeline-jira-export",
+      "url": "https://mcp.atlassian.com/v2/mcp",
+      "connection_id": "mcpc_fae821ed5da54bfa85f70c1e1986d369",
+      "state": "connected",
+      "authenticated_discovery": true,
+      "allowed_tools": [
+        "getJiraIssue",
+        "searchJiraIssuesUsingJql",
+        "executeWrite"
+      ]
     }
   ],
   "bindings": {
@@ -75,6 +96,10 @@
     },
     "atlassian-rovo": {
       "target": "project/atlassian-rovo",
+      "connection_id": "mcpc_fae821ed5da54bfa85f70c1e1986d369"
+    },
+    "pipeline-jira-export": {
+      "target": "project/pipeline-jira-export",
       "connection_id": "mcpc_fae821ed5da54bfa85f70c1e1986d369"
     }
   },

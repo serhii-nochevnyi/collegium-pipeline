@@ -82,11 +82,31 @@ def launch_evidence(journal, after):
     }
 
 
-def dispatch(event, state, config, environ, http, hooks, *, profiles=None, decision_owner=None):
+def dispatch(
+    event,
+    state,
+    config,
+    environ,
+    http,
+    hooks,
+    *,
+    profiles=None,
+    decision_owner=None,
+    export_policy=None,
+):
     guard = {}
     try:
         return _dispatch(
-            event, state, config, environ, http, hooks, guard, profiles, decision_owner
+            event,
+            state,
+            config,
+            environ,
+            http,
+            hooks,
+            guard,
+            profiles,
+            decision_owner,
+            export_policy,
         )
     finally:
         if not guard.get("fenced") and event.get("operation") not in {
@@ -109,13 +129,26 @@ def dispatch(event, state, config, environ, http, hooks, *, profiles=None, decis
                 hooks["save_receipt"](path, identity)
 
 
-def _dispatch(event, state, config, environ, http, hooks, guard, profiles, decision_owner=None):
+def _dispatch(
+    event,
+    state,
+    config,
+    environ,
+    http,
+    hooks,
+    guard,
+    profiles,
+    decision_owner=None,
+    export_policy=None,
+):
     operation = event.get("operation")
     fields = {
         "preflight": {"action", "operation"},
         "catalog-jira": {"action", "operation"},
         "prepare": {"action", "operation", "graph"},
         "import-jira": {"action", "operation", "key"},
+        "export-preview": {"action", "operation", "run_id", "profile"},
+        "export-jira": {"action", "operation", "run_id", "profile", "plan_digest"},
         "import-decision": {"action", "operation", "decision", "profile"},
         "preview-jira": {"action", "operation", "key"},
         "status": {"action", "operation", "run_id"},
@@ -237,6 +270,10 @@ def _dispatch(event, state, config, environ, http, hooks, guard, profiles, decis
                     http,
                     state / "artifacts",
                 )
+                if operation in {"export-preview", "export-jira"}:
+                    from .jira_export import dispatch
+
+                    return dispatch(engine, event, export_policy, journal, http, identity)
                 if operation == "import-decision":
                     from .decision_handoff import import_graph
 

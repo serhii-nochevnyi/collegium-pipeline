@@ -5,7 +5,7 @@ import os
 import sys
 from pathlib import Path
 
-_BUNDLE_RUNTIME_SHA256 = "e0d3bef19edc7d0b70857259db99d677c2d42a5fe85b4d59f186778d2e41d095"
+_BUNDLE_RUNTIME_SHA256 = "afe4750b5e6625af598612fe0a4341ce4e8bedf26c4a123facec0d8d5eec4392"
 _BUNDLE_RUNTIME = None
 
 
@@ -1026,6 +1026,9 @@ def main(event=None, *, root=None, environ=None, http=None):
             http,
             globals(),
             profiles=profiles,
+            export_policy=json.loads((root / "jira-export.json").read_text())
+            if event.get("operation") in {"export-preview", "export-jira"}
+            else None,
             decision_owner=json.loads((root / "decision-policy.json").read_text())[
                 "investigation_owner"
             ]

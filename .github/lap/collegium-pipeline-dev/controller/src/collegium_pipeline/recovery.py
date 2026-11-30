@@ -835,7 +835,16 @@ def restore_checkpoint(
         allowed = allowed or (
             data.get("action") == "epic"
             and data.get("operation")
-            in {"prepare", "import-jira", "import-decision", "tick", "pause", "resume"}
+            in {
+                "prepare",
+                "import-jira",
+                "import-decision",
+                "export-preview",
+                "export-jira",
+                "tick",
+                "pause",
+                "resume",
+            }
         )
         allowed = allowed or (
             data.get("action") == "working-service"

@@ -1,0 +1,13 @@
+{
+  "schema_version": "jira-export-policy/v1",
+  "cloud_id": "3e1c0d80-f6e4-4767-ad1c-f06c182b0f93",
+  "project_key": "SNTEST1",
+  "project_id": "16981",
+  "epic_type": "10000",
+  "task_type": "10002",
+  "link_type": "Blockers",
+  "link_type_id": "10000",
+  "epic_fields": {"customfield_17324": {"id": "21342"}},
+  "approval_ids": ["0b317d14d80d4bb1acbe99723c28efca716ee4e6c2e63393def7347c220d3576"],
+  "service_label": "collegium-dev-service"
+}

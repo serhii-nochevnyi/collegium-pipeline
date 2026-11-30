@@ -404,6 +404,15 @@
         "getJiraIssue",
         "searchJiraIssuesUsingJql"
       ]
+    },
+    {
+      "name": "pipeline-jira-export",
+      "url": "https://mcp.atlassian.com/v2/mcp",
+      "tools": [
+        "getJiraIssue",
+        "searchJiraIssuesUsingJql",
+        "executeWrite"
+      ]
     }
   ],
   "secrets": [
@@ -424,6 +433,7 @@
           "controller/working-settings.json",
           "controller/working-epic-service.json",
           "controller/epic-service-settings.json",
+          "controller/jira-export.json",
           "controller/decision-policy.json",
           "controller/runtime.b64",
           "controller/entry.py",
@@ -440,7 +450,7 @@
           "PIPELINE_CONTROL_KEY"
         ],
         "mcp_servers": [
-          "atlassian-rovo"
+          "pipeline-jira-export"
         ]
       }
     },
