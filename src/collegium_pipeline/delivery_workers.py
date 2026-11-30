@@ -15,6 +15,32 @@ class CheckoutProtocolError(PolicyError):
     """A completed worker changed/failed its checkout; launch ambiguity is excluded."""
 
 
+def parse_result(answer):
+    """Accept one complete final envelope, retaining all revision checks downstream."""
+    try:
+        return json.loads(answer)
+    except (ValueError, TypeError):
+        if not isinstance(answer, str):
+            raise PolicyError("Invalid worker result JSON") from None
+    decoder = json.JSONDecoder()
+    candidates = []
+    offset = 0
+    for line in answer.splitlines(keepends=True):
+        start = offset + len(line) - len(line.lstrip())
+        offset += len(line)
+        if not line.lstrip().startswith("{"):
+            continue
+        try:
+            value, end = decoder.raw_decode(answer, start)
+        except ValueError:
+            continue
+        if isinstance(value, dict) and value.get("schema_version") == "delivery-result/v1":
+            candidates.append((value, end))
+    if len(candidates) != 1 or answer[candidates[0][1] :].strip():
+        raise PolicyError("Invalid or ambiguous final worker result JSON")
+    return candidates[0][0]
+
+
 def validation_commands(config, *, repaired=False):
     return (
         config.get("repair_validation_commands", config["validation_commands"])
@@ -481,7 +507,7 @@ class NativeJobs:
             raise CheckoutProtocolError("Pinned checkout result absent or ambiguous")
         try:
             checkout_result = json.loads(lines[0].split("=", 1)[1])
-            result = json.loads(observed["turn"].get("answer"))
+            result = parse_result(observed["turn"].get("answer"))
         except (ValueError, TypeError) as exc:
             raise PolicyError("Invalid worker result JSON") from exc
         if not isinstance(checkout_result, dict) or checkout_result.get("head") != head:

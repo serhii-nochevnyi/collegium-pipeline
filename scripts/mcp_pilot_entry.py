@@ -18,7 +18,7 @@ def main():
 if __name__ == "__main__":
     try:
         raise SystemExit(main())
-    except RuntimeError as exc:
+    except (RuntimeError, ValueError) as exc:
         from collegium_pipeline.automatic_recovery import temporary_failure
 
         temporary = temporary_failure(exc)

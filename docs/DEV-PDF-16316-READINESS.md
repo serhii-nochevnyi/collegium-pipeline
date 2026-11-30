@@ -1,5 +1,20 @@
 # PDF-16316: DEV pilot readiness
 
+## Update: credential bound, QA bundle installed
+
+The owner added project/NPM_TOKEN and configured proxy delivery to
+artifactory.infrateam.xyz, header authorization. Eight separate QA workers
+declare it; no secret value was retrieved. Installation
+ins_cfc6ff3a656a4e97b4faa01cea90b3a7 is independently owned alongside the
+unchanged MCP installation in the existing pdffiller-mcp-dev project.
+QA controller v3, broker/recovery v1, control v2 are installed at source
+5111eb184a835ee69045f84a097d2f77f3a7a1f5; source CI46474157676 passed.
+The byte-for-byte code and binding audit passed; all26 DEV automations are
+paused. Exactly one manual start was submitted:
+run_e8089275cbe2476998b588001d95b673. Live acceptance is pending.
+The original preflight below remains a historical snapshot.
+
+
 Checked 30 November 2026. Decision: **not ready; no start submitted**.
 
 ## Verified prerequisites

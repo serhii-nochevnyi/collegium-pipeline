@@ -390,7 +390,15 @@ class Delivery:
         if key not in doc["job_keys"]:
             if len(doc["job_keys"]) >= self.config.get("max_worker_jobs", 24):
                 raise PolicyError("Delivery worker-job budget exhausted")
-            if doc["tokens"] >= self.config.get("max_total_tokens", 100000):
+            amendments = [
+                e["data"] for e in self.journal.events(run_id) if e["kind"] == "manual_token_budget"
+            ]
+            budget = (
+                amendments[-1]["max_total_tokens"]
+                if amendments
+                else self.config.get("max_total_tokens", 100000)
+            )
+            if doc["tokens"] >= budget:
                 raise PolicyError("Delivery token admission budget exhausted")
             doc["job_keys"].append(key)
             self._save(run_id, doc)

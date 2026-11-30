@@ -1,5 +1,5 @@
 {
-  "status": "prepared_not_installed",
+  "status": "installed_pilot_running",
   "ticket": "PDF-16316",
   "jira_issue_id": "797629",
   "environment": "DEV",
@@ -33,5 +33,9 @@
     "Install an independently scoped QA controller/broker/worker profile; current MCP profile must remain scoped to PDF-16315",
     "Preserve exact QA AGENTS.md gate and draft PR policy; no source paths widened",
     "Use approved TestOps reservations only; unallocated variants stay explicitly owned and blocked"
-  ]
+  ],
+  "installation_id": "ins_cfc6ff3a656a4e97b4faa01cea90b3a7",
+  "controller_id": "aut_0c8fb4e9b1e64327a9ee42f722e1c8ec",
+  "profile": "config/dev/qa-pilot/mcp-pilot.json",
+  "native_run": "run_e8089275cbe2476998b588001d95b673"
 }

@@ -23,5 +23,6 @@
     ".planning/verification/PDF-15973-full-prod-20261127/refactor-65.json": "f87d91c0d5ba314010dab65b44f78fee0ca384603353ca63ac9ae7bf97737885",
     ".planning/verification/phase22-prod-retest-20261129/RESULTS.json": "db6ab8fbe83a8c269ac2ca78f27eda5f1536bd03d7d06474204dc91144fb3f74"
   },
-  "base": "46a9125aa7f4350ef8616cbbae5835e024cc072c"
+  "base": "46a9125aa7f4350ef8616cbbae5835e024cc072c",
+  "resume_budget_limit": 10000000
 }

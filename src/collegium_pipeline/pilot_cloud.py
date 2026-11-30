@@ -38,9 +38,11 @@ def run(event, root, environ, hooks, http=None):
     policy = json.loads((root / "policy.json").read_text())
     operation = event.get("operation")
     expected = {"action", "operation", "task" if operation in {"prepare", "start"} else "run_id"}
+    if operation == "resume":
+        expected.add("max_total_tokens")
     if (
         event.get("action") != "mcp-pilot"
-        or operation not in {"prepare", "start", "status", "tick", "cancel", "drain"}
+        or operation not in {"prepare", "start", "resume", "status", "tick", "cancel", "drain"}
         or set(event) != expected
         or config["server"] != DEV_SERVER
         or config["repository"] not in {"pdffiller/pdffiller-mcp", "pdffiller/qa-pdffiller-tests"}
@@ -93,7 +95,22 @@ def run(event, root, environ, hooks, http=None):
                     task = Task(**json.loads(journal.get(run_id)["task"]))
                     check_task(task, policy, scoped)
                     status(journal, run_id, scoped)
-                if operation in {"tick", "start"}:
+                if operation == "resume":
+                    budget = event["max_total_tokens"]
+                    if type(budget) is not int or not config[
+                        "max_total_tokens"
+                    ] < budget <= policy.get("resume_budget_limit", config["max_total_tokens"]):
+                        raise PolicyError("Resume token allowance exceeds the scoped owner policy")
+                    journal.record(
+                        run_id,
+                        "manual_token_budget",
+                        {
+                            "max_total_tokens": budget,
+                            "native_run": identity["run_id"],
+                            "reason": "Owner-authorized continuation of the same pilot admission",
+                        },
+                    )
+                if operation in {"tick", "start", "resume"}:
                     reconcile_existing(
                         scoped, journal, http, NativeGithubApp(scoped, http, journal, run_id)
                     )
@@ -104,7 +121,7 @@ def run(event, root, environ, hooks, http=None):
                         http,
                         state / "artifacts",
                     )
-                    if operation == "start":
+                    if operation in {"start", "resume"}:
                         from .control_plane import channel
                         from .manual_delivery import drive
 
