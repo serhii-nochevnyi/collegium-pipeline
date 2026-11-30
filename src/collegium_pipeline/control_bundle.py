@@ -5,7 +5,18 @@ import json
 from .domain import digest
 
 
-def add_control(root, profiles, output, manifest, claims, project, owner, controller_path):
+def add_control(
+    root,
+    profiles,
+    output,
+    manifest,
+    claims,
+    project,
+    owner,
+    controller_path,
+    *,
+    controller_name=None,
+):
     path = profiles / "control-planes.json"
     if not path.exists():
         return
@@ -38,9 +49,12 @@ def add_control(root, profiles, output, manifest, claims, project, owner, contro
         for a in manifest["automations"]
         if a["name"]
         == (
-            "pipeline-controller"
-            if controller_path == "controller"
-            else "pipeline-mcp-pilot-controller-v1"
+            controller_name
+            or (
+                "pipeline-controller"
+                if controller_path == "controller"
+                else "pipeline-mcp-pilot-controller-v1"
+            )
         )
     )
     controller["script"]["files"].append(controller_path + "/control-plane.json")

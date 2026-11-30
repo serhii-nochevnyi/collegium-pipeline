@@ -1,5 +1,14 @@
 # Готовність DEV-конвеєра — 30 листопада 2026
 
+## Наступний пілот: PDF-16316 — перевірено, start не запущено
+
+[Перевірка QA-пілота](DEV-PDF-16316-READINESS.md): залежність від PDF-16315
+виконана, GitHub App має read/contributor до `pdffiller/qa-pdffiller-tests`,
+визначено шість точних дозволених шляхів. Потрібні npm-доступ DEV-воркерів
+до приватного Artifactory та окремі QA-прив’язки контролера/брокера. Поточний
+MCP-профіль залишається обмеженим PDF-16315. Усі 22 автоматизації paused;
+нових сесій, комітів, PR або merge ця перевірка не створила.
+
 ## Automatic recovery update — 30 November 2026
 
 [Automatic recovery](DEV-AUTOMATIC-RECOVERY.md) is now installed and live-verified:

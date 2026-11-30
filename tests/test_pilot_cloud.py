@@ -102,3 +102,32 @@ class PilotTests(unittest.TestCase):
         finally:
             f.tearDown()
             f.doCleanups()
+
+    def test_qa_bundle_is_separate_and_keeps_npm_on_read_only_workers(self):
+        from test_working_profile import WorkingProfileTests
+
+        from collegium_pipeline.pilot_bundle import standalone
+
+        f = WorkingProfileTests()
+        f.setUp()
+        try:
+            repository = Path(__file__).resolve().parents[1]
+            output = f.root / "qa"
+            standalone(
+                repository, repository / "config/dev/qa-pilot", f.root, output, namespace="qa"
+            )
+            manifest = json.loads((output / "lap.yaml").read_text())
+            settings = json.loads((output / "mcp-pilot/settings.json").read_text())
+            self.assertEqual(settings["repository"], "pdffiller/qa-pdffiller-tests")
+            self.assertEqual(len(settings["allowed_paths"]), 6)
+            self.assertTrue(settings["pr_draft"])
+            self.assertTrue(all(a["start"] == "paused" for a in manifest["automations"]))
+            self.assertEqual(len(manifest["automations"]), 4)
+            for a in manifest["agents"]:
+                self.assertEqual(a["repositories"][0]["access"], "read")
+                self.assertEqual(a["vault_keys"], ["NPM_TOKEN"])
+            for a in manifest["automations"]:
+                self.assertNotIn("NPM_TOKEN", a["script"].get("secrets", []))
+        finally:
+            f.tearDown()
+            f.doCleanups()

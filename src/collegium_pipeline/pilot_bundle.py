@@ -8,7 +8,9 @@ from .credentials import DEV_SERVER
 from .domain import PolicyError
 
 
-def add_pilot(root, profiles, output, manifest, claims, write, data, *, project_id=None):
+def add_pilot(
+    root, profiles, output, manifest, claims, write, data, *, project_id=None, namespace="mcp"
+):
     path = profiles / "mcp-pilot.json"
     if not path.exists():
         return
@@ -19,7 +21,8 @@ def add_pilot(root, profiles, output, manifest, claims, write, data, *, project_
     if config["server"] != DEV_SERVER or config["execution_enabled"] or config["broker_enabled"]:
         raise PolicyError("MCP pilot must be a disabled DEV-only profile")
     if (
-        config["repository"] != "pdffiller/pdffiller-mcp"
+        config["repository"] not in {"pdffiller/pdffiller-mcp", "pdffiller/qa-pdffiller-tests"}
+        or config["repository"] != policy.get("repository", "pdffiller/pdffiller-mcp")
         or config["allowed_paths"] != policy["allowed_paths"]
     ):
         raise PolicyError("MCP pilot scope differs")
@@ -51,7 +54,7 @@ def add_pilot(root, profiles, output, manifest, claims, write, data, *, project_
         )
 
     automation(
-        "pipeline-mcp-pilot-controller-v1",
+        f"pipeline-{namespace}-pilot-controller-v1",
         owner,
         [
             "controller/entry.py",
@@ -75,7 +78,7 @@ def add_pilot(root, profiles, output, manifest, claims, write, data, *, project_
         ),
     )
     automation(
-        "pipeline-native-broker-1198646080-v1",
+        f"pipeline-native-broker-{config['repository_id']}-v1",
         config["native_broker"]["automation_id"],
         [prefix + "native_github_broker.py", prefix + "broker_scope.json"],
         "cd mcp-pilot-broker && python3 native_github_broker.py",
@@ -95,7 +98,7 @@ def add_pilot(root, profiles, output, manifest, claims, write, data, *, project_
     )
     write(prefix + "recovery_scope.json", json.dumps({"owner": owner}, sort_keys=True))
     automation(
-        "pipeline-mcp-pilot-recovery-v1",
+        f"pipeline-{namespace}-pilot-recovery-v1",
         config["recovery_store"]["automation_id"],
         [
             prefix + "recovery_store.py",
@@ -106,7 +109,9 @@ def add_pilot(root, profiles, output, manifest, claims, write, data, *, project_
         secrets=["PIPELINE_CONTROL_KEY"],
     )
     for role, binding in config["workers"].items():
-        name = "pipeline-mcp-pilot-" + role.replace(":", "-").replace("_", "-") + "-v1"
+        name = (
+            "pipeline-" + namespace + "-pilot-" + role.replace(":", "-").replace("_", "-") + "-v1"
+        )
         prompt = "agents/mcp-pilot-" + role.replace(":", "-") + ".md"
         write(
             prompt,
@@ -122,7 +127,7 @@ def add_pilot(root, profiles, output, manifest, claims, write, data, *, project_
                 "model": binding["api_model"],
                 "effort": binding["selection"]["effort"],
                 "model_connection": config["model_connection"].split("/")[-1],
-                "max_runtime_minutes": 5,
+                "max_runtime_minutes": 20 if namespace == "qa" else 5,
                 "rules": ["pipeline-quality"],
                 "repositories": [
                     {
@@ -132,11 +137,12 @@ def add_pilot(root, profiles, output, manifest, claims, write, data, *, project_
                     }
                 ],
                 "mcp_servers": [],
+                **({"vault_keys": policy["worker_secrets"]} if policy.get("worker_secrets") else {}),
             }
         )
 
 
-def standalone(root, profiles, base_bundle, output):
+def standalone(root, profiles, base_bundle, output, *, namespace="mcp"):
     """An independently installed project bundle; no shared controller/store ownership."""
     root, profiles, base_bundle, output = map(Path, (root, profiles, base_bundle, output))
     output.mkdir(parents=True, exist_ok=True)
@@ -171,7 +177,7 @@ def standalone(root, profiles, base_bundle, output):
         ],
     }
     claims = {}
-    add_pilot(root, profiles, output, manifest, claims, write, data)
+    add_pilot(root, profiles, output, manifest, claims, write, data, namespace=namespace)
     from .control_bundle import add_control
 
     config = load_config(profiles / "mcp-pilot.json")
@@ -184,7 +190,21 @@ def standalone(root, profiles, base_bundle, output):
         config["project_id"],
         config["recovery_store"]["owner"],
         "mcp-pilot",
+        controller_name=f"pipeline-{namespace}-pilot-controller-v1",
     )
+    if namespace != "mcp":
+        manifest["metadata"]["name"] = "collegium-" + namespace + "-delivery"
+        manifest["rules"][0]["name"] = "pipeline-" + namespace + "-quality"
+        for agent in manifest["agents"]:
+            agent["rules"] = [manifest["rules"][0]["name"]]
+        for name in policy_secrets(profiles):
+            manifest["secrets"].append(
+                {
+                    "name": name,
+                    "hosts": ["artifactory.infrateam.xyz"],
+                    "description": "Read-only private npm registry access for QA workers",
+                }
+            )
     data("lap.yaml", manifest)
     data("claims.json", claims)
     return {
@@ -192,3 +212,7 @@ def standalone(root, profiles, base_bundle, output):
         "automations": len(manifest["automations"]),
         "claims": claims,
     }
+
+
+def policy_secrets(profiles):
+    return json.loads((profiles / "mcp-pilot-policy.json").read_text()).get("worker_secrets", [])

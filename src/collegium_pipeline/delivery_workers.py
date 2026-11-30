@@ -34,6 +34,7 @@ def checkout_command(config, head, *, validate=False, repaired=False, hold_secon
     data = base64.b64encode(
         json.dumps(
             {
+                "timeout": config.get("validation_timeout_seconds", 120),
                 "repository": config["repository"],
                 "head": head,
                 "commands": validation_commands(config, repaired=repaired) if validate else [],
@@ -51,7 +52,7 @@ assert actual==p["head"]
 results=[]
 for argv in p["commands"]:
  try:
-  r=subprocess.run(argv,cwd=d,timeout=120,check=False)
+  r=subprocess.run(argv,cwd=d,timeout=p["timeout"],check=False)
   results.append({{"argv":argv,"exit_code":r.returncode}})
  except subprocess.TimeoutExpired:
   results.append({{"argv":argv,"exit_code":124}})
@@ -79,12 +80,12 @@ print("COLLEGIUM_CHECKOUT="+json.dumps(out,sort_keys=True))
             1,
         )
         script = script.replace(
-            "  r=subprocess.run(argv,cwd=d,timeout=120,check=False)\n"
+            '  r=subprocess.run(argv,cwd=d,timeout=p["timeout"],check=False)\n'
             '  results.append({"argv":argv,"exit_code":r.returncode})',
             "  with tempfile.NamedTemporaryFile(\n"
             '   prefix="collegium-validation-",delete=False) as log:\n'
             "   try:\n    r=subprocess.run(\n"
-            "     argv,cwd=d,env=run_env,timeout=120,check=False,\n"
+            '     argv,cwd=d,env=run_env,timeout=p["timeout"],check=False,\n'
             "     stdout=log,stderr=subprocess.STDOUT)\n"
             "    code=r.returncode\n"
             "   except subprocess.TimeoutExpired:\n    code=124\n"

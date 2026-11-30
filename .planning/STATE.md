@@ -1574,3 +1574,16 @@ campaign or merge performed. Physical executor loss remains contract-tested only
 Evidence: reports/dev-automatic-recovery-verification.json and
 docs/DEV-AUTOMATIC-RECOVERY.md. PR357 was externally merged by serhii-nochevnyi
 at 2026-11-30T16:09:08Z (18:09 Kyiv); head unchanged, no merge by this task.
+
+## PDF-16316 pilot readiness — 2026-11-30
+
+Read-only preflight complete; no start. T-23-03 dependency verified in a fresh
+clean clone at MCP epic c1c0e58445186aaa6e8e40ce714040fc8125ca41, accepted
+ADR0067 and one index link. Platform GitHub App read/contributor QA access passes.
+QA epic base46a9125aa7f4350ef8616cbbae5835e024cc072c; six exact paths proposed
+in .planning/DEV-PDF-16316-PROFILE.json (disabled, not installed). Blocking:
+private npm tarball HTTP401 without auth and no registry credential bound to DEV
+workers; current installed pilot admits only PDF-16315/MCP docs, so independent
+QA bindings and draft PR support are required before one-start delivery.
+No merges or Jira writes; all22 DEV automations paused. Evidence:
+reports/dev-pdf-16316-readiness.json, docs/DEV-PDF-16316-READINESS.md.

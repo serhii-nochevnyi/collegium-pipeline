@@ -37,3 +37,24 @@ class ManualDeliveryTests(unittest.TestCase):
         result = drive(f.driver, f.journal, f.run, pause=lambda _: self.fail("Must not poll"))
         self.assertTrue(result["paused"])
         self.assertEqual(f.github.writes, [])
+
+    def test_explicit_draft_policy_stays_draft_through_repair_and_green(self):
+        from test_delivery import DeliveryTests
+
+        f = DeliveryTests()
+        f.setUp()
+        self.addCleanup(f.tearDown)
+        from collegium_pipeline.config import config_digest
+        from collegium_pipeline.domain import Task
+
+        f.config.update(pr_draft=True, repair_pr_mode="keep_ready")
+        f.run = f.journal.admit(
+            Task("text", "draft-fixture", "owner/repo", "Draft fixture", "Implement a value"),
+            config_digest(f.config),
+        )
+        with contextlib.redirect_stdout(io.StringIO()):
+            result = drive(f.driver, f.journal, f.run, pause=lambda _: None)
+        self.assertEqual(result["state"], "ready_for_acceptance")
+        self.assertEqual(result["cycle"], 1)
+        self.assertTrue(f.github.pr["draft"])
+        self.assertFalse(any(op in {"ready", "draft", "merge"} for op, _ in f.github.writes))

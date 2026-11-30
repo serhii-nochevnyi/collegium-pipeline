@@ -38,6 +38,8 @@ FIELDS = {
     "native_broker",
     "recovery_store",
     "repair_pr_mode",
+    "pr_draft",
+    "validation_timeout_seconds",
     "model_policy",
     "model_connection",
     "model_connection_id",
@@ -138,6 +140,7 @@ def load_config(path: str | Path) -> dict:
         raise PolicyError("Execution requires workers and an explicit cost ceiling")
     for field in (
         "max_stage_seconds",
+        "validation_timeout_seconds",
         "max_stage_attempts",
         "max_total_tokens",
         "ci_timeout_seconds",
@@ -202,6 +205,8 @@ def load_config(path: str | Path) -> dict:
         raise PolicyError("broker_allow_paused_triggers must be boolean")
     if type(config.get("broker_compress_requests", False)) is not bool:
         raise PolicyError("broker_compress_requests must be boolean")
+    if type(config.get("pr_draft", False)) is not bool:
+        raise PolicyError("pr_draft must be boolean")
     if config.get("repair_pr_mode", "draft") not in {"draft", "keep_ready"}:
         raise PolicyError("Unknown repair PR mode")
     if transport == "collegium_script":

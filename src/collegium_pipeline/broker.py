@@ -371,7 +371,7 @@ class PRBroker:
                 ),
                 "head": branch,
                 "base": self.config["base_branch"],
-                "draft": False,
+                "draft": self.config.get("pr_draft", False),
                 "maintainer_can_modify": False,
             },
             observe,

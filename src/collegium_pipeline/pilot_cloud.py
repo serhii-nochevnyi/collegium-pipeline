@@ -43,7 +43,8 @@ def run(event, root, environ, hooks, http=None):
         or operation not in {"prepare", "start", "status", "tick", "cancel", "drain"}
         or set(event) != expected
         or config["server"] != DEV_SERVER
-        or config["repository"] != "pdffiller/pdffiller-mcp"
+        or config["repository"] not in {"pdffiller/pdffiller-mcp", "pdffiller/qa-pdffiller-tests"}
+        or config["repository"] != policy.get("repository", "pdffiller/pdffiller-mcp")
         or config["allowed_paths"] != policy["allowed_paths"]
         or config["execution_enabled"]
         or config["broker_enabled"]

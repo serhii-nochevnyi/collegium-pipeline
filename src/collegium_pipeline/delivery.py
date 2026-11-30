@@ -698,7 +698,7 @@ class Delivery:
             doc.update(state="waiting_ci", ci_started_at=self.clock())
         elif stage == "readying_pr":
             pr = doc["pr"]
-            if config.get("repair_pr_mode", "draft") == "draft":
+            if config.get("repair_pr_mode", "draft") == "draft" and not config.get("pr_draft"):
                 self.broker.draft(
                     run_id, pr["number"], pr["node_id"], draft=False, cycle=doc["cycle"]
                 )
@@ -736,7 +736,7 @@ class Delivery:
                     or doc["validation"]["revision"]["head"] != doc["head"]
                 ):
                     raise PolicyError("Current revision lacks validation and review")
-                if pr["draft"]:
+                if pr["draft"] and not config.get("pr_draft"):
                     if config.get("repair_pr_mode") == "keep_ready":
                         doc.update(
                             state="blocked",
@@ -751,7 +751,11 @@ class Delivery:
                     doc.update(state="blocked", reason="PR has merge conflicts")
                 elif pr.get("mergeable") is True:
                     verify_pr(
-                        pr, repository_id=config["repository_id"], head=doc["head"], base=base
+                        pr,
+                        repository_id=config["repository_id"],
+                        head=doc["head"],
+                        base=base,
+                        allow_draft=config.get("pr_draft", False),
                     )
                     doc.update(state="ready_for_acceptance", delivered=False, ci_green=True)
             elif ci["state"] == "red":
