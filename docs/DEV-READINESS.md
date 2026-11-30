@@ -1,11 +1,13 @@
 # Готовність DEV-конвеєра — 30 листопада 2026
 
 Базові службові сценарії, робочий профіль і ручне керування перевірено.
-Встановлені контролер та investigate v16, runtime із
-commit 175141487fd6122e5c6303e6364ae53a0aadec2e.
-[CI зелений: 390 тестів й Ruff](https://github.com/serhii-nochevnyi/collegium-pipeline/actions/runs/46399672975).
+Встановлені контролер та investigate v17, runtime із
+commit e392b42047a92a6ba4f3418b853769ef351042bc.
+[CI зелений: 393 тести й Ruff](https://github.com/serhii-nochevnyi/collegium-pipeline/actions/runs/46403713833).
 DEV bundle керує десятьма автоматизаціями; всього у проєкті 13, усі paused.
 Документаційні source-оновлення після цього commit не змінюють runtime.
+
+Jira export встановлено, але живий запис заблокований OAuth scope `write:jira:agent-interface`. Службовий Epic/A/B не створено; повтор без дублів наживо ще не підтверджено. Деталі: [DEV-JIRA-EXPORT.md](DEV-JIRA-EXPORT.md).
 
 | Сценарій | Перевірений результат |
 |---|---|

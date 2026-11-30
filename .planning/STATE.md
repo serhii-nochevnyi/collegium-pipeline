@@ -1,3 +1,24 @@
+# Current DEV Jira export — installed; OAuth write scope required (2026-11-30)
+
+Runtime e392b42047a92a6ba4f3418b853769ef351042bc, CI46403713833 GREEN393/Ruff;
+controller/investigate v17 installed with exact plan
+14523601c3489f67adbbee9e0085fa8c0cff13b3e92ead25d0aa8df2451e34f1.
+Jira export code and normal/repeat/lost-reply contract checks pass. Installed
+preview approved root10a4d370-7f01-4072-83a1-519b9e3e87c4 → SNTEST1 Epic/A/B,
+A blocks B. Native write run run_2f73b1da3c734e038db5ced71d558742 stopped on the
+first create with HTTP403: missing write:jira:agent-interface OAuth scope.
+No Jira issue/link was created by the rejected request. Live export/repeat NOT
+verified. Preserve pending Epic intent and all receipts. Person must reauthorize
+the DEV project atlassian-rovo connection; then validate the original denial and
+continue the same export safely. No fresh graph or blind write retry.
+
+13DEV/27PROD paused,18private pins each; PROD runtime unchanged. Investigate
+keeps exact read-only MCP grant, controller alone has executeWrite. No new paid
+turns, effort tests or pilot. Proof docs/DEV-JIRA-EXPORT.md and local machine
+report reports/dev-jira-export-verification.json. Full specification remains open.
+
+--- Earlier acceptance history follows ---
+
 # Current DEV decision → delivery handoff — verified 2026-11-30
 
 Runtime175141487fd6122e5c6303e6364ae53a0aadec2e / CI46399672975 GREEN390/Ruff,
