@@ -121,3 +121,16 @@ plan. It preserves plan, history and usage, closes the refused job, accounts the
 read-only diagnostic separately, and advances the job key idempotently. The new
 64 MB decoded bound does not increase the 4.5 MB persisted budget or decoder
 memory limit. Actual compressed checkpoint evidence is retained locally.
+
+## Complete export, no replacement of quality verdict
+
+Full read-only export verified all six changed paths (the seventh allowed path
+is unchanged from the existing commit), exact SHA and all three precommit gates.
+The original producer remains checkout_rejected. Checked import requires the
+pinned failed controller, closed workers, exact original packet and a separate
+trace-bounded completed export turn. Usage of the original producer and export
+are charged separately; temp staging verification permits GET only. Fresh normal
+validation/review and GitHub CI remain required. QA runtime XZ has bounded decoded
+size and 64 MiB decoder memory; isolated import and existing package tests pass.
+The actual latest checkpoint is 27,774,286 decoded bytes / 924,460 stored bytes;
+all 40 artifacts round-trip under the unchanged storage ceiling.

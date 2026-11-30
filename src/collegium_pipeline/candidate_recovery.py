@@ -9,7 +9,7 @@ from .domain import PolicyError, digest
 from .platform import confirmed_pending_launch
 
 
-def failed_frame(observed, launch, project):
+def failed_frame(observed, launch, project, *, statuses=("failed", "cancelled")):
     """Select the failed launch, even when its sandbox later exported files."""
     session, turn, events = observed["session"], observed["turn"], observed["events"]
     if (
@@ -18,9 +18,9 @@ def failed_frame(observed, launch, project):
         or session.get("status") not in {"idle", "error", "terminated"}
         or turn.get("id") != launch["turn_id"]
         or turn.get("session_id") != launch["session_id"]
-        or turn.get("status") not in {"failed", "cancelled"}
+        or turn.get("status") not in statuses
     ):
-        raise PolicyError("Recovery requires the definitively closed original failed turn")
+        raise PolicyError("Recovery requires the definitively closed pinned turn")
     trace = turn.get("trace_id")
     starts = [
         i
@@ -228,5 +228,135 @@ def recover(driver, root, event, policy, identity):
             state="publishing",
             recovered_candidate_sha=sha,
             plan_attempt=doc["plan_attempt"] + 1,
+        )
+        driver._save(root, doc)
+
+
+def recover_checked(driver, root, policy, identity):
+    """Owner imports checked bytes without accepting a rejected producer verdict."""
+    from .candidate_transfer import resolve
+    from .capacity import Capacity
+    from .config import config_digest
+    from .domain import Task
+    from .shutdown import requested
+
+    j, c = driver.journal, driver.config
+    doc, row = driver._load(root), j.get(root)
+    pin = policy.get("checked_export_recovery") or {}
+    if doc.get("checked_export_recovered"):
+        if doc["checked_export_recovered"] != pin.get("candidate_sha256"):
+            raise PolicyError("A different checked export was already admitted")
+        return
+    if (
+        c["repository"] != "pdffiller/qa-pdffiller-tests"
+        or row["config_digest"] != config_digest(c)
+        or Task(**json.loads(row["task"])).acceptance_digest != policy["task_digest"]
+        or doc.get("candidate")
+        or doc.get("pr")
+        or requested(j, root)
+        or doc["head"] != policy["replan"]["previous_head"]
+        or not doc.get("plan")
+        or doc["plan"]["verdict"] != "pass"
+    ):
+        raise PolicyError("Checked recovery is limited to the exact unpublished QA revision")
+    native, _ = driver.workers.http.request(
+        "GET", "/api/automations/" + c["recovery_store"]["owner"] + "/runs/" + pin["native_run"]
+    )
+    if native["status"] != "failed":
+        raise PolicyError("The original controller is still active")
+    found = []
+    for child in j.connection.execute(
+        "SELECT id FROM runs WHERE source_id LIKE ?", (root + ":%",)
+    ).fetchall():
+        for e in j.events(child[0]):
+            if e["kind"] != "launched":
+                continue
+            launch = e["data"]
+            session, _ = driver.workers.http.request("GET", "/session/" + launch["session_id"])
+            turn = driver.workers.platform.observe(launch["session_id"], launch["turn_id"])
+            if session.get("status") not in {"idle", "error", "terminated"} or turn.get(
+                "status"
+            ) not in {"completed", "failed", "cancelled"}:
+                raise PolicyError("A previous worker is still active or uncertain")
+            if launch["session_id"] == pin["session_id"]:
+                found.append((child[0], launch))
+    if len(found) != 1:
+        raise PolicyError("Checked producer identity is ambiguous")
+    job, launch = found[0]
+    if not any(e["kind"] == "checkout_rejected" for e in j.events(job)):
+        raise PolicyError("The original producer has not been rejected and charged")
+    packets = [e["data"]["packet_digest"] for e in j.events(job) if e["kind"] == "job_started"]
+    if len(packets) != 1:
+        raise PolicyError("Original producer packet is ambiguous")
+    packet = driver.artifacts.get(packets[0])
+    if packet["job_key"] != pin["job_key"] or packet["revision"]["head"] != doc["head"]:
+        raise PolicyError("Checked export belongs to a different producer revision")
+    exported = driver.workers.platform.observations(pin["session_id"], pin["export_turn"])
+    frame, execution = failed_frame(
+        exported,
+        {"session_id": pin["session_id"], "turn_id": pin["export_turn"]},
+        c["project_id"],
+        statuses=("completed",),
+    )
+    ref = {"manifest": packet["candidate_export"]["manifest"], "sha256": pin["candidate_sha256"]}
+    if json.loads(exported["turn"]["answer"]) != {"schema_version": "checked-export/v1", **ref}:
+        raise PolicyError("Export turn did not return the exact pinned reference")
+    files, proof = resolve(frame, packet["candidate_export"], ref, validation_commands(c))
+    changes_checked(files, c["allowed_paths"])
+    usage = driver.workers._worker_usage(frame)
+    if not usage["usage_verified"]:
+        raise PolicyError("Export usage is unverified")
+    key = job + ":checked-export:" + execution
+    if not any(
+        e["kind"] == "rejected_usage" and e["data"].get("child") == key for e in j.events(root)
+    ):
+        j.record(root, "rejected_usage", {"child": key, "tokens": usage["observed_tokens"]})
+    settled = driver.workers.drain(root)
+    if settled["pending"] or Capacity(j, c).unresolved(root):
+        raise PolicyError("Previous external actions must be settled")
+    driver.github.scope()
+    if (
+        driver.github.ref(c["base_branch"]) != doc["base"]
+        or driver.github.ref(doc["branch"]) != doc["head"]
+    ):
+        raise PolicyError("Repository moved before checked recovery")
+    driver.account_usage(root, doc)
+    provenance = driver.artifacts.put(
+        {"packet": packet, "proof": proof, "export_observation": frame}
+    )
+    with j.transaction():
+        j._event(
+            root,
+            "checked_export_recovered",
+            {
+                "sha256": ref["sha256"],
+                "provenance_digest": provenance,
+                "native_run": identity["run_id"],
+            },
+        )
+        j._event(
+            root,
+            "manual_delivery_deadline",
+            {
+                "deadline": driver.clock() + 3600,
+                "native_run": identity["run_id"],
+                "reason": "Bounded checked-export continuation",
+            },
+        )
+        doc.update(
+            candidate={
+                "schema_version": "owner-candidate/v2",
+                "session_id": launch["session_id"],
+                "producer_status": "rejected_transport",
+                "payload": {"changes": files},
+                "precommit": proof,
+                "provenance_digest": provenance,
+            },
+            validation=None,
+            review=None,
+            state="publishing",
+            cycle=doc["cycle"] + 1,
+            checked_export_recovered=ref["sha256"],
+            reason=None,
         )
         driver._save(root, doc)

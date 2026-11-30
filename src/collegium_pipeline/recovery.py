@@ -881,6 +881,7 @@ def restore_checkpoint(
                 "recover-candidate",
                 "replan",
                 "recover-input",
+                "recover-checked-export",
                 "status",
                 "tick",
                 "cancel",

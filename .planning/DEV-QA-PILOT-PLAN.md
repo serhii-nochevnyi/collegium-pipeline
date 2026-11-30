@@ -53,3 +53,17 @@ head and branch under one guarded input-recovery operation. No new task/profile
 admission. The native attempt also hit the 24 MB decoded checkpoint ceiling;
 raise only that bounded decoded limit to 64 MB, retain the 4.5 MB storage guard,
 legacy decoding, CAS and complete history. Pin the exact QA store codec upgrade.
+
+## Checked export continuation
+
+The executor passed precommit but used shell wrappers and preview-only Read,
+so the controller correctly rejected the transport before commit. A read-only
+turn reran the exact guard and read all parts, preserving SHA f82f3a9d...
+The bounded automatic retry later returned malformed final JSON; its native run
+is closed. Add one owner checked-export continuation pinned to the original
+producer, export turn, task/config/head and SHA. Every old worker must be closed;
+account all usage and retain the rejected producer. The imported candidate must
+still pass fresh independent validation, review and exact-head CI. Increase only
+the explicit continuation ceiling to 60M counted tokens; no silent budget reset.
+Put producer protocol fields first, and explicitly disallow Read limits and shell
+wrappers. Use bounded XZ for the QA runtime to stay below code.files 256 KB.

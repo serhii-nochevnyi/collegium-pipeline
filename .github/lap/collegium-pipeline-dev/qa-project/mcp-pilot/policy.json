@@ -40,6 +40,13 @@
     "job_key": "3:implementing:1",
     "diagnostic_turn": "run_51eca1690eed41029ca845d905cf8dd8"
   },
+  "checked_export_recovery": {
+    "native_run": "run_925a71fb76d646ba811dc38a56f58129",
+    "session_id": "ses_b46321c2e5aa400fa51cc64234892913",
+    "job_key": "3:implementing:3",
+    "export_turn": "run_30582beddd454d7c99d8039fb74cd5b1",
+    "candidate_sha256": "f82f3a9dd6c711bc9814fa4567ea35674fef78ee372d502bce976392f486cea5"
+  },
   "candidate_checker": {
     "automation_id": "aut_e4f0fe1bad1a43cf8d837e8fcb9659da",
     "files_digest": "e57add2f25a6f584c4a43feaff7b32ff71456cb71afc8e199ec82e6d562fd408"

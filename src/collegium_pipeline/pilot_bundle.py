@@ -4,6 +4,7 @@ import base64
 import hashlib
 import io
 import json
+import lzma
 import zipfile
 import zlib
 from pathlib import Path
@@ -191,13 +192,18 @@ def standalone(root, profiles, base_bundle, output, *, namespace="mcp"):
                 )
                 info.external_attr = 0o100600 << 16
                 target.writestr(info, (root / "src/collegium_pipeline" / name).read_bytes())
-        packed = zlib.compress(archive.getvalue(), 9)
+        packed = lzma.compress(archive.getvalue(), preset=6)
         write("controller/runtime.b64", base64.b64encode(packed).decode())
         entry = (output / "controller/entry.py").read_text()
         original = hashlib.sha256(old).hexdigest()
         if entry.count(original) != 1:
             raise PolicyError("QA runtime base digest is ambiguous")
-        write("controller/entry.py", entry.replace(original, hashlib.sha256(packed).hexdigest()))
+        write(
+            "controller/entry.py",
+            entry.replace(original, hashlib.sha256(packed).hexdigest()).replace(
+                '_BUNDLE_RUNTIME_ENCODING = "zlib-zip"', '_BUNDLE_RUNTIME_ENCODING = "xz-zip"', 1
+            ),
+        )
     manifest = {
         "apiVersion": "lap.airslate.com/v1alpha1",
         "kind": "Bundle",

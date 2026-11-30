@@ -114,7 +114,13 @@ def handle(event, directory, scope, key, http, identity):
                 data.get("operation") in {"start", "start-jira"}
                 or data.get("action") == "mcp-pilot"
                 and data.get("operation")
-                in {"resume", "recover-candidate", "replan", "recover-input"}
+                in {
+                    "resume",
+                    "recover-candidate",
+                    "replan",
+                    "recover-input",
+                    "recover-checked-export",
+                }
             )
         ):
             raise PolicyError("Control publication requires a manual start")

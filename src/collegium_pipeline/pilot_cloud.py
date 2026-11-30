@@ -38,7 +38,13 @@ def run(event, root, environ, hooks, http=None):
     policy = json.loads((root / "policy.json").read_text())
     operation = event.get("operation")
     expected = {"action", "operation", "task" if operation in {"prepare", "start"} else "run_id"}
-    if operation in {"resume", "recover-candidate", "replan", "recover-input"}:
+    if operation in {
+        "resume",
+        "recover-candidate",
+        "replan",
+        "recover-input",
+        "recover-checked-export",
+    }:
         expected.add("max_total_tokens")
     if operation == "replan":
         expected.add("task")
@@ -54,6 +60,7 @@ def run(event, root, environ, hooks, http=None):
             "recover-candidate",
             "replan",
             "recover-input",
+            "recover-checked-export",
             "status",
             "tick",
             "cancel",
@@ -61,7 +68,7 @@ def run(event, root, environ, hooks, http=None):
         }
         or set(event) != expected
         or (
-            operation in {"recover-candidate", "replan", "recover-input"}
+            operation in {"recover-candidate", "replan", "recover-input", "recover-checked-export"}
             and config["repository"] != "pdffiller/qa-pdffiller-tests"
         )
         or config["server"] != DEV_SERVER
@@ -148,7 +155,13 @@ def run(event, root, environ, hooks, http=None):
                     task = Task(**json.loads(journal.get(run_id)["task"]))
                     check_task(task, policy, scoped)
                     status(journal, run_id, scoped)
-                if operation in {"resume", "recover-candidate", "replan", "recover-input"}:
+                if operation in {
+                    "resume",
+                    "recover-candidate",
+                    "replan",
+                    "recover-input",
+                    "recover-checked-export",
+                }:
                     budget = event["max_total_tokens"]
                     if type(budget) is not int or not config[
                         "max_total_tokens"
@@ -170,6 +183,7 @@ def run(event, root, environ, hooks, http=None):
                     "recover-candidate",
                     "replan",
                     "recover-input",
+                    "recover-checked-export",
                 }:
                     driver = Delivery(
                         scoped,
@@ -186,6 +200,10 @@ def run(event, root, environ, hooks, http=None):
                         from .input_recovery import recover as recover_input
 
                         recover_input(driver, run_id, policy, identity)
+                    if operation == "recover-checked-export":
+                        from .candidate_recovery import recover_checked
+
+                        recover_checked(driver, run_id, policy, identity)
                     reconcile_existing(scoped, journal, http, driver.github, profiles=profiles)
                     if operation == "resume":
                         driver.retry_failed_execution(run_id)
@@ -199,6 +217,7 @@ def run(event, root, environ, hooks, http=None):
                         "recover-candidate",
                         "replan",
                         "recover-input",
+                        "recover-checked-export",
                     }:
                         from .control_plane import channel
                         from .manual_delivery import drive
@@ -258,6 +277,7 @@ def run(event, root, environ, hooks, http=None):
                     "recover-candidate",
                     "replan",
                     "recover-input",
+                    "recover-checked-export",
                 } and result["state"] in {
                     "blocked",
                     "failed",

@@ -48,6 +48,16 @@ class CandidateRecoveryTests(unittest.TestCase):
         self.assertEqual(
             NativeJobs({}, None, None, None)._worker_usage(frame)["observed_tokens"], 30
         )
+        observed["turn"]["status"] = "completed"
+        with self.assertRaises(PolicyError):
+            failed_frame(observed, {"session_id": "ses_a", "turn_id": "run_a"}, "p")
+        exported, _ = failed_frame(
+            observed, {"session_id": "ses_a", "turn_id": "run_a"}, "p", statuses=("completed",)
+        )
+        self.assertEqual(
+            NativeJobs({}, None, None, None)._worker_usage(exported)["observed_tokens"], 30
+        )
+        observed["turn"]["status"] = "failed"
         observed["session"]["status"] = "running"
         with self.assertRaises(PolicyError):
             failed_frame(observed, {"session_id": "ses_a", "turn_id": "run_a"}, "p")

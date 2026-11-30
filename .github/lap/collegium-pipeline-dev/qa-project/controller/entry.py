@@ -5,9 +5,9 @@ import os
 import sys
 from pathlib import Path
 
-_BUNDLE_RUNTIME_SHA256 = "6e0e3f8f8a3cf0958ebb7ccd3eb80e1e11bf2679c524fd487df246a6b309ccae"
+_BUNDLE_RUNTIME_SHA256 = "b12657a09a8cfef507cf306ea4b41f570a007d715dc5ac093aeeaa38eaf7cbb8"
 _BUNDLE_RUNTIME = None
-_BUNDLE_RUNTIME_ENCODING = "zlib-zip"
+_BUNDLE_RUNTIME_ENCODING = "xz-zip"
 
 
 def activate_runtime(root):
@@ -31,7 +31,14 @@ def activate_runtime(root):
     raw = base64.b64decode(encoded, validate=True)
     if hashlib.sha256(raw).hexdigest() != _BUNDLE_RUNTIME_SHA256:
         raise ValueError("Bundle runtime hash differs")
-    if _BUNDLE_RUNTIME_ENCODING == "zlib-zip":
+    if _BUNDLE_RUNTIME_ENCODING == "xz-zip":
+        import lzma
+
+        decoder = lzma.LZMADecompressor(memlimit=64 * 1024 * 1024)
+        raw = decoder.decompress(raw, max_length=2_000_001)
+        if len(raw) > 2_000_000 or not decoder.eof or decoder.unused_data:
+            raise ValueError("Oversized or trailing compressed runtime")
+    elif _BUNDLE_RUNTIME_ENCODING == "zlib-zip":
         import zlib
 
         decoder = zlib.decompressobj()
