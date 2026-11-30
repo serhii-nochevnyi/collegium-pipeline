@@ -94,3 +94,6 @@ authenticated MCP acceptance remains separate pending work.
 
 Current consolidated status: [DEV readiness](DEV-READINESS.md) and
 [manual start/status/resume](DEV-MANUAL-OPERATOR.md).
+
+[Explicit DEV working profile and scoped App broker](DEV-WORKING-PROFILE.md)
+is installed and verified without a product pilot.

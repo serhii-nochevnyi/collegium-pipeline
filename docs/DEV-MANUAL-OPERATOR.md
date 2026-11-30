@@ -71,3 +71,9 @@ responses include snapshot/acceptance digests and compact identities/dependencie
 full private requirements are not exported to the operator output. Source data
 must meet the same strict checks before an actual start. A native run can succeed
 in reading an invalid snapshot; the operator exits nonzero for `valid: false`.
+
+Working scope is now installed separately: use --profile working for ticket/epic
+start, status, pause, resume and preview. The same flag is required on each
+operation for that admission; omit it for the preserved service profiles.
+See [working profile and GitHub broker](DEV-WORKING-PROFILE.md). Execution stays
+disabled and schedules paused until explicitly activated; no pilot was selected.

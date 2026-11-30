@@ -12,4 +12,9 @@
   an explicit bundle claim adopts its original ID.
 - Targeted build/routing/path tests and historical operator/mapping tests pass.
   Full quality suite remains CI's gate. No local commits or product admission.
-- Native installation/preflight/App read and final isolation audit remain to verify.
+- Native installation and both preflights pass; all8 code file sets match. New
+  broker reads the expected repository and performs actual leased commit6acae52
+  of one docs file into existing PR1. No task/pilot/PR or model launch added.
+- Historical four settings are unchanged; old ticket/epic native status pass.
+  All11DEV/27PROD paused,18private pins each; PROD runtime/main unchanged.
+  Working execution switches remain false. Machine proof stored in reports/.

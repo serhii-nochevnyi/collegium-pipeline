@@ -59,8 +59,8 @@ keeps execution_enabled=false and broker_enabled=false; schedules remain paused.
 Actual work still requires explicit execution authorization/activation and a task
 chosen by the owner. Preparing this profile selects no pilot or Jira issue.
 
-Installation and native verification receipts will be recorded in the readiness
-report. GitHub read access and code/scope pins can be checked without a commit,
+Installation and native verification receipts are recorded in the readiness
+report and reports/dev-working-profile-verification.json. GitHub read access and code/scope pins can be checked without a commit,
 PR or model session. Source updates use the existing authorized App publisher;
 no new product branch or task is needed for this preparation.
 
@@ -70,3 +70,11 @@ Independent DEV broker aut_9d57e0e498fd496488680586ce190f05 is claimed by the bu
 under its original ID. Native repository read returns the expected repository ID
 1474663859 and main base. This documentation path is inside its working ceiling;
 source publication remains on the existing PR1 branch, leaving main unchanged.
+
+Write verification succeeded through this new broker: documentation-only source
+commit6acae52eb919f7a55f9db56caaa5926c99e012eb on the existing PR1 branch. GitHub
+confirms only docs/DEV-WORKING-PROFILE.md changed, parent788681a3...; no new PR,
+product admission or model session. This exercises the actual leased-commit path
+and the configured GitHub connection; repository GET permission booleans are not
+used as proof of push capability. Main remains unchanged. All11 DEV/27 PROD
+schedules paused and18 private worker pins in each environment unchanged.

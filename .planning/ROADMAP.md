@@ -15,7 +15,9 @@ checks. This iteration prioritizes basic user flows and a usable conveyor.
    it with task/epic intake instead of another isolated effort test.
 5. [x] DEV Jira/MCP connections and read mapping in combined normal scenarios;
    convenient manual start/status/resume and a consolidated readiness report.
-6. [ ] Review basic-flow results and choose the pilot only when the owner asks.
+6. [x] Separate DEV working profile, allowed paths and independent GitHub broker;
+   native read and documentation commit verified, all schedules paused.
+7. [ ] Review basic-flow results and choose the pilot only when the owner asks.
 
 Next iteration: deeper interruption, busy-message, race, limit and drift scenarios.
 Keep existing quality/credential/scope gates; do not spend this iteration expanding
@@ -29,5 +31,5 @@ Git evidence and independent review. Grafana/Langfuse DEV remain pending separat
 connection prerequisites; no PROD equivalence or full catalog readiness is claimed.
 
 Manual basic controls/readiness verified 2026-11-30: docs/DEV-READINESS.md.
-Jira preview is read-only; native source validation is explicit. Product write
-profile, valid Jira epic admission/execution and pilot remain deliberately deferred.
+Jira preview is read-only; native source validation is explicit. Working profile is installed separately; valid Jira epic admission/execution,
+execution activation and pilot remain deliberately deferred.

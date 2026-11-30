@@ -1,3 +1,30 @@
+# Current DEV working profile — verified 2026-11-30
+
+Runtime788681a3ac812fc01d9e2434733589484842db27 installed; controller/investigatev11,
+CI46375816604 green375/Ruff. Separate config/dev/working-policy.json generates
+working-settings.json; explicit profile=working selects it for ticket/epic and
+trusted recovery. Historical four settings files byte-identical; native old
+paused ticket/epic status still resolves with original root IDs/digests.
+
+Independent broker aut_9d57e0e498fd496488680586ce190f05, pin57156a6f76be984842b438d7333085df957b7a3f114bd7c7d5fc0511863a61db,
+Contributor to this repository. Allowed src/collegium_pipeline/,tests/,docs/,
+README.md,pyproject.toml,uv.lock. No main writes/merge/workflow/config/scripts/env
+changes. Prepared helper explicitly claimed, no duplicate resource; all8 managed
+code file sets exact. Native control/private-pin and Jira scope preflight pass.
+Native repo GET verified; new broker actually published docs-only source commit
+6acae52eb919f7a55f9db56caaa5926c99e012eb to existing PR1 branch. GitHub diff confirms
+one allowed documentation path; no new PR/product admission/model session.
+
+All11DEV/27PROD paused,18privatepins each; PROD runtime/main unchanged. Working
+execution/broker switches false. No effort campaign or pilot. Reports
+ docs/DEV-WORKING-PROFILE.md, docs/DEV-READINESS.md,
+reports/dev-working-profile-verification.json. App source cycles21/22 runtime,
+23 documentation write through new broker; next normal source cycle24 uses v23
+publisher and commit23 parent. Frozen admissions/batches retained append-only.
+Documentation-only sync may advance source pointer without runtime change.
+
+--- Previous verified history follows ---
+
 # Current DEV Jira/manual readiness — verified 2026-11-30
 
 Controller/investigate v10, runtime55053f2efdbb982b6633c937591b87a3f83aa724,
