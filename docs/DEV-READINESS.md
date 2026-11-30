@@ -1,8 +1,8 @@
 # Готовність DEV-конвеєра — 30 листопада 2026
 
 Базові службові сценарії та ручне керування перевірено. Встановлені контролер і
-investigate v11, виконуваний код із commit788681a3ac812fc01d9e2434733589484842db27.
-[CI зелений: 375 тестів й Ruff](https://github.com/serhii-nochevnyi/collegium-pipeline/actions/runs/46375816604).
+investigate v12, виконуваний код із commit15b7f5f0418d9cbcc4c349a37ea4cd61fe4cbb3c.
+[CI зелений: 378 тестів й Ruff](https://github.com/serhii-nochevnyi/collegium-pipeline/actions/runs/46378047617).
 Всі вісім керованих автоматизацій звірено з файлами DEV bundle. Документаційні
 оновлення source після цього commit не змінюють виконуваний код.
 
@@ -11,6 +11,7 @@ investigate v11, виконуваний код із commit788681a3ac812fc01d9e24
 | Одиночне службове завдання | Збережений попередній живий PR9: червоний CI → виправлення → зелений CI, ready_for_acceptance |
 | Епік A/B → C | Збережений попередній живий результат: A/B паралельно, C після обох залежностей, фінальна перевірка й CI зелені; merge лише в ізольовану службову базу |
 | Investigate/MCP | Збережений ready_for_decision з Git, AK DEV та Jira SHARED, доказами й незалежною перевіркою |
+| Живий тікет working | [PR14](https://github.com/serhii-nochevnyi/collegium-pipeline/pull/14): фактичний червоний CI → один fixer → повна валідація/review → зелений CI, ready_for_acceptance; вісім окремих сесій |
 | Робочий профіль | Встановлено окремий working із GitHub-брокером; живий запис документації в наявну гілку PR1 підтверджено |
 | Ручні start/status/pause/resume | Одиночний тікет, епік і investigate пройшли через встановлені автоматизації; локальний контролер не виконувався |
 | Повторний start | Ті самі ticket/epic root IDs і три дочірні IDs; investigate повернув існуючий результат із тими самими сімома сесіями |
@@ -62,3 +63,7 @@ Jira admission, зміни Jira та виконання продуктової �
 
 [Робочий профіль і GitHub-брокер](DEV-WORKING-PROFILE.md),
 локальні докази: reports/dev-working-profile-verification.json.
+
+[Живий working-сценарій із доказами](DEV-WORKING-LIVE.md): 2 коміти, 1 PR,
+1 виправлення, 848169 спостережених токенів. Обмежений службовий overlay виконує
+лише фіксований тікет; звичайні робочі перемикачі залишилися false.

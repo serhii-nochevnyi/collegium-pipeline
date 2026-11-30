@@ -1,3 +1,32 @@
+# Current DEV working live delivery — verified 2026-11-30
+
+Original working-ci-repair-v1 root35d3c554-e473-497f-b0e2-a2fd8c014284 reaches
+ready_for_acceptance/delivered=false through installed controllerv12. PR14 OPEN,
+non-draft,unmerged, only tests/test_working_service.py. Initiald25af2dbfcd6d5ed24224e3ebafb1640c032fa3f,
+red Actions46378994247/job141713274637; one fixer after actual bound red log,
+final04cfa9f560aa2754b34439314a686a8efc0eb393, green46379213268/job141713992298.
+Full normal working validation and distinct independent final review pass at final
+head. Eight unique completed private sessions,848169tokens,one repair/two commits.
+Two normal native controller runs retain same root/PR; driver complete, no replay.
+
+Runtime15b7f5f0418d9cbcc4c349a37ea4cd61fe4cbb3c / sourceCI46378047617 green378/Ruff.
+Fixed deterministic working service overlay uses actual working broker and same
+workers/paths; only initial compile check permits exact authorized red fixture.
+Ordinary profile files unchanged, flagsfalse,all11DEV/27PROD paused,18privatepins
+each. No effort/interruption campaign, Jira write, product pilot or main merge.
+Service runner extracted into runtime module to fit shared code.files budget;
+failed source revisions25/26 never installed; fixed source cycle27. All8 installed
+managed code sets verified; docs may advance source pointer without runtime change.
+
+Proof reports/dev-working-live-verification.json, docs/DEV-WORKING-LIVE.md and
+.local/dev-working-live-* original requests/results/GitHub snapshots. Native
+controller runs run_061832e6c28f4f7c8ea03d16f74da5c9 and
+run_c2ca1cf35b5f4e6aacbd02c08be3184f succeeded; no running supervisor remains.
+Source publication nextcycle28+, preserve frozen batches/admissions. No local
+commits/branches/worktrees, no model or effort changes. Pilot only when owner asks.
+
+--- Previous verified history follows ---
+
 # Current DEV working profile — verified 2026-11-30
 
 Runtime788681a3ac812fc01d9e2434733589484842db27 installed; controller/investigatev11,

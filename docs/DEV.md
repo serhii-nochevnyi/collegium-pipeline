@@ -97,3 +97,6 @@ Current consolidated status: [DEV readiness](DEV-READINESS.md) and
 
 [Explicit DEV working profile and scoped App broker](DEV-WORKING-PROFILE.md)
 is installed and verified without a product pilot.
+
+[Live working-profile ticket/PR/CI acceptance](DEV-WORKING-LIVE.md) is verified
+without enabling schedules or selecting a product pilot.

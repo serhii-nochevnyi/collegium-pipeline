@@ -78,3 +78,9 @@ product admission or model session. This exercises the actual leased-commit path
 and the configured GitHub connection; repository GET permission booleans are not
 used as proof of push capability. Main remains unchanged. All11 DEV/27 PROD
 schedules paused and18 private worker pins in each environment unchanged.
+
+Live delivery acceptance now passes in installed controllerv12: [service PR14](https://github.com/serhii-nochevnyi/collegium-pipeline/pull/14),
+actual red Actions → one repair → full working validation/independent review →
+green Actions. Eight unique sessions, same root/PR, no merge or product pilot.
+The deterministic fixed service overlay leaves ordinary switches false.
+See [native working service evidence](DEV-WORKING-LIVE.md).

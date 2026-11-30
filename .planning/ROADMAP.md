@@ -17,7 +17,9 @@ checks. This iteration prioritizes basic user flows and a usable conveyor.
    convenient manual start/status/resume and a consolidated readiness report.
 6. [x] Separate DEV working profile, allowed paths and independent GitHub broker;
    native read and documentation commit verified, all schedules paused.
-7. [ ] Review basic-flow results and choose the pilot only when the owner asks.
+7. [x] Native working-profile fixed ticket → PR14 → actual red CI → one repair →
+   full validation/review → green CI; existing root/PR retained, no pilot.
+8. [ ] Review basic-flow results and choose the pilot only when the owner asks.
 
 Next iteration: deeper interruption, busy-message, race, limit and drift scenarios.
 Keep existing quality/credential/scope gates; do not spend this iteration expanding
