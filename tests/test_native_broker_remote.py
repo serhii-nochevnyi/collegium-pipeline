@@ -163,3 +163,18 @@ class NativeBrokerScopeTests(unittest.TestCase):
         ):
             with self.subTest(path=path), self.assertRaises(ValueError):
                 broker.decode_changes(SCOPE, payload(path, raw))
+
+    def test_draft_policy_is_enforced_by_the_native_broker(self):
+        payload = {
+            "head": BRANCH,
+            "base": "main",
+            "draft": True,
+            "body": "<!-- collegium-run:12345678-1234-1234-1234-123456789abc -->",
+        }
+        request = {"method": "POST", "path": "/repos/owner/repo/pulls", "payload": payload}
+        broker.check_scope({**SCOPE, "pr_draft": True}, request)
+        with self.assertRaises(ValueError):
+            broker.check_scope(SCOPE, request)
+        payload["draft"] = False
+        with self.assertRaises(ValueError):
+            broker.check_scope({**SCOPE, "pr_draft": True}, request)

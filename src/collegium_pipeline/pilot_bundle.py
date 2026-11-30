@@ -74,7 +74,11 @@ def add_pilot(
     write(
         prefix + "broker_scope.json",
         json.dumps(
-            {k: config[k] for k in ("repository", "base_branch", "allowed_paths")}, sort_keys=True
+            {
+                **{k: config[k] for k in ("repository", "base_branch", "allowed_paths")},
+                **({"pr_draft": True} if config.get("pr_draft") else {}),
+            },
+            sort_keys=True,
         ),
     )
     automation(

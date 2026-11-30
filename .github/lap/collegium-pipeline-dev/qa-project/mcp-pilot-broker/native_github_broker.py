@@ -98,7 +98,8 @@ def check_scope(scope, request):
         commit_sha(payload.get("sha"))
     elif method == "POST" and suffix == "/pulls":
         branch = branch_name(payload.get("head"))
-        if payload.get("base") != scope["base_branch"] or payload.get("draft") is not False:
+        draft = scope.get("pr_draft", False)
+        if payload.get("base") != scope["base_branch"] or payload.get("draft") is not draft:
             raise ValueError("PR must target the pinned base as a reviewable PR")
         if f"<!-- collegium-run:{branch.split('/')[1]} -->" not in payload.get("body", ""):
             raise ValueError("PR run marker is absent")
