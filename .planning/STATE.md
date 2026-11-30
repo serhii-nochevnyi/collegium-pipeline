@@ -1,3 +1,31 @@
+# Current DEV approved graph → Jira — verified 2026-11-30
+
+Runtime6f370589fb7df527225aef6681a50a0e8f21f8ad / CI46407549136 GREEN397/Ruff;
+controller/investigate v20, installplan
+1c688ee7db229b3dc255994c7023246ad64eb7771c2be8992717c98b48f268d2.
+Separate person-authorized jira-export project connection mcpc_a788f6c9df074d55811e691dde08b87e
+has Jira write; controller writer need alone uses it. Investigate keeps its original
+read-only pin. Two native scope denials reconciled against their checkpoint
+origins; proofs retained. Structured MCP envelope/empty-link projection fixed.
+
+Approved root10a4d370-7f01-4072-83a1-519b9e3e87c4 exported to exactly3 issues:
+Epic SNTEST1-250/id797537; A SNTEST1-251/id797538; B SNTEST1-252/id797539.
+Both Tasks parent Epic; single Blockers/type10000 link653938 A→B. Native complete
+run_1594b1bf2e76454f998ef4137533b9a3 and separate repeat
+run_2c963a1f40d249ee9855460c4ff9b07b returned identical verified mappings.
+Independent complete Jira marker query after repeat: one issue per marker,
+unchanged IDs/parents/link. No blind retry after the accepted Epic create.
+Original root/child IDs, graph/provenance, queued/paused and tokens0 preserved.
+
+13DEV/27PROD paused,18private pins each; PROD runtime/settings/broker pins unchanged.
+No new paid worker turn, effort retest or pilot. A12 basic service export accepted;
+full SPEC remains open for product workflow projection, generic final epic PR,
+cancel/drain and distributed database/webhook semantics. Proof docs/DEV-JIRA-EXPORT.md
+and reports/dev-jira-export-live-verification.json. Frozen receipts append-only;
+no local commits/branches/worktrees/reset, source via the existing DEV App broker.
+
+--- Earlier acceptance history follows ---
+
 # Current DEV Jira export — installed; OAuth write scope required (2026-11-30)
 
 Runtime e392b42047a92a6ba4f3418b853769ef351042bc, CI46403713833 GREEN393/Ruff;

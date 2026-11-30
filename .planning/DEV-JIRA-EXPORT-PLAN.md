@@ -15,3 +15,7 @@ createJiraIssue. Retain an immutable refusal receipt, mark only that pending
 intent not_started, then reuse the original plan/markers. No timeout, missing
 search result or arbitrary failure permits retry. Exercise installed continuation
 and a separate repeated export; verify Jira IDs, parents and one oriented link.
+
+Completion: installed v20 service export/repeat verified with three stable issue IDs
+and a single Blockers link653938. Final machine proof and paused/isolation checks
+are recorded in reports/dev-jira-export-live-verification.json. No pilot or effort retest.

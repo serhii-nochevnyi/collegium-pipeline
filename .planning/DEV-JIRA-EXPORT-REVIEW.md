@@ -13,3 +13,15 @@ proof in the export record. Timeout/other failures remain uncertain; no empty
 search authorizes retry. A focused test checks uncertain refusal rejection,
 confirmed denial recovery and reuse of the same original plan. All other live
 scenarios and model effort remain outside this continuation's scope.
+
+Live contract corrections: Atlassian get/search primary tools can expose raw
+entities as issues.nodes (with pageInfo for searches); the text projection is
+REST-shaped and omits empty links. Export normalizes both envelopes and accepts
+the omitted empty list. Scope/identity/parent and nonempty dependency direction
+checks remain enforced. Native continuation reused the single created Epic
+797537/SNTEST1-250 and verified children 797538/SNTEST1-251 and
+797539/SNTEST1-252. No graph re-admission or issue recreation was used.
+Writer now uses a separate person-authorized jira-export project connection;
+investigation retains the original read-only pin. Installed v20 link/repeat proof passed: unique Blockers link653938, same three
+issue IDs after a separate native export and independent complete marker query.
+Original delivery stayed queued/paused, tokens0; all13DEV/27PROD remain paused.

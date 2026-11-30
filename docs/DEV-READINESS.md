@@ -1,13 +1,13 @@
 # Готовність DEV-конвеєра — 30 листопада 2026
 
 Базові службові сценарії, робочий профіль і ручне керування перевірено.
-Встановлені контролер та investigate v17, runtime із
-commit e392b42047a92a6ba4f3418b853769ef351042bc.
-[CI зелений: 393 тести й Ruff](https://github.com/serhii-nochevnyi/collegium-pipeline/actions/runs/46403713833).
+Встановлені контролер та investigate v20, runtime із
+commit 6f370589fb7df527225aef6681a50a0e8f21f8ad.
+[CI зелений: 397 тестів й Ruff](https://github.com/serhii-nochevnyi/collegium-pipeline/actions/runs/46407549136).
 DEV bundle керує десятьма автоматизаціями; всього у проєкті 13, усі paused.
 Документаційні source-оновлення після цього commit не змінюють runtime.
 
-Jira export встановлено, але живий запис заблокований OAuth scope `write:jira:agent-interface`. Службовий Epic/A/B не створено; повтор без дублів наживо ще не підтверджено. Деталі: [DEV-JIRA-EXPORT.md](DEV-JIRA-EXPORT.md).
+Jira export затвердженого графа перевірено наживо: SNTEST1-250 (Epic), SNTEST1-251 (A), SNTEST1-252 (B), один зв’язок A blocks B. Окремий повтор повернув ті самі ID; Jira підтвердила відсутність дублів. Деталі: [DEV-JIRA-EXPORT.md](DEV-JIRA-EXPORT.md).
 
 | Сценарій | Перевірений результат |
 |---|---|
@@ -86,7 +86,7 @@ C на базі обох merged-залежностей. Три зелені до
 [Матриця A01–A20 і всіх шести implementation slices](DEV-PLAN-ACCEPTANCE.md)
 фіксує межу готовності: **базовий DEV-контур перевірено й залишено paused**.
 Повна продуктова специфікація має відкриті вимоги: Jira workflow projection,
-Jira export затвердженого графа, загальний фінальний
+загальний фінальний
 PR епіка, публічне cancel/drain, multi-writer database/webhook semantics і частину
 операційних політик. Вони не позначені виконаними службовими тестами. Пілот та
 активація залишаються окремими рішеннями власника.
@@ -123,5 +123,5 @@ root/child IDs та provenance. Сім початкових сесій і1089849
 пропозиції/графа/політики та незалежний review. Це application decision, який не
 змінює platform Inbox/access approvals. Звичайні working flags залишаються false,
 усі13 DEV/27 PROD автоматизацій paused. Машинний доказ:
-reports/dev-decision-handoff-verification.json. Jira export лишається окремою
-незакритою вимогою A12.
+reports/dev-decision-handoff-verification.json. Jira export цього затвердженого
+графа згодом закрито службовим сценарієм v20: [доказ](DEV-JIRA-EXPORT.md).

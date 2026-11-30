@@ -25,7 +25,9 @@ checks. This iteration prioritizes basic user flows and a usable conveyor.
    standard preflight/evidence/status gaps and verify native read-only operation.
 10. [x] Confirm a reviewed investigate decision using native person identity; import
     its sealed graph into paused working delivery with stable receipt/root IDs.
-11. [ ] Choose/activate the product pilot only when the owner asks.
+11. [x] Export an approved service graph to Jira Epic/Tasks/dependency through
+    the installed DEV bundle; repeat with stable IDs and no duplicates.
+12. [ ] Choose/activate the product pilot only when the owner asks.
 
 Next iteration: deeper interruption, busy-message, race, limit and drift scenarios.
 Keep existing quality/credential/scope gates; do not spend this iteration expanding

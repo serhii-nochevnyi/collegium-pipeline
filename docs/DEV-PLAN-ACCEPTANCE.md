@@ -33,7 +33,7 @@ claim. `Partial` and `Deferred` retain real gaps in the full specification.
 
 | ID | Current evidence | Remaining full-spec work / boundary |
 |---|---|---|
-| A01 | Partial: live Jira read/mapping and working task→PR are individually verified. | A chosen real Jira ticket→PR and workflow transition projection are not accepted; Jira writes/projection are not implemented in this DEV baseline. |
+| A01 | Partial: live Jira read/mapping and working task→PR are individually verified. | A chosen real Jira ticket→PR and workflow transition projection are not accepted; Jira workflow transition projection remains unimplemented; service approved-graph export is verified separately. |
 | A02 | DEV live: A/B overlap; C starts after both accepted isolated merges. | Product graph/repository selection and activation await the owner. |
 | A03 | Contract: DAG cycles, missing dependencies, empty graph and repository/scope validation; live missing-requirements Jira preview reports its validation code. | No new invalid-input campaign. A valid product Jira epic admission remains deferred with pilot selection. |
 | A04 | Contract: shared canonical ticket identity and capacity across standalone/epic admission. | No PostgreSQL multi-writer or simultaneous distributed-controller proof. |
@@ -44,7 +44,7 @@ claim. `Partial` and `Deferred` retain real gaps in the full specification.
 | A09 | DEV live: PR14 red→one bounded repair→fresh validation/review→green. | No repeated escalation/effort campaign in this iteration. |
 | A10 | Owner-accepted existing model/effort proof; current private agent pins remain unchanged. | The initial Codex table was a proposal; the owner subsequently authorized private Claude and DEV. Effort is not retested. |
 | A11 | DEV live independent plan/code/integration reviews and enforced current CI; schedules and writes cannot self-enable. | Repository-specific external reviewers and device/manual-check policies are future configuration, not universally certified gates. |
-| A12 | Partial: sourced findings/ADR proposals, person-authenticated decision and paused approved-graph handoff are verified on v16. | Idempotent Jira decomposition export remains unimplemented. |
+| A12 | DEV live: sourced proposal, person-authenticated decision, paused approved-graph handoff and Jira Epic/Tasks/dependency export; a separate repeated export preserves exact IDs, with independent Jira readback on v20. | The installed export policy is service-scoped; product project/type/field allowlists require reviewed configuration. |
 | A13 | Contract + normal service failure evidence: blocked child/descendant propagation, accepted sibling work retained, separate combined integration gates. | No new induced-failure campaign. |
 | A14 | DEV live normal pause/resume/status and signed restoration. | Public cancel/drain control and late-result cancellation acceptance are not complete full-spec features. |
 | A15 | Deferred: authoritative polling/checkpoint reconciliation is used today. | Generic durable webhook inbox, out-of-order replay and provider rate-limit campaigns remain later work. |
@@ -59,9 +59,10 @@ claim. `Partial` and `Deferred` retain real gaps in the full specification.
 1. Keep this basic acceptance baseline paused and review the owner's intended
    first product workflow when requested. Selecting a pilot, activating product
    execution and Jira writes are separate owner decisions, not bugs to auto-clear.
-2. Complete product-level Jira workflow projection and approved graph → Jira export
-   with stable action IDs. Operator approval and paused epic admission are now
-   verified separately; issue-write/export policy is still required.
+2. Complete product-level Jira workflow projection and configure approved project
+   allowlists when requested. Approved graph → Jira export with stable markers,
+   parents, dependencies and repeated native execution is verified in the service
+   project; it does not authorize product tasks or status transitions.
 3. Complete general epic integration/final PR policy, public cancel/drain/retry,
    and repository-specific external/manual review configuration as needed.
 4. Before unattended/multiple-writer use, choose the durable database strategy and
@@ -97,5 +98,6 @@ No replacement platform/PROD connection or secret was silently selected.
 Decision acceptance and approved graph handoff have since been verified in native
 v16 using the existing Git-only service proposal: [service proof](DEV-DECISION-HANDOFF.md).
 One paused epic/two children were admitted, repeated approval/import retained IDs,
-and no new model turns or Jira writes occurred. A12 remains partial solely for its
-remaining Jira-export scope; historical audit reports are not rewritten.
+and no new model turns or Jira writes occurred during that v16 stage. Jira export
+has since passed the service scenario on v20: [live proof](DEV-JIRA-EXPORT.md).
+Historical audit reports retain their original scope and are not rewritten.
