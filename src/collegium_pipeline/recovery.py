@@ -874,6 +874,7 @@ def restore_checkpoint(
                 "start",
                 "resume",
                 "recover-candidate",
+                "replan",
                 "status",
                 "tick",
                 "cancel",

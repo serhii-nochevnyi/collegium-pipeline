@@ -171,7 +171,12 @@ def standalone(root, profiles, base_bundle, output, *, namespace="mcp"):
     if namespace == "qa":
         old = base64.b64decode((output / "controller/runtime.b64").read_text())
         archive = io.BytesIO()
-        modules = {"candidate_artifacts.py", "candidate_recovery.py"}
+        modules = {
+            "candidate_artifacts.py",
+            "candidate_recovery.py",
+            "pilot_replan.py",
+            "candidate_transfer.py",
+        }
         with (
             zipfile.ZipFile(io.BytesIO(zlib.decompress(old))) as source,
             zipfile.ZipFile(archive, "w") as target,

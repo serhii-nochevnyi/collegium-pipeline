@@ -78,7 +78,9 @@ def _shutdown_service_permitted(config):
     return permitted(config)
 
 
-def checkout_command(config, head, *, validate=False, repaired=False, hold_seconds=0):
+def checkout_command(
+    config, head, *, validate=False, repaired=False, hold_seconds=0, extra_files=None
+):
     # Inputs are JSON data, never interpolated as shell syntax. Runs only remotely.
     data = base64.b64encode(
         json.dumps(
@@ -87,6 +89,7 @@ def checkout_command(config, head, *, validate=False, repaired=False, hold_secon
                 "repository": config["repository"],
                 "head": head,
                 "commands": validation_commands(config, repaired=repaired) if validate else [],
+                **({"extra": extra_files} if extra_files else {}),
             }
         ).encode()
     ).decode()
@@ -108,6 +111,22 @@ for argv in p["commands"]:
 out={{"head":actual,"directory":d,"results":results}}
 print("COLLEGIUM_CHECKOUT="+json.dumps(out,sort_keys=True))
 """
+    if extra_files:
+        extra_script = (
+            "import os,zlib\nfrom pathlib import Path\n"
+            'extra=p["extra"]\n'
+            'for kind in ("task","script"):\n'
+            ' path=Path(extra[kind+"_path"])\n'
+            ' with path.open("xb") as stream:\n'
+            '  stream.write(zlib.decompress(base64.b64decode(extra[kind+"_data"])))\n'
+            " path.chmod(0o600)\n"
+            'out["task_context_path"]=extra["task_path"]\n'
+            'with open(extra["record_path"],"x") as stream:json.dump(out,stream)\n'
+            'os.chmod(extra["record_path"],0o600)\n'
+        )
+        script = script.replace(
+            'print("COLLEGIUM_CHECKOUT="', extra_script + 'print("COLLEGIUM_CHECKOUT="', 1
+        )
     if validate:
         # Keep the signed receipt visible in the tool result. Claude persists large
         # stdout as a file and exposes only a preview; that is not acceptance evidence.
@@ -263,10 +282,20 @@ class NativeJobs:
         repaired = bool(context.get("service_red"))
         from .shutdown_service import hold
 
+        extra_files, transfer = None, None
+        if (
+            self.config.get("repository") == "pdffiller/qa-pdffiller-tests"
+            and "tsconfig.json" in self.config["allowed_paths"]
+            and stage in {"implementing", "fixing"}
+        ):
+            from .candidate_transfer import prepare
+
+            extra_files, transfer = prepare(self.config, task, root, job_key, head)
         checkout = checkout_command(
             self.config,
             head,
             validate=stage == "validating",
+            extra_files=extra_files,
             repaired=repaired,
             hold_seconds=(
                 self.config["epic_service_test"]["hold_seconds"]
@@ -370,6 +399,10 @@ class NativeJobs:
                 "payload": {},
             },
         }
+        if transfer:
+            from .candidate_transfer import describe
+
+            describe(packet, transfer)
         return self.execute_packet(
             root,
             job_key,
@@ -576,6 +609,33 @@ class NativeJobs:
             or not isinstance(result.get("payload"), dict)
         ):
             raise PolicyError("Invalid or stale worker result")
+        if packet.get("candidate_export") and result["verdict"] == "pass":
+            from .candidate_transfer import resolve
+
+            try:
+                if "changes" in result["payload"]:
+                    raise PolicyError("Use the checked export reference instead of copied files")
+                files, precommit = resolve(
+                    observed,
+                    packet["candidate_export"],
+                    result["payload"].get("changes_export"),
+                    validation_commands(self.config),
+                )
+                result["payload"] = {"changes": files, "precommit": precommit}
+            except (PolicyError, ValueError, TypeError, KeyError) as exc:
+                self._reject_checkout(
+                    root,
+                    job,
+                    run,
+                    observed,
+                    {
+                        "observation_digest": observation_digest,
+                        "reason": "Candidate artifact missing, incomplete, or not checked",
+                    },
+                )
+                raise CheckoutProtocolError(
+                    "Run the pinned exporter and Read its manifest and ALL parts"
+                ) from exc
         if stage == "validating":
             rows = checkout_result.get("results")
             if (

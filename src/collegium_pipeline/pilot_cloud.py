@@ -38,8 +38,10 @@ def run(event, root, environ, hooks, http=None):
     policy = json.loads((root / "policy.json").read_text())
     operation = event.get("operation")
     expected = {"action", "operation", "task" if operation in {"prepare", "start"} else "run_id"}
-    if operation in {"resume", "recover-candidate"}:
+    if operation in {"resume", "recover-candidate", "replan"}:
         expected.add("max_total_tokens")
+    if operation == "replan":
+        expected.add("task")
     if operation == "recover-candidate":
         expected.update({"candidate", "check_run"})
     if (
@@ -50,6 +52,7 @@ def run(event, root, environ, hooks, http=None):
             "start",
             "resume",
             "recover-candidate",
+            "replan",
             "status",
             "tick",
             "cancel",
@@ -57,7 +60,7 @@ def run(event, root, environ, hooks, http=None):
         }
         or set(event) != expected
         or (
-            operation == "recover-candidate"
+            operation in {"recover-candidate", "replan"}
             and config["repository"] != "pdffiller/qa-pdffiller-tests"
         )
         or config["server"] != DEV_SERVER
@@ -78,6 +81,12 @@ def run(event, root, environ, hooks, http=None):
     state = Path(environ.get("ARANARIUM_STATE_DIR", "/state")) / "mcp-pilot"
     state.mkdir(mode=0o700, parents=True, exist_ok=True)
     scoped = intended_execution(config)
+    previous = None
+    if policy.get("replan"):
+        from .pilot_replan import previous_config
+
+        previous = previous_config(scoped, policy)
+    profiles = {"current": scoped, "previous": previous} if previous else None
     if operation == "start":
         from .automatic_recovery import prepare
 
@@ -101,6 +110,7 @@ def run(event, root, environ, hooks, http=None):
                     state / "artifacts",
                     Checkpoints(scoped, http, environ["PIPELINE_CONTROL_KEY"]),
                     identity,
+                    profiles=profiles,
                 ).save
                 if operation in {"prepare", "start"}:
                     task = Task(**event["task"])
@@ -128,12 +138,16 @@ def run(event, root, environ, hooks, http=None):
                                     "reason": "Versioned owner-selected initial pilot budget",
                                 },
                             )
+                elif operation == "replan":
+                    run_id = event["run_id"]
+                    task = Task(**event["task"])
+                    check_task(task, policy, scoped)
                 else:
                     run_id = event["run_id"]
                     task = Task(**json.loads(journal.get(run_id)["task"]))
                     check_task(task, policy, scoped)
                     status(journal, run_id, scoped)
-                if operation in {"resume", "recover-candidate"}:
+                if operation in {"resume", "recover-candidate", "replan"}:
                     budget = event["max_total_tokens"]
                     if type(budget) is not int or not config[
                         "max_total_tokens"
@@ -148,10 +162,7 @@ def run(event, root, environ, hooks, http=None):
                             "reason": "Owner-authorized continuation of the same pilot admission",
                         },
                     )
-                if operation in {"tick", "start", "resume", "recover-candidate"}:
-                    reconcile_existing(
-                        scoped, journal, http, NativeGithubApp(scoped, http, journal, run_id)
-                    )
+                if operation in {"tick", "start", "resume", "recover-candidate", "replan"}:
                     driver = Delivery(
                         scoped,
                         journal,
@@ -159,13 +170,18 @@ def run(event, root, environ, hooks, http=None):
                         http,
                         state / "artifacts",
                     )
+                    if operation == "replan":
+                        from .pilot_replan import replan
+
+                        replan(driver, run_id, task, previous, policy, identity)
+                    reconcile_existing(scoped, journal, http, driver.github, profiles=profiles)
                     if operation == "resume":
                         driver.retry_failed_execution(run_id)
                     if operation == "recover-candidate":
                         from .candidate_recovery import recover
 
                         recover(driver, run_id, event, policy, identity)
-                    if operation in {"start", "resume", "recover-candidate"}:
+                    if operation in {"start", "resume", "recover-candidate", "replan"}:
                         from .control_plane import channel
                         from .manual_delivery import drive
 
@@ -218,7 +234,9 @@ def run(event, root, environ, hooks, http=None):
                     default_branch_publication_verified=False,
                 )
                 print("COLLEGIUM_MCP_PILOT_RESULT=" + json.dumps(result), flush=True)
-                if operation in {"start", "resume", "recover-candidate"} and result["state"] in {
+                if operation in {"start", "resume", "recover-candidate", "replan"} and result[
+                    "state"
+                ] in {
                     "blocked",
                     "failed",
                 }:
