@@ -110,7 +110,11 @@ def handle(event, directory, scope, key, http, identity):
         if (
             len(attempts) not in {1, 2}
             or data.get("action") not in {"ticket", "mcp-pilot"}
-            or data.get("operation") not in {"start", "start-jira"}
+            or not (
+                data.get("operation") in {"start", "start-jira"}
+                or data.get("action") == "mcp-pilot"
+                and data.get("operation") == "resume"
+            )
         ):
             raise PolicyError("Control publication requires a manual start")
         person_run(
