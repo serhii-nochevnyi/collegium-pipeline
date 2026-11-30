@@ -90,6 +90,28 @@ def run(event, root, environ, hooks, http=None):
                     task = Task(**event["task"])
                     check_task(task, policy, scoped)
                     run_id = journal.admit(task, config_digest(scoped))
+                    budget = policy.get("initial_token_budget")
+                    if operation == "start" and budget is not None:
+                        if type(budget) is not int or not config[
+                            "max_total_tokens"
+                        ] <= budget <= policy.get(
+                            "resume_budget_limit", config["max_total_tokens"]
+                        ):
+                            raise PolicyError(
+                                "Initial token allowance exceeds the scoped owner policy"
+                            )
+                        if not any(
+                            e["kind"] == "manual_token_budget" for e in journal.events(run_id)
+                        ):
+                            journal.record(
+                                run_id,
+                                "manual_token_budget",
+                                {
+                                    "max_total_tokens": budget,
+                                    "native_run": identity["run_id"],
+                                    "reason": "Versioned owner-selected initial pilot budget",
+                                },
+                            )
                 else:
                     run_id = event["run_id"]
                     task = Task(**json.loads(journal.get(run_id)["task"]))
