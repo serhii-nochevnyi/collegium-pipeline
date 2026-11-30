@@ -118,7 +118,9 @@ def graph_checked(value, config):
 
 
 class Epics:
-    def __init__(self, config, journal, github_factory, http, artifacts, *, clock=None):
+    def __init__(
+        self, config, journal, github_factory, http, artifacts, *, clock=None, final_policy=None
+    ):
         self.config, self.journal, self.github_factory, self.http = (
             config,
             journal,
@@ -127,6 +129,7 @@ class Epics:
         )
         self.artifacts = Artifacts(artifacts)
         self.clock = clock
+        self.final_policy = final_policy
         self.capacity = Capacity(journal, config)
         journal.connection.execute(
             "CREATE TABLE IF NOT EXISTS epics "
@@ -769,4 +772,9 @@ class Epics:
             doc.update(state="blocked", reason="Epic integration CI deadline exceeded")
         # Finished native jobs need no work/queue claim while CI is observed.
         self.capacity.release(root)
-        return self.save(root, doc)
+        result = self.save(root, doc)
+        if ci["state"] == "green" and self.final_policy and root == self.final_policy["epic_id"]:
+            from .epic_final_pr import publish
+
+            return publish(self, root, self.final_policy)
+        return result

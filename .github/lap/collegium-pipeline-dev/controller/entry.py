@@ -5,8 +5,9 @@ import os
 import sys
 from pathlib import Path
 
-_BUNDLE_RUNTIME_SHA256 = "02d19cd5ee39642cefaddc3bb2e298bc069584e49d39c83cf106d6e25f3d8555"
+_BUNDLE_RUNTIME_SHA256 = "2cc41f65b8c1d145990bb196f3396d19aea8658e8b69f858eaae23cfb046d810"
 _BUNDLE_RUNTIME = None
+_BUNDLE_RUNTIME_ENCODING = "zlib-zip"
 
 
 def activate_runtime(root):
@@ -30,6 +31,18 @@ def activate_runtime(root):
     raw = base64.b64decode(encoded, validate=True)
     if hashlib.sha256(raw).hexdigest() != _BUNDLE_RUNTIME_SHA256:
         raise ValueError("Bundle runtime hash differs")
+    if _BUNDLE_RUNTIME_ENCODING == "zlib-zip":
+        import zlib
+
+        decoder = zlib.decompressobj()
+        raw = decoder.decompress(raw, 2_000_001)
+        if (
+            len(raw) > 2_000_000
+            or not decoder.eof
+            or decoder.unused_data
+            or decoder.unconsumed_tail
+        ):
+            raise ValueError("Oversized or trailing compressed runtime")
     with zipfile.ZipFile(io.BytesIO(raw)) as value:
         files = value.infolist()
         if (
@@ -1026,6 +1039,9 @@ def main(event=None, *, root=None, environ=None, http=None):
             http,
             globals(),
             profiles=profiles,
+            final_policy=json.loads((root / "epic-final-pr.json").read_text())
+            if (root / "epic-final-pr.json").exists()
+            else None,
             export_policy=json.loads((root / "jira-export.json").read_text())
             if event.get("operation") in {"export-preview", "export-jira", "reconcile-jira"}
             else None,
@@ -1047,7 +1063,17 @@ def main(event=None, *, root=None, environ=None, http=None):
         if not key:
             raise PolicyError("Working epic service requires its project Vault key")
         http = http or JsonHttp(diagnostic["server"], {"X-Api-Key": key})
-        return run(event, state / "working-epic-service", diagnostic, environ, http, globals())
+        return run(
+            event,
+            state / "working-epic-service",
+            diagnostic,
+            environ,
+            http,
+            globals(),
+            final_policy=json.loads((root / "epic-final-pr.json").read_text())
+            if (root / "epic-final-pr.json").exists()
+            else None,
+        )
     if action == "epic-service":
         from collegium_pipeline.epic_service import run
         from collegium_pipeline.transport import JsonHttp

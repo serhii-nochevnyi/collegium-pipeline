@@ -839,6 +839,7 @@ def restore_checkpoint(
                 "prepare",
                 "import-jira",
                 "import-decision",
+                "final-pr",
                 "export-preview",
                 "export-jira",
                 "reconcile-jira",
@@ -870,6 +871,7 @@ def restore_checkpoint(
                 "retry-integration",
                 "retry-dependencies",
                 "retry-validation-scope",
+                "final-pr",
             }
         )
     allowed = allowed or (

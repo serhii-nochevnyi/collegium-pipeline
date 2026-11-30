@@ -433,6 +433,7 @@
           "controller/working-settings.json",
           "controller/working-epic-service.json",
           "controller/epic-service-settings.json",
+          "controller/epic-final-pr.json",
           "controller/jira-export.json",
           "controller/decision-policy.json",
           "controller/runtime.b64",
@@ -570,6 +571,32 @@
         "command": "python3 recovery_store.py",
         "secrets": [
           "PIPELINE_CONTROL_KEY"
+        ]
+      }
+    },
+    {
+      "name": "pipeline-epic-final-pr-broker-v1",
+      "start": "paused",
+      "schedule": "0 0 1 1 *",
+      "notify": "none",
+      "script": {
+        "files": [
+          "epic-final-broker/native_github_broker.py",
+          "epic-final-broker/epic_final_broker.py",
+          "epic-final-broker/broker_scope.json",
+          "epic-final-broker/final_scope.json"
+        ],
+        "command": "cd epic-final-broker && python3 epic_final_broker.py",
+        "executor": "aranarium",
+        "environment_ref": "custom",
+        "environment": "base",
+        "size": "small",
+        "repositories": [
+          {
+            "url": "https://github.com/serhii-nochevnyi/collegium-pipeline",
+            "connection": "ghc_platform_app",
+            "access": "contributor"
+          }
         ]
       }
     },

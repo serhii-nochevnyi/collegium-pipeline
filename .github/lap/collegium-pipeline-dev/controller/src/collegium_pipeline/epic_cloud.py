@@ -93,6 +93,7 @@ def dispatch(
     profiles=None,
     decision_owner=None,
     export_policy=None,
+    final_policy=None,
 ):
     guard = {}
     try:
@@ -107,6 +108,7 @@ def dispatch(
             profiles,
             decision_owner,
             export_policy,
+            final_policy,
         )
     finally:
         if not guard.get("fenced") and event.get("operation") not in {
@@ -140,6 +142,7 @@ def _dispatch(
     profiles,
     decision_owner=None,
     export_policy=None,
+    final_policy=None,
 ):
     operation = event.get("operation")
     fields = {
@@ -148,6 +151,7 @@ def _dispatch(
         "prepare": {"action", "operation", "graph"},
         "import-jira": {"action", "operation", "key"},
         "reconcile-jira": {"action", "operation", "run_id", "profile", "plan_digest", "denied_run"},
+        "final-pr": {"action", "operation", "run_id", "profile"},
         "export-preview": {"action", "operation", "run_id", "profile"},
         "export-jira": {"action", "operation", "run_id", "profile", "plan_digest"},
         "import-decision": {"action", "operation", "decision", "profile"},
@@ -270,7 +274,18 @@ def _dispatch(
                     lambda root: NativeGithubApp(execution, http, journal, root),
                     http,
                     state / "artifacts",
+                    final_policy=final_policy,
                 )
+                if operation == "final-pr":
+                    from .decision_handoff import person_run
+                    from .epic_final_pr import publish
+
+                    if not final_policy or event.get("profile") != "working":
+                        raise PolicyError("Final PR requires its installed working policy")
+                    person_run(http, identity, event)
+                    result = publish(engine, event["run_id"], final_policy)
+                    print("COLLEGIUM_EPIC_RESULT=" + json.dumps(summary(result)))
+                    return 0
                 if operation in {"export-preview", "export-jira", "reconcile-jira"}:
                     from .jira_export import dispatch
 
