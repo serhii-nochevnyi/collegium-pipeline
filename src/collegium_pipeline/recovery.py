@@ -835,7 +835,8 @@ def restore_checkpoint(
     if not diagnostic and getattr(checkpoints, "namespace", "delivery") == "delivery":
         allowed = allowed or (
             data.get("action") == "mcp-pilot"
-            and data.get("operation") in {"prepare", "start", "status", "tick", "cancel", "drain"}
+            and data.get("operation")
+            in {"prepare", "start", "resume", "status", "tick", "cancel", "drain"}
         )
         allowed = allowed or (
             data.get("action") == "shutdown-service"

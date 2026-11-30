@@ -58,3 +58,30 @@ class ManualDeliveryTests(unittest.TestCase):
         self.assertEqual(result["cycle"], 1)
         self.assertTrue(f.github.pr["draft"])
         self.assertFalse(any(op in {"ready", "draft", "merge"} for op, _ in f.github.writes))
+
+    def test_owner_budget_extension_preserves_admission_and_accepted_planner(self):
+        from test_delivery import DeliveryTests
+
+        from collegium_pipeline.config import config_digest
+        from collegium_pipeline.domain import PolicyError, Task
+
+        f = DeliveryTests()
+        f.setUp()
+        self.addCleanup(f.tearDown)
+        f.config["max_total_tokens"] = 1
+        original = config_digest(f.config)
+        f.run = f.journal.admit(
+            Task("text", "budget-fixture", "owner/repo", "Budget fixture", "Implement a value"),
+            original,
+        )
+        with self.assertRaisesRegex(PolicyError, "token admission budget"):
+            with contextlib.redirect_stdout(io.StringIO()):
+                drive(f.driver, f.journal, f.run, pause=lambda _: None)
+        f.journal.record(f.run, "manual_token_budget", {"max_total_tokens": 100000})
+        with contextlib.redirect_stdout(io.StringIO()):
+            result = drive(f.driver, f.journal, f.run, pause=lambda _: None)
+        self.assertEqual(result["state"], "ready_for_acceptance")
+        self.assertEqual(f.journal.get(f.run)["config_digest"], original)
+        self.assertEqual(
+            len([k for k in f.driver._load(f.run)["used_jobs"] if ":planning:" in k]), 1
+        )
