@@ -242,6 +242,22 @@ def build(config_path, integrations_path, output=None, *, profiles_dir=None):
         )
         load_config(output / "controller/working-settings.json")
         script_files.append("controller/working-settings.json")
+    working_epic_path = profiles / "working-epic-service.json"
+    working_epic_spec = (
+        json.loads(working_epic_path.read_text()) if working_epic_path.exists() else None
+    )
+    working_epic_config = None
+    if working_epic_spec:
+        from collegium_pipeline.working_epic import service_config
+
+        if working_settings is None:
+            raise PolicyError("Working epic service requires the explicit DEV working profile")
+        working_epic_config = service_config(working_settings, working_epic_spec)
+        write(
+            "controller/working-epic-service.json",
+            json.dumps(working_epic_spec, sort_keys=True, separators=(",", ":")),
+        )
+        script_files.append("controller/working-epic-service.json")
     service_path = profiles / "epic-service.json"
     service = json.loads(service_path.read_text()) if service_path.exists() else None
     if service:
@@ -549,6 +565,76 @@ def build(config_path, integrations_path, output=None, *, profiles_dir=None):
             (
                 service["recovery_name"],
                 service["recovery_store"],
+                {
+                    "files": ["recovery_store.py", "checkpoint_codec.py", "recovery_scope.json"],
+                    "command": "python3 recovery_store.py",
+                    "secrets": ["PIPELINE_CONTROL_KEY"],
+                },
+            ),
+        ):
+            claims["automation/" + name] = binding["automation_id"]
+            manifest["automations"].append(
+                {
+                    "name": name,
+                    "start": "paused",
+                    "schedule": "0 0 1 1 *",
+                    "notify": "none",
+                    "script": {
+                        "executor": "aranarium",
+                        "environment_ref": "custom",
+                        "environment": "base",
+                        "size": "small",
+                        **script,
+                    },
+                }
+            )
+    if working_epic_spec:
+        from collegium_pipeline.working_epic import broker_policy
+
+        spec = working_epic_spec
+        prefix = "working-epic-broker/"
+        for name in ("native_github_broker.py", "epic_service_broker.py", "working_epic_broker.py"):
+            write(prefix + name, (ROOT / "scripts" / name).read_text())
+        write(
+            prefix + "broker_scope.json",
+            json.dumps(
+                {k: working_epic_config[k] for k in ("repository", "base_branch", "allowed_paths")},
+                sort_keys=True,
+            ),
+        )
+        write(
+            prefix + "epic_service_scope.json",
+            json.dumps(broker_policy(working_epic_config, spec), sort_keys=True),
+        )
+        for name, binding, script in (
+            (
+                spec["broker_name"],
+                spec["native_broker"],
+                {
+                    "files": [
+                        prefix + n
+                        for n in (
+                            "native_github_broker.py",
+                            "epic_service_broker.py",
+                            "working_epic_broker.py",
+                            "broker_scope.json",
+                            "epic_service_scope.json",
+                        )
+                    ],
+                    "command": "cd working-epic-broker && python3 working_epic_broker.py",
+                    "secrets": ["PIPELINE_CONTROL_KEY"],
+                    "repositories": [
+                        {
+                            "url": "https://github.com/" + config["repository"],
+                            "connection": config["github_connection_id"],
+                            "access": "contributor",
+                        }
+                    ],
+                },
+            ),
+            (
+                spec["recovery_name"],
+                spec["recovery_store"],
                 {
                     "files": ["recovery_store.py", "checkpoint_codec.py", "recovery_scope.json"],
                     "command": "python3 recovery_store.py",

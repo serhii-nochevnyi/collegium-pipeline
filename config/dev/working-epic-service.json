@@ -1,0 +1,26 @@
+{
+  "baseline": "e4c99f2604c6eb2d10a53b90d841b80d952ec77f",
+  "main_sha": "dbe5e20955dee07fab2a7bc9ab93aa0bcd1b0451",
+  "revision": 2,
+  "hold_seconds": 0,
+  "expires_at": 1796199686,
+  "bootstrap_source_id": "dev-working-epic-base-v1",
+  "suite_id": "a54c10dd-7747-4f77-a736-9223edeaa17f",
+  "base_branch": "collegium/a54c10dd-7747-4f77-a736-9223edeaa17f",
+  "ci_probe": {
+    "number": 15,
+    "node_id": "PR_kwDOV-WVs88AAAABS3-k8w",
+    "url": "https://github.com/serhii-nochevnyi/collegium-pipeline/pull/15"
+  },
+  "broker_name": "pipeline-working-epic-broker-1474663859-v1",
+  "recovery_name": "pipeline-working-epic-recovery-v1",
+  "native_broker": {
+    "automation_id": "aut_f96bc9315642467f86a409f2064c6dd4",
+    "approved_digest": "c4f2051e5e7d3f932e6b18cc9158dae0eafd93f888a7fd70f3740feb6f779a9a"
+  },
+  "recovery_store": {
+    "automation_id": "aut_20ccf2468a0d427094350e676313d824",
+    "approved_digest": "5b0895e29bcdd09c71ee7d3631ca204dfa8e410ac086e3c62e15691f355e8371",
+    "owner": "aut_cd5c949c35584609b8b286ef01da9946"
+  }
+}

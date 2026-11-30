@@ -415,7 +415,9 @@ def cloud_fence(
             )
         )
         if epic_service:
-            unsafe = data.get("action") == "epic-service" and data.get("mode") not in {
+            unsafe = data.get("action") == (
+                "working-epic-service" if epic_service == "working" else "epic-service"
+            ) and data.get("mode") not in {
                 "preflight",
                 "inspect",
             }
@@ -1007,6 +1009,19 @@ def main(event=None, *, root=None, environ=None, http=None):
         key = environ.get("PIPELINE_CONTROL_KEY")
         http = http or (JsonHttp(epic_config["server"], {"X-Api-Key": key}) if key else None)
         return dispatch(event, state, epic_config, environ, http, globals(), profiles=profiles)
+    if action == "working-epic-service":
+        from collegium_pipeline.epic_service import run
+        from collegium_pipeline.transport import JsonHttp
+        from collegium_pipeline.working_epic import service_config
+
+        parent = load_config(root / "working-settings.json")
+        spec = json.loads((root / "working-epic-service.json").read_text())
+        diagnostic = service_config(parent, spec)
+        key = environ.get("PIPELINE_CONTROL_KEY")
+        if not key:
+            raise PolicyError("Working epic service requires its project Vault key")
+        http = http or JsonHttp(diagnostic["server"], {"X-Api-Key": key})
+        return run(event, state / "working-epic-service", diagnostic, environ, http, globals())
     if action == "epic-service":
         from collegium_pipeline.epic_service import run
         from collegium_pipeline.transport import JsonHttp

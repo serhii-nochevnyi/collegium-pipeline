@@ -843,7 +843,12 @@ def restore_checkpoint(
         )
         allowed = allowed or (
             config.get("epic_service_test")
-            and data.get("action") == "epic-service"
+            and data.get("action")
+            == (
+                "working-epic-service"
+                if config["epic_service_test"].get("working_paths")
+                else "epic-service"
+            )
             and data.get("mode")
             in {
                 "run",

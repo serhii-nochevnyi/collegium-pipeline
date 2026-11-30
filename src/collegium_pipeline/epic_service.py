@@ -501,10 +501,9 @@ def _run(event, state, config, environ, http, hooks, guard, legacy):
     if config["execution_enabled"] or config["broker_enabled"]:
         raise PolicyError("Service diagnostic requires disabled installed production authority")
     spec = config["epic_service_test"]
-    if (
-        config["base_branch"] != "collegium/" + spec["suite_id"]
-        or config["allowed_paths"] != paths()
-    ):
+    if config["base_branch"] != "collegium/" + spec["suite_id"] or config[
+        "allowed_paths"
+    ] != spec.get("working_paths", paths()):
         raise PolicyError("Service diagnostic leaves its isolated branch or fixed fixture ceiling")
     identity = hooks["cloud_identity"](environ)
     if identity["automation_id"] != config["recovery_store"]["owner"]:
@@ -519,7 +518,7 @@ def _run(event, state, config, environ, http, hooks, guard, legacy):
             + json.dumps(
                 {
                     "base_branch": config["base_branch"],
-                    "allowed_paths": paths(),
+                    "allowed_paths": config["allowed_paths"],
                     "production_enabled": False,
                     "pilot_selected": False,
                     "agent_started": False,
@@ -535,10 +534,22 @@ def _run(event, state, config, environ, http, hooks, guard, legacy):
     fence = None
     try:
         try:
-            fence, receipt = hooks["cloud_fence"](event, state, environ, http, epic_service=True)
+            fence, receipt = hooks["cloud_fence"](
+                event,
+                state,
+                environ,
+                http,
+                epic_service="working" if spec.get("working_paths") else True,
+            )
         except ExternalRecoveryRequired:
             hooks["reconcile_controller"](scoped, state, http, key, profiles=profiles)
-            fence, receipt = hooks["cloud_fence"](event, state, environ, http, epic_service=True)
+            fence, receipt = hooks["cloud_fence"](
+                event,
+                state,
+                environ,
+                http,
+                epic_service="working" if spec.get("working_paths") else True,
+            )
         guard["fenced"] = True
         with serial_lock(state / "journal.sqlite3"):
             journal = Journal(state / "journal.sqlite3")

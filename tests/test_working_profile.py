@@ -56,7 +56,10 @@ class WorkingProfileTests(unittest.TestCase):
             claims["automation/" + policy["name"]], policy["native_broker"]["automation_id"]
         )
         manifest = json.loads((self.root / "lap.yaml").read_text())
-        self.assertEqual(len(manifest["automations"]), 8)
+        self.assertEqual(
+            len(manifest["automations"]),
+            10 if (ROOT / "config/dev/working-epic-service.json").exists() else 8,
+        )
         self.assertTrue(all(a["start"] == "paused" for a in manifest["automations"]))
         registry = recovery_profiles(base, working)
         self.assertEqual(
