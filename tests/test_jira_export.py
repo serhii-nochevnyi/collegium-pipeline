@@ -94,6 +94,19 @@ class JiraExportTests(unittest.TestCase):
         self.assertEqual(self.links, [("SNTEST1-2", "SNTEST1-3")])
         self.assertTrue(self.doc["paused"])
 
+    def test_rest_projection_omits_empty_links_but_retains_created_link(self):
+        def projected(tool, **args):
+            value = self.call(tool, **args)
+            if tool == "getJiraIssue" and not value["fields"]["issuelinks"]:
+                del value["fields"]["issuelinks"]
+            return value
+
+        self.connection.call.side_effect = projected
+        first = copy.deepcopy(self.run_export())
+        self.assertEqual(first["state"], "verified")
+        self.assertEqual(self.run_export(), first)
+        self.assertEqual(self.writes, 4)
+
     def test_native_atlassian_structured_entities_and_pagination(self):
         def native(tool, **args):
             value = self.call(tool, **args)

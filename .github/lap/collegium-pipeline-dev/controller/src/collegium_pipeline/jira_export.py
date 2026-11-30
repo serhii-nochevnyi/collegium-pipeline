@@ -4,6 +4,10 @@ from .domain import PolicyError, digest
 from .jira_epics import result_object
 
 
+class ExportError(PolicyError):
+    """Only fixed export validation messages, safe for native diagnostics."""
+
+
 def preview(engine, root, policy):
     doc = engine.load(root)
     link = doc.get("investigation_handoff", {})
@@ -13,7 +17,7 @@ def preview(engine, root, policy):
         or link["approval_id"] not in policy["approval_ids"]
         or link.get("graph_digest") != digest(doc["graph"])
     ):
-        raise PolicyError("Export requires an allowed approved graph and paused delivery")
+        raise ExportError("Export requires an allowed approved graph and paused delivery")
     nodes = [{"key": "epic", "task": doc["graph"]["epic"]}] + doc["graph"]["tickets"]
     scope = {"approval_id": link["approval_id"], "policy_digest": digest(policy)}
     issues = []
@@ -54,7 +58,7 @@ class Export:
             "jira_export", {"plan_digest": digest(self.plan), "issues": {}, "links": {}}
         )
         if self.record["plan_digest"] != digest(self.plan):
-            raise PolicyError("Jira export policy/graph changed; preserve the original mapping")
+            raise ExportError("Jira export policy/graph changed; preserve the original mapping")
 
     def save(self):
         self.engine.save(self.root, self.doc)
@@ -70,14 +74,14 @@ class Export:
             if tool == "searchJiraIssuesUsingJql":
                 page = collection.get("pageInfo", {})
                 if type(page.get("hasNextPage")) is not bool:
-                    raise PolicyError("Jira structured search has no pagination proof")
+                    raise ExportError("Jira structured search has no pagination proof")
                 return {
                     "issues": nodes,
                     "isLast": not page["hasNextPage"],
                     "nextPageToken": page.get("endCursor"),
                 }
             if len(nodes) != 1 or not isinstance(nodes[0], dict):
-                raise PolicyError("Jira response has no unique issue")
+                raise ExportError("Jira response has no unique issue")
             return nodes[0]
         return value
 
@@ -100,7 +104,7 @@ class Export:
             or spec["marker"] not in f.get("labels", [])
             or (parent and f.get("parent", {}).get("key") != parent)
         ):
-            raise PolicyError("Jira issue does not match its immutable export identity/parent")
+            raise ExportError("Jira issue does not match its immutable export identity/parent")
         return {"id": str(issue["id"]), "key": issue["key"]}
 
     def search(self, spec):
@@ -116,15 +120,15 @@ class Export:
                 **args,
             )
             if not isinstance(page.get("issues"), list):
-                raise PolicyError("Jira export search is incomplete")
+                raise ExportError("Jira export search is incomplete")
             matches.extend(page["issues"])
             if len(matches) > 1:
-                raise PolicyError("Multiple Jira issues have the same export marker")
+                raise ExportError("Multiple Jira issues have the same export marker")
             token = page.get("nextPageToken")
             if page.get("isLast") is True:
                 return matches
             if not token or token in seen:
-                raise PolicyError("Jira export search pagination is incomplete")
+                raise ExportError("Jira export search pagination is incomplete")
             seen.add(token)
 
     def create(self, spec, parent):
@@ -132,7 +136,7 @@ class Export:
         if state.get("key"):
             found = self.verify(self.issue(state["key"]), spec, parent)
             if found != {k: state[k] for k in ("id", "key")}:
-                raise PolicyError("Jira immutable ID changed")
+                raise ExportError("Jira immutable ID changed")
         else:
             matches = self.search(spec)
             if matches:
@@ -162,7 +166,7 @@ class Export:
                 created = self.call("executeWrite", name="createJiraIssue", inputs=inputs)
                 # Keep a returned identity before a verification read can fail/indexing can lag.
                 if not created.get("id") or not created.get("key"):
-                    raise PolicyError("Jira create reply uncertain; reconcile marker without retry")
+                    raise ExportError("Jira create reply uncertain; reconcile marker without retry")
                 self.record["issues"][spec["node"]].update(
                     id=str(created["id"]), key=created["key"], state="created"
                 )
@@ -177,9 +181,9 @@ class Export:
         return found["key"]
 
     def linked(self, source, target):
-        links = self.issue(source).get("fields", {}).get("issuelinks")
+        links = self.issue(source).get("fields", {}).get("issuelinks", [])
         if not isinstance(links, list):
-            raise PolicyError("Jira link readback is incomplete")
+            raise ExportError("Jira link readback is incomplete")
         matches = [
             link
             for link in links
@@ -187,7 +191,7 @@ class Export:
             and link.get("outwardIssue", {}).get("key") == target
         ]
         if len(matches) > 1:
-            raise PolicyError("Duplicate dependency links exist")
+            raise ExportError("Duplicate dependency links exist")
         return bool(matches)
 
     def run(self):
@@ -238,7 +242,7 @@ def reconcile_denial(engine, event, policy, checkpoint, http, identity):
     person_run(http, identity, event)
     plan = preview(engine, event["run_id"], policy)
     if event["plan_digest"] != digest(plan):
-        raise PolicyError("Denial reconciliation requires the original export plan")
+        raise ExportError("Denial reconciliation requires the original export plan")
     doc = engine.load(event["run_id"])
     record = doc.get("jira_export", {})
     proof = record.get("refused_creates", {}).get(event["denied_run"])
@@ -251,7 +255,7 @@ def reconcile_denial(engine, event, policy, checkpoint, http, identity):
         or checkpoint["operation"] != {"kind": "tick", "run_id": event["run_id"]}
         or record.get("plan_digest") != digest(plan)
     ):
-        raise PolicyError("Denied write is not the latest checkpoint origin")
+        raise ExportError("Denied write is not the latest checkpoint origin")
     original = {k: v for k, v in event.items() if k != "denied_run"}
     original["operation"] = "export-jira"
     native = person_run(http, origin, original, status="failed")
@@ -259,24 +263,24 @@ def reconcile_denial(engine, event, policy, checkpoint, http, identity):
     prefix = "lap_mcp.HttpError: HTTP 403: "
     lines = [line[len(prefix) :] for line in tail.splitlines() if line.startswith(prefix)]
     if len(lines) != 1:
-        raise PolicyError("No definitive native scope refusal; keep pending intent")
+        raise ExportError("No definitive native scope refusal; keep pending intent")
     error = json.loads(lines[0]).get("error", {})
     if error.get("code") != -32000 or error.get("message") != (
         'Insufficient scope for "createJiraIssue". '
         "Re-authorize the Atlassian MCP server to grant: write:jira:agent-interface."
     ):
-        raise PolicyError("Native failure does not prove the create was refused")
+        raise ExportError("Native failure does not prove the create was refused")
     pending = [
         (node, value)
         for node, value in record.get("issues", {}).items()
         if value.get("state") == "creating" and not value.get("id") and not value.get("key")
     ]
     if len(pending) != 1:
-        raise PolicyError("Scope refusal has no single pending create")
+        raise ExportError("Scope refusal has no single pending create")
     node, state = pending[0]
     spec = next((s for s in plan["issues"] if s["node"] == node), None)
     if not spec or state.get("marker") != spec["marker"]:
-        raise PolicyError("Pending create marker differs")
+        raise ExportError("Pending create marker differs")
     proof = {
         "node": node,
         "origin": origin,
@@ -291,13 +295,13 @@ def reconcile_denial(engine, event, policy, checkpoint, http, identity):
     return proof
 
 
-def dispatch(engine, event, policy, journal, http, identity):
+def _dispatch(engine, event, policy, journal, http, identity):
     import json
 
     from .decision_handoff import person_run
 
     if event.get("profile") != "working" or not policy:
-        raise PolicyError("Jira export requires its installed working policy")
+        raise ExportError("Jira export requires its installed working policy")
     root = event["run_id"]
     plan = preview(engine, root, policy)
     if event["operation"] == "reconcile-jira":
@@ -312,7 +316,7 @@ def dispatch(engine, event, policy, journal, http, identity):
 
         person_run(http, identity, event)
         if event["plan_digest"] != digest(plan):
-            raise PolicyError("Jira export plan differs from reviewed preview")
+            raise ExportError("Jira export plan differs from reviewed preview")
         value = {"export": Export(engine, root, policy, connection("atlassian-rovo")).run()}
     journal.checkpoint({"kind": "tick", "run_id": root})
     print(
@@ -320,3 +324,13 @@ def dispatch(engine, event, policy, journal, http, identity):
         + json.dumps({"run_id": root, **value, "agent_started": False, "paused": True})
     )
     return 0
+
+
+def dispatch(engine, event, policy, journal, http, identity):
+    import json
+
+    try:
+        return _dispatch(engine, event, policy, journal, http, identity)
+    except ExportError as exc:
+        print("COLLEGIUM_JIRA_EXPORT_ERROR=" + json.dumps({"reason": str(exc)}))
+        raise
