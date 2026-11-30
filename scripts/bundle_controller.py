@@ -1180,6 +1180,10 @@ def main(event=None, *, root=None, environ=None, http=None):
     if not isinstance(event, dict):
         raise PolicyError("Controller event data must be an object")
     action = event.get("action", "preflight")
+    if "profile" in event and (
+        event["profile"] != "working" or action not in {"ticket", "epic", "deliver", "reconcile"}
+    ):
+        raise PolicyError("Only an explicitly installed working profile may be selected")
     state = Path(environ.get("ARANARIUM_STATE_DIR", "/state")) / "collegium-pipeline"
     if action == "investigate":
         from collegium_pipeline.investigation_cloud import dispatch
@@ -1195,11 +1199,48 @@ def main(event=None, *, root=None, environ=None, http=None):
         return dispatch(
             event, state, investigation_config, environ, http, globals(), mcp_catalog=catalog
         )
-    if action in {"epic", "ticket", "deliver", "reconcile"}:
+    if action in {"epic", "ticket", "deliver", "reconcile", "working-preflight"}:
         from collegium_pipeline.recovery import recovery_profiles
 
         epic_config = load_config(root / "epic-settings.json")
-        profiles = recovery_profiles(config, epic_config)
+        working_path = root / "working-settings.json"
+        working_config = load_config(working_path) if working_path.exists() else None
+        profiles = recovery_profiles(
+            config, epic_config, *([working_config] if working_config else [])
+        )
+        if event.get("profile") == "working" or action == "working-preflight":
+            if working_config is None:
+                raise PolicyError("Working profile is not installed")
+            config_path, config, epic_config = working_path, working_config, working_config
+    if action == "working-preflight":
+        from collegium_pipeline.config import config_digest
+        from collegium_pipeline.recovery import intended_execution
+        from collegium_pipeline.transport import JsonHttp
+
+        if event != {"action": "working-preflight"}:
+            raise PolicyError("Working preflight accepts no overrides")
+        key = environ.get("PIPELINE_CONTROL_KEY")
+        if not key:
+            raise PolicyError("Working preflight requires its project Vault key")
+        http = http or JsonHttp(config["server"], {"X-Api-Key": key})
+        integrations = json.loads((root / "integrations.json").read_text())
+        print(
+            "COLLEGIUM_WORKING_PREFLIGHT="
+            + json.dumps(
+                {
+                    **verify_control(config, integrations, http),
+                    "profile": "working",
+                    "repository": config["repository"],
+                    "base_branch": config["base_branch"],
+                    "allowed_paths": config["allowed_paths"],
+                    "native_broker": config["native_broker"],
+                    "admission_config_digest": config_digest(intended_execution(config)),
+                    "validation_commands": config["validation_commands"],
+                    "pilot_selected": False,
+                }
+            )
+        )
+        return 0
     if action == "ticket":
         from collegium_pipeline.ticket_cloud import dispatch
         from collegium_pipeline.transport import JsonHttp
@@ -1285,7 +1326,10 @@ def main(event=None, *, root=None, environ=None, http=None):
         http = http or JsonHttp(config["server"], {"X-Api-Key": key})
         return cloud_service(event, state / "cloud-service", config, environ, http)
     if action == "reconcile":
-        if event != {"action": "reconcile"}:
+        if event != {
+            "action": "reconcile",
+            **({"profile": "working"} if "profile" in event else {}),
+        }:
             raise PolicyError("Reconciliation accepts no event-selected identities or payloads")
         key = environ.get("PIPELINE_CONTROL_KEY")
         if not key:

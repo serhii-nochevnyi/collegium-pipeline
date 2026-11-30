@@ -120,7 +120,11 @@ def _dispatch(event, state, config, environ, http, hooks, guard, profiles):
         "pause": {"action", "operation", "run_id"},
         "resume": {"action", "operation", "run_id"},
     }
-    if operation not in fields or set(event) != fields[operation]:
+    if (
+        operation not in fields
+        or set(event) != (fields[operation] | ({"profile"} if "profile" in event else set()))
+        or ("profile" in event and event["profile"] != "working")
+    ):
         raise PolicyError("Unknown epic operation or event fields")
     if operation == "catalog-jira":
         from lap_mcp import connection

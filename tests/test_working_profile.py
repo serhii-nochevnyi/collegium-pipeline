@@ -1,0 +1,120 @@
+"""Explicit DEV working authority keeps existing service admissions unchanged."""
+
+import base64
+import json
+import runpy
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import Mock, patch
+
+from collegium_pipeline.config import config_digest, load_config
+from collegium_pipeline.recovery import (
+    intended_execution,
+    recovery_profiles,
+    resolve_recovery_profile,
+)
+
+ROOT = Path(__file__).resolve().parents[1]
+BUILD = runpy.run_path(str(ROOT / "scripts/build_bundle.py"))["build"]
+ENTRY = runpy.run_path(str(ROOT / "scripts/bundle_controller.py"))["main"]
+
+
+class WorkingProfileTests(unittest.TestCase):
+    def setUp(self):
+        self.folder = tempfile.TemporaryDirectory()
+        self.addCleanup(self.folder.cleanup)
+        self.root = Path(self.folder.name)
+        BUILD(
+            ROOT / "config/dev/claude-service.json",
+            ROOT / "config/dev/integrations.json",
+            self.root,
+        )
+        self.controller = self.root / "controller"
+
+    def test_separate_profile_and_claim_preserve_existing_settings_and_bindings(self):
+        for name in (
+            "settings.json",
+            "epic-settings.json",
+            "epic-service-settings.json",
+            "investigation-settings.json",
+        ):
+            self.assertEqual(
+                (self.controller / name).read_bytes(),
+                (ROOT / ".github/lap/collegium-pipeline-dev/controller" / name).read_bytes(),
+            )
+        working = load_config(self.controller / "working-settings.json")
+        base = load_config(self.controller / "settings.json")
+        policy = json.loads((ROOT / "config/dev/working-policy.json").read_text())
+        self.assertEqual(working["workers"], base["workers"])
+        self.assertEqual(working["allowed_paths"], policy["allowed_paths"])
+        self.assertNotEqual(working["native_broker"], base["native_broker"])
+        self.assertNotIn("service_test", working)
+        self.assertFalse(working["execution_enabled"] or working["broker_enabled"])
+        claims = json.loads((self.root / "claims.json").read_text())
+        self.assertEqual(
+            claims["automation/" + policy["name"]], policy["native_broker"]["automation_id"]
+        )
+        manifest = json.loads((self.root / "lap.yaml").read_text())
+        self.assertEqual(len(manifest["automations"]), 8)
+        self.assertTrue(all(a["start"] == "paused" for a in manifest["automations"]))
+        registry = recovery_profiles(base, working)
+        self.assertEqual(
+            resolve_recovery_profile(base, config_digest(intended_execution(working)), registry),
+            intended_execution(working),
+        )
+
+    def test_native_event_explicitly_selects_working_without_changing_the_fenced_input(self):
+        for selected in (False, True):
+            event = {"action": "ticket", "operation": "status", "run_id": "existing"}
+            if selected:
+                event["profile"] = "working"
+            with patch("collegium_pipeline.ticket_cloud.dispatch", return_value=0) as dispatch:
+                ENTRY(
+                    event,
+                    root=self.controller,
+                    environ={"ARANARIUM_STATE_DIR": str(self.root)},
+                    http=Mock(),
+                )
+            args, kwargs = dispatch.call_args
+            self.assertIs(args[0], event)
+            expected = load_config(
+                self.controller / ("working-settings.json" if selected else "settings.json")
+            )
+            self.assertEqual(args[2], expected)
+            base = load_config(self.controller / "settings.json")
+            self.assertIn(config_digest(intended_execution(base)), kwargs["profiles"])
+            self.assertIn(
+                config_digest(
+                    intended_execution(load_config(self.controller / "working-settings.json"))
+                ),
+                kwargs["profiles"],
+            )
+
+    def test_actual_working_broker_ceiling_accepts_code_and_denies_control_plane_paths(self):
+        from test_native_broker_remote import broker
+
+        scope = json.loads((self.root / "working-broker/broker_scope.json").read_text())
+        for path, accepted in [
+            ("src/collegium_pipeline/epics.py", True),
+            ("tests/test_task.py", True),
+            ("docs/task.md", True),
+            ("README.md", True),
+            ("pyproject.toml", True),
+            ("uv.lock", True),
+            (".github/workflows/ci.yml", False),
+            ("config/dev/working-policy.json", False),
+            ("scripts/native_github_broker.py", False),
+            (".env", False),
+        ]:
+            payload = {
+                "fileChanges": {
+                    "additions": [{"path": path, "contents": base64.b64encode(b"text").decode()}],
+                    "deletions": [],
+                }
+            }
+            if accepted:
+                self.assertEqual(broker.decode_changes(scope, payload), {path: "text"})
+            else:
+                with self.assertRaises(ValueError):
+                    broker.decode_changes(scope, payload)
