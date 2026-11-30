@@ -1,3 +1,23 @@
+# Current DEV manual cancel/drain — verified 2026-11-30
+
+Controller/investigate v23, runtime86425b0e335e243176b7f8f67b5aaa29eb59aa5f,
+CI46423106624 GREEN404/Ruff. Exact install plan
+7aa287c30af6cd58c0bc8cad630eaad2631262963df62a4b2be2652d60787109.
+Ticket/epic cancel/drain close descendant admission before external interrupts;
+actual terminal turns settle/discard late work and release capacity. Root/child usage
+is recorded together before subsequent effects. Cancel wins; resume is refused.
+
+Four queued live service cases,20 v22 native operations plus4 final v23 repeats,
+retain canonical root/child IDs on command replay and readmission. No new paid
+turn, delivery PR or Jira issue. Active-turn interruption/settlement is contract-tested;
+paid live interruption and deeper fault tests remain deferred. Existing PR19/14 and
+accepted epic/investigation/Jira proof retained.14DEV/27PROD paused,18privatepins
+each, PROD runtime/main unchanged. No effort retest or product pilot.
+Proof docs/DEV-CANCEL-DRAIN.md and reports/dev-cancel-drain-verification.json.
+Frozen source batches/plans/receipts preserved; no local commits/branches/reset.
+
+--- Earlier acceptance history follows ---
+
 # Current DEV final epic PR — verified 2026-11-30
 
 Installed controller/investigate v21, runtime18c0902193a20b43133ccb33e72b1cfb96e811e8,
@@ -1475,3 +1495,13 @@ broker unchanged; separate exact-fixture signed adapter/store installed/claimed.
 13DEV/27PROD paused,18privatepins each, PROD runtime unchanged. No effort campaign,
 productpilot or Jira writes. docs/DEV-WORKING-EPIC.md and machine verification hold
 terminal proof; native histories remain .local/dev-working-epic-*.
+
+
+### 2026-11-30 — manual cancel/drain
+
+DEV public ticket/epic cancel/drain implemented. Four new queued service roots,
+20 successful v22 native calls preserve admission/child IDs on repeat/readmission.
+Active owned interrupt, late-result discard and accounting are contract-tested;
+no paid live interruption/fault/effort campaign. Final accounting/status refinement
+and installation proof tracked in reports/dev-cancel-drain-verification.json.
+14DEV/27PROD paused,18privatepins each; no product pilot or new delivery PR/Jira issue.

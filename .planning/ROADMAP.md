@@ -50,9 +50,10 @@ Working-epic acceptance verified 2026-11-30: docs/DEV-WORKING-EPIC.md.
 
 General-plan audit: docs/DEV-PLAN-ACCEPTANCE.md. The basic DEV service baseline is
 verified; full SPEC completion is false. Remaining product work includes Jira
-workflow projection and Jira export of approved investigation graphs, general final epic PR,
-public cancel/drain, and multi-writer/webhook/operational policy. Optional Grafana
+workflow projection and product export/final-PR policies, plus multi-writer/webhook/operational policy.
+Service graph export, final epic PR and queued public cancel/drain are verified;
+active cancellation is contract-tested, with a paid live interruption campaign deferred. Optional Grafana
 DEV authorization and the Langfuse DEV project pin remain prerequisites. No pilot,
-Jira write, execution activation or extra effort/fault campaign was selected.
+product Jira write, execution activation or extra effort/fault campaign was selected.
 
-Decision→paused delivery service verified: docs/DEV-DECISION-HANDOFF.md. Human operator confirmation and graph admission are complete; Jira export remains future work.
+Decision→paused delivery service verified: docs/DEV-DECISION-HANDOFF.md. Human operator confirmation and graph admission are complete; idempotent service Jira export is verified in docs/DEV-JIRA-EXPORT.md.

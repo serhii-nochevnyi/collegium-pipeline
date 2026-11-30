@@ -10,7 +10,7 @@ now separates this accepted DEV baseline from remaining product work.
 
 | Basic flow | Evidence and practical limit |
 |---|---|
-| Installation, control key, workers and scoped GitHub App | Ten managed automations, eighteen pinned private workers; project Vault key verified by a native read-only preflight. All thirteen project automations remain paused. |
+| Installation, control key, workers and scoped GitHub App | Eleven managed automations, eighteen pinned private workers; project Vault key verified by a native read-only preflight. All fourteen project automations remain paused. |
 | One working task to PR | [PR14](https://github.com/serhii-nochevnyi/collegium-pipeline/pull/14): actual red Actions, one repair, fresh validation/independent review and green Actions; ready_for_acceptance. Fixed text service task, not a Jira pilot. |
 | Working epic A/B → C | [PR17](https://github.com/serhii-nochevnyi/collegium-pipeline/pull/17)/[PR16](https://github.com/serhii-nochevnyi/collegium-pipeline/pull/16)/[PR18](https://github.com/serhii-nochevnyi/collegium-pipeline/pull/18): actual overlapping work, C after both accepted merges, independent combined validation/review and exact-head green CI. Merge authority is confined to the fixed isolated service base. |
 | Investigate | Root d92cb7cd-d95a-42c1-92df-3a6fa78937e0: assessment, four perspectives, synthesis and independent review in seven distinct sessions; ready_for_decision with Git, AK DEV and Jira SHARED evidence. Decision remains unapproved. |
@@ -46,7 +46,7 @@ claim. `Partial` and `Deferred` retain real gaps in the full specification.
 | A11 | DEV live independent plan/code/integration reviews and enforced current CI; schedules and writes cannot self-enable. | Repository-specific external reviewers and device/manual-check policies are future configuration, not universally certified gates. |
 | A12 | DEV live: sourced proposal, person-authenticated decision, paused approved-graph handoff and Jira Epic/Tasks/dependency export; a separate repeated export preserves exact IDs, with independent Jira readback on v20. | The installed export policy is service-scoped; product project/type/field allowlists require reviewed configuration. |
 | A13 | Contract + normal service failure evidence: blocked child/descendant propagation, accepted sibling work retained, separate combined integration gates. | No new induced-failure campaign. |
-| A14 | DEV live normal pause/resume/status and signed restoration. | Public cancel/drain control and late-result cancellation acceptance are not complete full-spec features. |
+| A14 | DEV live pause/resume/status, signed restoration and queued manual ticket/epic cancel/drain; repeated commands/admission retain IDs. Active owned-turn interrupt/settlement and late-result discard are contract-tested. [Evidence](DEV-CANCEL-DRAIN.md). | Paid active interruption and distributed cancellation fault campaigns remain deferred; no full-spec certification is claimed. |
 | A15 | Deferred: authoritative polling/checkpoint reconciliation is used today. | Generic durable webhook inbox, out-of-order replay and provider rate-limit campaigns remain later work. |
 | A16 | Contract + DEV live usage: token/job/time bounds and immutable admission; flags remain disabled. | A hard USD ceiling is not enforced because the gateway does not expose authoritative billed costs. |
 | A17 | Contract: strict schemas, immutable scope/config and explicit coordinator write gates treat issue/tool text as data. | A comprehensive adversarial prompt-injection campaign remains deferred. |
@@ -63,7 +63,7 @@ claim. `Partial` and `Deferred` retain real gaps in the full specification.
    allowlists when requested. Approved graph → Jira export with stable markers,
    parents, dependencies and repeated native execution is verified in the service
    project; it does not authorize product tasks or status transitions.
-3. Configure product epic integration/final PR targets when requested; complete public cancel/drain/retry,
+3. Configure product epic integration/final PR targets when requested; complete explicit retry policy,
    and repository-specific external/manual review configuration as needed.
 4. Before unattended/multiple-writer use, choose the durable database strategy and
    implement/prove its transactional semantics, webhook inbox and operational

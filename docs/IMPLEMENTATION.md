@@ -14,9 +14,9 @@ and [current readiness](DEV-READINESS.md) before planning the next slice.
 |---|---|---|
 | 0: readiness | DEV API/CLI, project Vault control binding,18 private workers, scoped App broker, packaged bundle and native read-only preflights. | Production database hosting/credentials, billed-cost authority and optional DEV observability MCP prerequisites. |
 | 1: task→PR | Fixed working text task, independent plan/code review, meaningful validation, actual red CI, bounded correction and green PR14. Jira read/normalization is verified separately. | Chosen real Jira ticket→PR, Jira workflow projection and product execution activation. |
-| 2: durability | Serialized controller, signed checkpoint/outbox recovery, uncertain-effect reconciliation and canonical action identities; native historical recovery evidence is retained. | PostgreSQL multi-writer coordination, complete public cancel/drain controls and a new DEV interruption campaign. |
-| 3: epic | Native A/B parallel work, C after actual accepted dependency merges, exact fixture tree, independent combined review and green integration CI. Resource/canonical-identity contracts have focused tests. | General product integration-branch/final-PR workflow and multi-writer stress acceptance. Working service merges use a separate exact-fixture adapter; ordinary broker cannot merge. |
-| 4: investigate | Complexity assessment, four research perspectives, sourced proposal and independent review, ready_for_decision. Git, AK DEV and Jira SHARED evidence have native provenance. Operator decision acceptance and paused delivery-graph handoff are verified. | Idempotent Jira export and product workflow projection. No investigation directly dispatches delivery. |
+| 2: durability | Serialized controller, signed checkpoint/outbox recovery, uncertain-effect reconciliation and canonical action identities; native historical recovery evidence is retained. | PostgreSQL multi-writer coordination and a new DEV active-interruption campaign. Basic public ticket/epic cancel/drain and active-turn contract settlement are implemented. |
+| 3: epic | Native A/B parallel work, C after actual accepted dependency merges, exact fixture tree, independent combined review and green integration CI. Resource/canonical-identity contracts have focused tests. | Product integration/final-PR policy and multi-writer stress acceptance. The isolated service final PR19 has its own green CI. Working service merges use a separate exact-fixture adapter; ordinary broker cannot merge. |
+| 4: investigate | Complexity assessment, four research perspectives, sourced proposal and independent review, ready_for_decision. Git, AK DEV and Jira SHARED evidence have native provenance. Operator decision acceptance and paused delivery-graph handoff are verified. | Product Jira export/workflow configuration. Idempotent service graph export is verified; no investigation directly dispatches delivery. |
 | 5: operations | Fixed policy/model variants, token/job/time budgets, current-head quality gates, normal manual commands, native preflight/evidence inspection and reviewed bundle updates. | Generic webhook inbox/replay, billed-USD enforcement, external reviewer/waiver configuration, operational monitoring and deeper boundary scenarios. |
 
 ## This audit closes normal operator gaps
@@ -34,8 +34,8 @@ source refresh; evidence freshness remains visible.
 
 ## Next implementation decisions
 
-The next product slice must define Jira write/transition and export policy before
-implementing Jira projection/decomposition export. Person-authenticated decision
+The next product slice must define project-specific Jira write/transition and export
+policy. Service graph export is already verified in DEV. Person-authenticated decision
 acceptance and paused graph admission are now implemented. A product epic
 also needs a selected integration/final-PR strategy and repository-specific
 review policy. Keep PR-only delivery until merge authority is explicitly granted.
@@ -50,3 +50,10 @@ iteration can deepen interrupted writes, lease races, limits, webhooks and late
 results. This audit does not add another effort or fault-injection campaign.
 
 [Verified decision-to-delivery handoff](DEV-DECISION-HANDOFF.md): native v16,390CI tests/Ruff, no new paid stage.
+
+
+### DEV manual shutdown
+
+Basic public ticket/epic cancel/drain is implemented; [service evidence and limits](DEV-CANCEL-DRAIN.md).
+Queued native controls/repeats and active-turn contract settlement are distinct proofs.
+Schedules remain paused; no effort calibration or product pilot.
