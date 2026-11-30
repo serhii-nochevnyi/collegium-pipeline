@@ -170,6 +170,9 @@
   "automations": [
     {
       "name": "pipeline-mcp-pilot-controller-v1",
+      "limits": {
+        "attempt_seconds": 4200
+      },
       "start": "paused",
       "schedule": "0 0 1 1 *",
       "notify": "none",
