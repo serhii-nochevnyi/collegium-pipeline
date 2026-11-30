@@ -201,7 +201,9 @@ def describe(packet, transfer):
         "candidate_export.command VERBATIM, without cd or wrappers: "
         "it runs all precommit checks "
         "and exports the exact candidate bytes. Read the resulting manifest and EVERY "
-        "part file (part_prefix + zero-padded index + '.b64') with Read. Return only "
+        "part file (part_prefix + zero-padded index + '.b64') with Read. "
+        "Pass ONLY file_path to Read: NO limit or offset; every part is under 2000 lines. "
+        "The exporter Bash command must have NO cd prefix and NO echo/ls suffix. Return only "
         "payload.changes_export={manifest: candidate_export.manifest, sha256: the export "
         "sha256}; do NOT copy file bodies into the final answer. On failure return "
         "verdict fail with blockers and payload={}, never incomplete file text."
@@ -244,4 +246,20 @@ COLLEGIUM_INPUT""".replace("EXPECTED", repr(expected))
         "harness transcript and verifies its SHA. Never copy checkout_payload_command "
         "or task data into a tool call. Execute the short checkout_command verbatim."
     )
+    front = (
+        "schema_version",
+        "instructions",
+        "runtime_probe_command",
+        "checkout_command",
+        "candidate_export",
+        "result_schema",
+        "run_id",
+        "job_key",
+        "stage",
+        "revision",
+    )
+    ordered = {k: packet[k] for k in front if k in packet}
+    ordered.update({k: v for k, v in packet.items() if k not in ordered})
+    packet.clear()
+    packet.update(ordered)
     return command

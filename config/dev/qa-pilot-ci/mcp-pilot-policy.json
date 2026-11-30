@@ -25,7 +25,7 @@
     ".planning/verification/phase22-prod-retest-20261129/RESULTS.json": "db6ab8fbe83a8c269ac2ca78f27eda5f1536bd03d7d06474204dc91144fb3f74"
   },
   "base": "46a9125aa7f4350ef8616cbbae5835e024cc072c",
-  "resume_budget_limit": 40000000,
+  "resume_budget_limit": 60000000,
   "initial_token_budget": 40000000,
   "replan": {
     "previous_config_digest": "398907d4838d0d8c2c4e1e6651236735839a883bde1832e1e1596017ee551eb1",
