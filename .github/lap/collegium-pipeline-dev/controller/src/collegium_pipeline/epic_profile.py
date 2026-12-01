@@ -21,15 +21,29 @@ def checked(spec, config):
         "native_broker",
         "final_broker",
     }
+    native = isinstance(spec, dict) and spec.get("schema_version") == "epic-delivery/v2"
+    if native:
+        fields |= {"integration_broker", "required_check_apps"}
     if not isinstance(spec, dict) or set(spec) != fields:
-        raise PolicyError("Configure an explicit epic-delivery/v1 profile")
+        raise PolicyError("Configure an explicit versioned epic-delivery profile")
+    if native and (
+        config.get("server") != "https://agentic-platform.infrateam-dev.xyz"
+        or config.get("broker_transport") != "collegium_script"
+    ):
+        raise PolicyError("Native integration requires the installed DEV script transport")
+    if native and (
+        not isinstance(spec["required_check_apps"], dict)
+        or set(spec["required_check_apps"]) != set(config["required_checks"])
+        or any(not isinstance(a, str) or not a for a in spec["required_check_apps"].values())
+    ):
+        raise PolicyError("Native integration requires explicit CI provider pins")
     try:
         branch_id = spec["integration_branch"].removeprefix("collegium-integration/")
         canonical = "collegium-integration/" + str(UUID(branch_id))
     except (ValueError, TypeError, AttributeError) as exc:
         raise PolicyError("Epic integration branch needs an explicit owned UUID") from exc
     if (
-        spec["schema_version"] != "epic-delivery/v1"
+        spec["schema_version"] not in {"epic-delivery/v1", "epic-delivery/v2"}
         or spec["repository"] != config["repository"]
         or type(spec["repository_id"]) is not int
         or spec["repository_id"] != config["repository_id"]
@@ -42,12 +56,14 @@ def checked(spec, config):
         or spec["final_branch"].endswith(("/", ".lock", "."))
         or ".." in spec["final_branch"]
         or spec["child_target"] != "reviewed_pr"
-        or spec["child_merges"] != "external_reviewed"
+        or spec["child_merges"] != ("signed_integration" if native else "external_reviewed")
         or spec["final_target"] != "reviewed_pr"
         or spec["native_broker"] == spec["final_broker"]
     ):
         raise PolicyError("Epic profile scope, strategy or target authority differs")
-    for key in ("native_broker", "final_broker"):
+    if native and spec["integration_broker"] in (spec["native_broker"], spec["final_broker"]):
+        raise PolicyError("Integration authority requires its own separate App broker")
+    for key in ("native_broker", "final_broker", *(["integration_broker"] if native else [])):
         value = spec[key]
         if (
             not isinstance(value, dict)
@@ -105,14 +121,18 @@ def bind(engine, root, graph):
     github.scope()
     initial = github.ref(spec["integration_branch"])
     target = github.ref(spec["final_branch"])
+    native = spec["schema_version"] == "epic-delivery/v2"
     if any(
-        not isinstance(x, str) or not re.fullmatch(r"[a-f0-9]{40}", x) for x in (initial, target)
+        not isinstance(x, str) or not re.fullmatch(r"[a-f0-9]{40}", x)
+        for x in ([target] if native and initial is None else [initial, target])
     ):
         raise PolicyError(
             "Create or explicitly adopt the configured integration and final refs first"
         )
-    if engine.contains(github, initial, target) is not True:
+    if not native and engine.contains(github, initial, target) is not True:
         raise PolicyError("Integration ref does not contain its current final target")
+    # Native ensure performs the complete Git ancestry/CAS check after the durable
+    # admission checkpoint; never issue a write inside this admission transaction.
     return {
         "profile_digest": digest(spec),
         "graph_digest": digest(graph),
@@ -120,6 +140,34 @@ def bind(engine, root, graph):
         "initial_head": initial,
         "target_branch": spec["final_branch"],
         "target_head": target,
+        **(
+            {"bootstrap": {"state": "pending", "expected_head": initial, "target_head": target}}
+            if native
+            else {}
+        ),
+    }
+
+
+def integration_policy(config):
+    spec = configured(config)
+    if spec["schema_version"] != "epic-delivery/v2":
+        raise PolicyError("Native actions require the explicit signed integration profile")
+    return {
+        "schema_version": "epic-integration-policy/v2",
+        "child_refresh": True,
+        "ci_probe": True,
+        "server": config["server"],
+        "project_id": config["project_id"],
+        "owner": config["recovery_store"]["owner"],
+        "repository": config["repository"],
+        "repository_id": config["repository_id"],
+        "integration_branch": spec["integration_branch"],
+        "final_branch": spec["final_branch"],
+        "allowed_paths": config["allowed_paths"],
+        "required_checks": [
+            {"name": name, "app_slug": spec["required_check_apps"][name]}
+            for name in config["required_checks"]
+        ],
     }
 
 
@@ -230,6 +278,15 @@ def verify_scopes(config, http):
     ScriptTransport(config, http, None, None).scope()
     final = {**config, "base_branch": spec["final_branch"], "native_broker": spec["final_broker"]}
     ScriptTransport(final, http, None, None).scope()
+    native = spec["schema_version"] == "epic-delivery/v2"
+    if native:
+        ScriptTransport(
+            {**config, "native_broker": spec["integration_broker"]},
+            http,
+            None,
+            None,
+            control_key=True,
+        ).scope()
     from .config import config_digest
     from .domain import Task
     from .native_broker import NativeGithubApp
@@ -261,7 +318,7 @@ def verify_scopes(config, http):
         "child_target": spec["child_target"],
         "child_merges": spec["child_merges"],
         "final_target": spec["final_target"],
-        "broker_scopes_verified": 2,
+        "broker_scopes_verified": 3 if native else 2,
         "final_pr_ci_read_verified": True,
         "reference_check": "on admission before worker dispatch",
     }

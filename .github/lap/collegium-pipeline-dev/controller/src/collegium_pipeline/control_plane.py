@@ -118,7 +118,7 @@ def handle(event, directory, scope, key, http, identity):
             or not (
                 data.get("operation") in {"start", "start-jira", "review-findings"}
                 or data.get("action") == "epic"
-                and data.get("profile") == "epic-execution"
+                and data.get("profile") in {"epic-execution", "epic-native"}
                 and data.get("operation") == "resume"
                 or data.get("action") == "mcp-pilot"
                 and data.get("operation")
