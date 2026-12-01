@@ -25,13 +25,18 @@ def git(*args):
   ['git',*args],cwd=d,text=True,stderr=subprocess.DEVNULL,timeout=60).strip()
 assert git('rev-parse','HEAD')==p['head']
 assert git('remote','get-url','origin')=='https://github.com/'+p['repository']+'.git'
+def admitted(n):
+ return (bool(n) and not any(x in ('','.','..','.git') for x in n.split('/')) and '\\' not in n
+  and all(ord(c)>=32 for c in n)
+  and any(n==a or (a.endswith('/') and n.startswith(a)) for a in p['allowed_paths']))
 def changes():
  paths=set(git('diff','--name-only').splitlines())|set(git('ls-files','--others','--exclude-standard').splitlines())
- assert paths and paths<=set(p['allowed_paths']), 'Candidate changed outside its admitted paths'
+ assert paths and all(admitted(x) for x in paths), 'Candidate changed outside its admitted paths'
  files={}
  for name in sorted(paths):
   target=d/name
   assert target.is_file() and not any(x.is_symlink() for x in [target,*target.parents])
+  assert target.resolve().is_relative_to(d)
   files[name]=target.read_bytes().decode('utf-8')
  return files
 before=canonical(changes())
