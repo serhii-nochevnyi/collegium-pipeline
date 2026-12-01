@@ -344,6 +344,28 @@ def build(config_path, integrations_path, output=None, *, profiles_dir=None):
             json.dumps(epic_profile_spec, sort_keys=True, separators=(",", ":")),
         )
         script_files.append("controller/epic-delivery.json")
+    execution_path = profiles / "epic-execution.json"
+    if execution_path.exists():
+        from collegium_pipeline.epic_drive import settings as execution_settings
+
+        if epic_profile_spec is None or not artifact_requested:
+            raise PolicyError("Long epic start requires its integration and artifact profiles")
+        parent = json.loads((output / "controller/working-artifacts-settings.json").read_text())
+        execution_policy = json.loads(execution_path.read_text())
+        write(
+            "controller/epic-execution.json",
+            json.dumps(execution_policy, sort_keys=True, separators=(",", ":")),
+        )
+        write(
+            "controller/epic-execution-settings.json",
+            json.dumps(
+                execution_settings(parent, epic_profile_spec, execution_policy),
+                sort_keys=True,
+                separators=(",", ":"),
+            ),
+        )
+        load_config(output / "controller/epic-execution-settings.json")
+        script_files.append("controller/epic-execution.json")
     working_epic_path = profiles / "working-epic-service.json"
     working_epic_spec = (
         json.loads(working_epic_path.read_text()) if working_epic_path.exists() else None
