@@ -8,7 +8,7 @@ from unittest.mock import Mock, patch
 
 from collegium_pipeline.delivery import Delivery
 from collegium_pipeline.domain import PolicyError, Task
-from collegium_pipeline.operator import event_for, main, observe, submit
+from collegium_pipeline.operator import event_for, main, observe, submit, summarize
 from collegium_pipeline.ticket_cloud import dispatch
 
 
@@ -362,3 +362,237 @@ class ManualOperatorTests(unittest.TestCase):
         self.assertFalse(status["delivered"])
         self.assertNotIn("private-log", json.dumps(status))
         self.fixture.http.request.assert_not_called()
+
+    def full_record(self):
+        head, base, digest = "b" * 40, "a" * 40, "e" * 64
+        revision = {"head": head, "base": base, "acceptance_digest": "d", "config_digest": digest}
+        return {
+            "automation_id": "aut_test",
+            "remote_run": "run_test",
+            "item_id": "item_test",
+            "status": "succeeded",
+            "code_ref": "v1",
+            "output_cut": False,
+            "event": {"action": "ticket", "operation": "start", "task": self.task},
+            "ack": {"run": {"id": "run_test"}, "item": {"id": "item_test"}, "note": "ack-payload"},
+            "error": None,
+            "result": {
+                "run_id": "root",
+                "state": "waiting_ci",
+                "head": head,
+                "base": base,
+                "cycle": 1,
+                "tokens": 100,
+                "reason": None,
+                "admission_config_digest": digest,
+                "source": "text",
+                "source_id": "manual-service",
+                "branch": "collegium/root",
+                "pr": {"number": 42, "url": "https://pr", "extra": "x"},
+                "ci": {
+                    "head": head,
+                    "state": "red",
+                    "external_actions": ["service-review"],
+                    "raw": "ci-log",
+                },
+                "quality": {
+                    "validation": {
+                        "verdict": "pass",
+                        "revision": revision,
+                        "session_id": "ses_validation",
+                        "payload": {"raw": "private-log"},
+                    },
+                    "review": {
+                        "verdict": "fail",
+                        "revision": {**revision, "head": "c" * 40},
+                        "session_id": "ses_review",
+                    },
+                },
+            },
+        }
+
+    def test_summary_is_compact_read_only_and_omits_task_and_ack_payloads(self):
+        record = self.full_record()
+        original = copy.deepcopy(record)
+        summary = summarize(record)
+        self.assertEqual(record, original)
+        self.assertEqual(
+            set(summary),
+            {
+                "automation_id",
+                "remote_run",
+                "status",
+                "run_id",
+                "state",
+                "head",
+                "base",
+                "cycle",
+                "tokens",
+                "reason",
+                "pr",
+                "ci",
+                "quality",
+            },
+        )
+        self.assertEqual(summary["run_id"], "root")
+        self.assertEqual(summary["state"], "waiting_ci")
+        self.assertEqual(summary["pr"], {"number": 42, "url": "https://pr"})
+        self.assertEqual(
+            summary["ci"],
+            {"state": "red", "head": "b" * 40, "external_actions": ["service-review"]},
+        )
+        for stage in ("validation", "review"):
+            self.assertEqual(
+                set(summary["quality"][stage]), {"verdict", "revision", "session_id", "current"}
+            )
+        text = json.dumps(summary)
+        for hidden in (self.task["requirements"], "ack-payload", "ci-log", "private-log"):
+            self.assertNotIn(hidden, text)
+        for hidden in ('"event"', '"task"', '"ack"', '"error"'):
+            self.assertNotIn(hidden, text)
+        summary["quality"]["validation"]["revision"]["head"] = "mutated"
+        summary["ci"]["external_actions"].append("mutated")
+        summary["pr"]["number"] = 0
+        self.assertEqual(record, original)
+
+    def test_summary_marks_current_only_for_exact_revision_evidence(self):
+        record = self.full_record()
+        summary = summarize(record)
+        validation = summary["quality"]["validation"]
+        self.assertTrue(validation["current"])
+        self.assertEqual(
+            validation["revision"], record["result"]["quality"]["validation"]["revision"]
+        )
+        review = summary["quality"]["review"]
+        self.assertFalse(review["current"])
+        self.assertEqual(review["verdict"], "fail")
+        self.assertEqual(review["revision"]["head"], "c" * 40)
+
+        def current(edit):
+            changed = self.full_record()
+            edit(changed["result"])
+            return summarize(changed)["quality"]["validation"]["current"]
+
+        revision = lambda result: result["quality"]["validation"]["revision"]  # noqa: E731
+        self.assertFalse(current(lambda r: revision(r).update(base="f" * 40)))
+        self.assertFalse(current(lambda r: revision(r).update(config_digest="f" * 64)))
+        self.assertFalse(current(lambda r: revision(r).pop("config_digest")))
+        self.assertFalse(current(lambda r: r["quality"]["validation"].pop("revision")))
+        self.assertFalse(current(lambda r: r.update(admission_config_digest=None)))
+
+        def empty(result):
+            result["head"] = ""
+            revision(result)["head"] = ""
+
+        self.assertFalse(current(empty))
+        self.assertTrue(current(lambda r: r["quality"]["validation"].update(verdict="fail")))
+
+    def test_summary_of_queued_or_missing_result_record_has_null_quality(self):
+        null_quality = {"validation": None, "review": None}
+        queued = {
+            "automation_id": "aut_test",
+            "event": {"action": "ticket", "task": self.task},
+            "status": "queued",
+            "ack": {"note": "ack-payload"},
+            "remote_run": "run_q",
+            "item_id": "item_q",
+        }
+        summary = summarize(queued)
+        self.assertEqual(summary["automation_id"], "aut_test")
+        self.assertEqual(summary["remote_run"], "run_q")
+        self.assertEqual(summary["status"], "queued")
+        for key in ("run_id", "state", "head", "base", "cycle", "tokens", "reason", "pr", "ci"):
+            self.assertIsNone(summary[key])
+        self.assertEqual(summary["quality"], null_quality)
+        pending = summarize({"automation_id": "aut_test", "status": "submission_pending"})
+        self.assertIsNone(pending["remote_run"])
+        self.assertEqual(pending["quality"], null_quality)
+        prepared = self.full_record()
+        prepared["result"]["quality"] = {"validation": None, "review": None}
+        prepared["result"]["pr"] = prepared["result"]["ci"] = None
+        summary = summarize(prepared)
+        self.assertEqual(summary["quality"], null_quality)
+        self.assertEqual(summary["state"], "waiting_ci")
+        self.assertIsNone(summary["ci"])
+        self.assertEqual(
+            summarize({**prepared, "result": {"valid": True}})["quality"], null_quality
+        )
+
+    def run_main(self, *argv, http):
+        with (
+            patch("collegium_pipeline.operator.local_platform", return_value=http),
+            contextlib.redirect_stdout(io.StringIO()) as out,
+        ):
+            code = main(list(argv))
+        return code, out.getvalue()
+
+    def test_cli_summary_flag_prints_view_keeps_full_receipt_default_and_exit_codes(self):
+        directory = self.fixture.fixture.fixture.path
+        record = self.full_record()
+        result_line = "COLLEGIUM_TICKET_RESULT=" + json.dumps(record["result"])
+        http = Mock()
+        http.request.return_value = ({"status": "succeeded", "output_tail": result_line}, None)
+        receipt = directory / "summary-observe.json"
+        receipt.write_text(json.dumps({**record, "result": None}))
+        code, out = self.run_main("observe", "--receipt", str(receipt), "--summary", http=http)
+        self.assertEqual(code, 0)
+        saved = json.loads(receipt.read_text())
+        self.assertEqual(json.loads(out), summarize(saved))
+        self.assertEqual(saved["event"]["task"], self.task)
+        self.assertEqual(saved["result"], record["result"])
+        self.assertEqual(saved["ack"], record["ack"])
+        code, out = self.run_main("observe", "--receipt", str(receipt), http=http)
+        self.assertEqual(code, 0)
+        self.assertEqual(json.loads(out), json.loads(receipt.read_text()))
+        self.assertIn("event", json.loads(out))
+
+        cases = {
+            "failed": ({"status": "failed", "error": "boom-error"}, 1),
+            "cut": ({"status": "succeeded", "output_cut": True, "output_tail": result_line}, 1),
+            "no-result": ({"status": "succeeded", "output_tail": "nothing"}, 1),
+            "ok": ({"status": "succeeded", "output_tail": result_line}, 0),
+        }
+        for name, (row, expected) in cases.items():
+            http.request.return_value = (row, None)
+            codes = []
+            for flags in ((), ("--summary",)):
+                path = directory / (name + "".join(flags) + ".json")
+                path.write_text(json.dumps({"automation_id": "aut_test", "remote_run": "run_test"}))
+                code, out = self.run_main("observe", "--receipt", str(path), *flags, http=http)
+                codes.append(code)
+                if flags:
+                    self.assertNotIn("boom-error", out)
+                    self.assertNotIn('"error"', out)
+                    self.assertEqual(json.loads(out), summarize(json.loads(path.read_text())))
+            self.assertEqual(codes, [expected, expected], name)
+
+        task_file = directory / "task.json"
+        task_file.write_text(json.dumps(self.task))
+        from collegium_pipeline.operator import PROJECT
+
+        http = Mock()
+        http.request.side_effect = [
+            ({"status": "paused", "project_id": PROJECT}, None),
+            ({"run": {"id": "run_s"}, "item": {"id": "item_s"}}, None),
+        ]
+        start = directory / "summary-start.json"
+        code, out = self.run_main(
+            "start",
+            "--lane",
+            "ticket",
+            "--input",
+            str(task_file),
+            "--receipt",
+            str(start),
+            "--summary",
+            http=http,
+        )
+        self.assertEqual(code, 0)
+        view = json.loads(out)
+        self.assertEqual((view["status"], view["remote_run"]), ("queued", "run_s"))
+        self.assertEqual(view["quality"], {"validation": None, "review": None})
+        self.assertNotIn(self.task["requirements"], out)
+        saved = json.loads(start.read_text())
+        self.assertEqual(saved["event"]["task"], self.task)
+        self.assertEqual(saved["ack"]["run"], {"id": "run_s"})
+        self.assertEqual(sum(c.args[0] == "POST" for c in http.request.call_args_list), 1)
