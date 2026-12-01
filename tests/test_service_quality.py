@@ -74,11 +74,12 @@ class ServiceQualityTests(unittest.TestCase):
         module = runpy.run_path("scripts/bundle_controller.py")
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)
-            config = load_config("config/dev/review-gates-service.json")
+            config = load_config(".github/lap/collegium-pipeline-dev/controller/settings.json")
+            epic = load_config(".github/lap/collegium-pipeline-dev/controller/epic-settings.json")
             quality = profile(config)
             for name, value in [
                 ("settings.json", config),
-                ("epic-settings.json", config),
+                ("epic-settings.json", epic),
                 ("service-quality-settings.json", quality),
             ]:
                 (root / name).write_text(json.dumps(value))
@@ -94,6 +95,7 @@ class ServiceQualityTests(unittest.TestCase):
             ):
                 module["main"](event, root=root, environ={"PIPELINE_CONTROL_KEY": "test"})
             self.assertEqual(dispatch.call_args.args[2], quality)
+            self.assertEqual(dispatch.call_args.kwargs["jira_config"], epic)
             profiles = dispatch.call_args.kwargs["profiles"]
             self.assertIn(config_digest(intended_execution(config)), profiles)
             self.assertIn(config_digest(intended_execution(quality)), profiles)

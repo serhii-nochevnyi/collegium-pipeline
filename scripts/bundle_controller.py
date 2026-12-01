@@ -1016,7 +1016,7 @@ def main(event=None, *, root=None, environ=None, http=None):
         if event.get("profile") == "service-quality":
             if quality_config is None:
                 raise PolicyError("Service quality profile is not installed")
-            config_path, config, epic_config = quality_path, quality_config, quality_config
+            config_path, config = quality_path, quality_config
         if event.get("profile") == "working" or action == "working-preflight":
             if working_config is None:
                 raise PolicyError("Working profile is not installed")
