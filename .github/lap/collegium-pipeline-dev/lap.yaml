@@ -517,11 +517,11 @@
       "notify": "none",
       "script": {
         "files": [
-          "recovery_store.py",
-          "checkpoint_codec.py",
-          "recovery_scope.json"
+          "main-recovery/recovery_store.py",
+          "main-recovery/checkpoint_codec.py",
+          "main-recovery/recovery_scope.json"
         ],
-        "command": "python3 recovery_store.py",
+        "command": "cd main-recovery && python3 recovery_store.py",
         "executor": "aranarium",
         "environment_ref": "custom",
         "environment": "base",

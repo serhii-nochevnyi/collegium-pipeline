@@ -40,6 +40,11 @@ QA_STORE_BINDING_V3 = "6ca9a6db76e28aeb0137013a2f8f976f5e46f4d0f479c2eb177bb335a
 APPROVED_STORE_UPGRADES = {
     QA_STORE_BINDING_V1: QA_STORE_BINDING_V3,
     QA_STORE_BINDING_V2: QA_STORE_BINDING_V3,
+    # Main DEV's legacy zlib store -> the existing XZ codec. Every other byte
+    # of the store's owner, target, grants and trigger remains pinned.
+    "078c52039c0eea66ebba21e977a5bc7be48a15c17da959125fdc86e517ae891d": (
+        "c6f861f00aaac0da1d47e755f461b6c6a07912bfaacff3c013e60948b37474c4"
+    ),
 }
 
 
@@ -469,7 +474,11 @@ class Checkpoints:
         value = codec.apply(base, codec.unpack(data))
         full = codec.pack(value)
         if len(full) != head["size"] or codec.sha(full) != head["checkpoint"]:
-            raise PolicyError("Reconstructed recovery checkpoint differs")
+            # An upgraded store may index a head written by the legacy zlib
+            # client. Preserve its original ID rather than re-identifying it.
+            full = codec.pack(value, legacy=True)
+            if len(full) != head["size"] or codec.sha(full) != head["checkpoint"]:
+                raise PolicyError("Reconstructed recovery checkpoint differs")
         self.metrics["transferred_bytes"] += size
         self.metrics["full_bytes"] += len(full)
         return head["checkpoint"], value
