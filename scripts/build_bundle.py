@@ -187,6 +187,14 @@ def build(config_path, integrations_path, output=None, *, profiles_dir=None):
     }
     # Generated runtime data stays compact within the executor's code.files ceiling.
     write("controller/settings.json", json.dumps(settings, sort_keys=True, separators=(",", ":")))
+    if (profiles / "service-quality.json").exists():
+        from collegium_pipeline.service_quality import FILE, profile
+
+        write(
+            "controller/" + FILE,
+            json.dumps(profile(settings), sort_keys=True, separators=(",", ":")),
+        )
+        script_files.append("controller/" + FILE)
     policy = json.loads((profiles / "epic-policy.json").read_text())
     working = policy.pop("working_broker", None)
     if set(policy) != {"epic", "scheduling"}:

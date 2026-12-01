@@ -433,6 +433,7 @@
       "notify": "failures",
       "script": {
         "files": [
+          "controller/service-quality-settings.json",
           "controller/working-settings.json",
           "controller/working-epic-service.json",
           "controller/epic-service-settings.json",

@@ -41,6 +41,9 @@ def build(output):
         write(path, (base / path).read_text())
     for path in ["controller/settings.json", "controller/epic-settings.json"]:
         write(path, json.dumps(config, sort_keys=True, separators=(",", ":")))
+    from collegium_pipeline.service_quality import FILE, profile
+
+    write("controller/" + FILE, json.dumps(profile(config), sort_keys=True, separators=(",", ":")))
     write("controller/integrations.json", json.dumps({"status": [], "role_connections": {}}))
     write("native_github_broker.py", (ROOT / "scripts/native_github_broker.py").read_text())
     write(
@@ -73,6 +76,7 @@ def build(output):
             "controller/settings.json",
             "controller/epic-settings.json",
             "controller/integrations.json",
+            "controller/" + FILE,
         ],
         ["native_github_broker.py", "broker_scope.json"],
         ["recovery_store.py", "checkpoint_codec.py", "recovery_scope.json"],
