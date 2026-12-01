@@ -1,0 +1,12 @@
+{
+  "prj_9b04bbed49c94de99377ca21d628799f": {
+    "name": "pipeline-live-control-v1",
+    "owner": "aut_cd5c949c35584609b8b286ef01da9946",
+    "automation_id": "aut_ea0cc0a169b84858b681cef980aec3a3"
+  },
+  "prj_caa62a66bdaa4d0c83361be6be6bc7b1": {
+    "name": "pipeline-mcp-live-control-v1",
+    "owner": "aut_7929f77ee26a443292eb1177cc567bec",
+    "automation_id": "aut_5fde5fec378042e482a9557de245c49b"
+  }
+}

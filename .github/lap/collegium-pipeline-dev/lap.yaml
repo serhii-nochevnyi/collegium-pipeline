@@ -1,0 +1,742 @@
+{
+  "apiVersion": "lap.airslate.com/v1alpha1",
+  "kind": "Bundle",
+  "metadata": {
+    "name": "collegium-pipeline",
+    "description": "Claude workers, durable controller and GitHub App PR broker"
+  },
+  "agents": [
+    {
+      "name": "pipeline-claude-planner-high-broker-v1",
+      "system_file": "agents/planner.md",
+      "harness": "claude-code",
+      "model": "opus",
+      "effort": "high",
+      "model_connection": "claude-subscription",
+      "max_runtime_minutes": 5,
+      "rules": [
+        "pipeline-quality"
+      ],
+      "repositories": [
+        {
+          "url": "https://github.com/serhii-nochevnyi/collegium-pipeline",
+          "connection": "ghc_platform_app",
+          "access": "read"
+        }
+      ],
+      "mcp_servers": []
+    },
+    {
+      "name": "pipeline-claude-plan-reviewer-high-broker-v1",
+      "system_file": "agents/plan_reviewer.md",
+      "harness": "claude-code",
+      "model": "opus",
+      "effort": "high",
+      "model_connection": "claude-subscription",
+      "max_runtime_minutes": 5,
+      "rules": [
+        "pipeline-quality"
+      ],
+      "repositories": [
+        {
+          "url": "https://github.com/serhii-nochevnyi/collegium-pipeline",
+          "connection": "ghc_platform_app",
+          "access": "read"
+        }
+      ],
+      "mcp_servers": []
+    },
+    {
+      "name": "pipeline-claude-executor-low-broker-v1",
+      "system_file": "agents/executor.md",
+      "harness": "claude-code",
+      "model": "sonnet",
+      "effort": "low",
+      "model_connection": "claude-subscription",
+      "max_runtime_minutes": 5,
+      "rules": [
+        "pipeline-quality"
+      ],
+      "repositories": [
+        {
+          "url": "https://github.com/serhii-nochevnyi/collegium-pipeline",
+          "connection": "ghc_platform_app",
+          "access": "read"
+        }
+      ],
+      "mcp_servers": []
+    },
+    {
+      "name": "pipeline-claude-code-reviewer-high-broker-v1",
+      "system_file": "agents/code_reviewer.md",
+      "harness": "claude-code",
+      "model": "opus",
+      "effort": "high",
+      "model_connection": "claude-subscription",
+      "max_runtime_minutes": 5,
+      "rules": [
+        "pipeline-quality"
+      ],
+      "repositories": [
+        {
+          "url": "https://github.com/serhii-nochevnyi/collegium-pipeline",
+          "connection": "ghc_platform_app",
+          "access": "read"
+        }
+      ],
+      "mcp_servers": []
+    },
+    {
+      "name": "pipeline-claude-fixer-low-broker-v1",
+      "system_file": "agents/fixer.md",
+      "harness": "claude-code",
+      "model": "sonnet",
+      "effort": "low",
+      "model_connection": "claude-subscription",
+      "max_runtime_minutes": 5,
+      "rules": [
+        "pipeline-quality"
+      ],
+      "repositories": [
+        {
+          "url": "https://github.com/serhii-nochevnyi/collegium-pipeline",
+          "connection": "ghc_platform_app",
+          "access": "read"
+        }
+      ],
+      "mcp_servers": []
+    },
+    {
+      "name": "pipeline-claude-sentinel-medium-broker-v1",
+      "system_file": "agents/sentinel.md",
+      "harness": "claude-code",
+      "model": "sonnet",
+      "effort": "medium",
+      "model_connection": "claude-subscription",
+      "max_runtime_minutes": 5,
+      "rules": [
+        "pipeline-quality"
+      ],
+      "repositories": [
+        {
+          "url": "https://github.com/serhii-nochevnyi/collegium-pipeline",
+          "connection": "ghc_platform_app",
+          "access": "read"
+        }
+      ],
+      "mcp_servers": []
+    },
+    {
+      "name": "pipeline-claude-fixer-high-broker-v1",
+      "system_file": "agents/fixer-high.md",
+      "harness": "claude-code",
+      "model": "sonnet",
+      "effort": "high",
+      "model_connection": "claude-subscription",
+      "max_runtime_minutes": 5,
+      "rules": [
+        "pipeline-quality"
+      ],
+      "repositories": [
+        {
+          "url": "https://github.com/serhii-nochevnyi/collegium-pipeline",
+          "connection": "ghc_platform_app",
+          "access": "read"
+        }
+      ],
+      "mcp_servers": []
+    },
+    {
+      "name": "pipeline-claude-fixer-max-broker-v1",
+      "system_file": "agents/fixer-max.md",
+      "harness": "claude-code",
+      "model": "opus",
+      "effort": "max",
+      "model_connection": "claude-subscription",
+      "max_runtime_minutes": 5,
+      "rules": [
+        "pipeline-quality"
+      ],
+      "repositories": [
+        {
+          "url": "https://github.com/serhii-nochevnyi/collegium-pipeline",
+          "connection": "ghc_platform_app",
+          "access": "read"
+        }
+      ],
+      "mcp_servers": []
+    },
+    {
+      "name": "pipeline-investigation-assessor-sonnet-low-v1",
+      "system_file": "agents/investigation-assessor-sonnet-low.md",
+      "harness": "claude-code",
+      "model": "sonnet",
+      "effort": "low",
+      "model_connection": "claude-subscription",
+      "max_runtime_minutes": 5,
+      "rules": [
+        "pipeline-investigation-quality"
+      ],
+      "mcp_servers": [],
+      "repositories": [
+        {
+          "url": "https://github.com/serhii-nochevnyi/collegium-pipeline",
+          "connection": "ghc_platform_app",
+          "access": "read"
+        }
+      ]
+    },
+    {
+      "name": "pipeline-investigation-researcher-sonnet-low-v1",
+      "system_file": "agents/investigation-researcher-sonnet-low.md",
+      "harness": "claude-code",
+      "model": "sonnet",
+      "effort": "low",
+      "model_connection": "claude-subscription",
+      "max_runtime_minutes": 5,
+      "rules": [
+        "pipeline-investigation-quality"
+      ],
+      "mcp_servers": [],
+      "repositories": [
+        {
+          "url": "https://github.com/serhii-nochevnyi/collegium-pipeline",
+          "connection": "ghc_platform_app",
+          "access": "read"
+        }
+      ]
+    },
+    {
+      "name": "pipeline-investigation-researcher-sonnet-high-v1",
+      "system_file": "agents/investigation-researcher-sonnet-high.md",
+      "harness": "claude-code",
+      "model": "sonnet",
+      "effort": "high",
+      "model_connection": "claude-subscription",
+      "max_runtime_minutes": 5,
+      "rules": [
+        "pipeline-investigation-quality"
+      ],
+      "mcp_servers": [],
+      "repositories": [
+        {
+          "url": "https://github.com/serhii-nochevnyi/collegium-pipeline",
+          "connection": "ghc_platform_app",
+          "access": "read"
+        }
+      ]
+    },
+    {
+      "name": "pipeline-investigation-researcher-opus-high-v1",
+      "system_file": "agents/investigation-researcher-opus-high.md",
+      "harness": "claude-code",
+      "model": "opus",
+      "effort": "high",
+      "model_connection": "claude-subscription",
+      "max_runtime_minutes": 5,
+      "rules": [
+        "pipeline-investigation-quality"
+      ],
+      "mcp_servers": [],
+      "repositories": [
+        {
+          "url": "https://github.com/serhii-nochevnyi/collegium-pipeline",
+          "connection": "ghc_platform_app",
+          "access": "read"
+        }
+      ]
+    },
+    {
+      "name": "pipeline-investigation-researcher-opus-max-v1",
+      "system_file": "agents/investigation-researcher-opus-max.md",
+      "harness": "claude-code",
+      "model": "opus",
+      "effort": "max",
+      "model_connection": "claude-subscription",
+      "max_runtime_minutes": 5,
+      "rules": [
+        "pipeline-investigation-quality"
+      ],
+      "mcp_servers": [],
+      "repositories": [
+        {
+          "url": "https://github.com/serhii-nochevnyi/collegium-pipeline",
+          "connection": "ghc_platform_app",
+          "access": "read"
+        }
+      ]
+    },
+    {
+      "name": "pipeline-investigation-synthesizer-sonnet-high-v1",
+      "system_file": "agents/investigation-synthesizer-sonnet-high.md",
+      "harness": "claude-code",
+      "model": "sonnet",
+      "effort": "high",
+      "model_connection": "claude-subscription",
+      "max_runtime_minutes": 5,
+      "rules": [
+        "pipeline-investigation-quality"
+      ],
+      "mcp_servers": [],
+      "repositories": [
+        {
+          "url": "https://github.com/serhii-nochevnyi/collegium-pipeline",
+          "connection": "ghc_platform_app",
+          "access": "read"
+        }
+      ]
+    },
+    {
+      "name": "pipeline-investigation-synthesizer-opus-high-v1",
+      "system_file": "agents/investigation-synthesizer-opus-high.md",
+      "harness": "claude-code",
+      "model": "opus",
+      "effort": "high",
+      "model_connection": "claude-subscription",
+      "max_runtime_minutes": 5,
+      "rules": [
+        "pipeline-investigation-quality"
+      ],
+      "mcp_servers": [],
+      "repositories": [
+        {
+          "url": "https://github.com/serhii-nochevnyi/collegium-pipeline",
+          "connection": "ghc_platform_app",
+          "access": "read"
+        }
+      ]
+    },
+    {
+      "name": "pipeline-investigation-synthesizer-opus-max-v1",
+      "system_file": "agents/investigation-synthesizer-opus-max.md",
+      "harness": "claude-code",
+      "model": "opus",
+      "effort": "max",
+      "model_connection": "claude-subscription",
+      "max_runtime_minutes": 5,
+      "rules": [
+        "pipeline-investigation-quality"
+      ],
+      "mcp_servers": [],
+      "repositories": [
+        {
+          "url": "https://github.com/serhii-nochevnyi/collegium-pipeline",
+          "connection": "ghc_platform_app",
+          "access": "read"
+        }
+      ]
+    },
+    {
+      "name": "pipeline-investigation-reviewer-opus-high-v1",
+      "system_file": "agents/investigation-investigation_reviewer-opus-high.md",
+      "harness": "claude-code",
+      "model": "opus",
+      "effort": "high",
+      "model_connection": "claude-subscription",
+      "max_runtime_minutes": 5,
+      "rules": [
+        "pipeline-investigation-quality"
+      ],
+      "mcp_servers": [],
+      "repositories": [
+        {
+          "url": "https://github.com/serhii-nochevnyi/collegium-pipeline",
+          "connection": "ghc_platform_app",
+          "access": "read"
+        }
+      ]
+    },
+    {
+      "name": "pipeline-investigation-reviewer-opus-max-v1",
+      "system_file": "agents/investigation-investigation_reviewer-opus-max.md",
+      "harness": "claude-code",
+      "model": "opus",
+      "effort": "max",
+      "model_connection": "claude-subscription",
+      "max_runtime_minutes": 5,
+      "rules": [
+        "pipeline-investigation-quality"
+      ],
+      "mcp_servers": [],
+      "repositories": [
+        {
+          "url": "https://github.com/serhii-nochevnyi/collegium-pipeline",
+          "connection": "ghc_platform_app",
+          "access": "read"
+        }
+      ]
+    }
+  ],
+  "rules": [
+    {
+      "name": "pipeline-quality",
+      "file": "rules/quality.md"
+    },
+    {
+      "name": "pipeline-investigation-quality",
+      "file": "rules/investigation-quality.md"
+    }
+  ],
+  "model_connections": [
+    {
+      "name": "claude-subscription",
+      "description": "Configured Claude connection: project/claude-subscription"
+    }
+  ],
+  "connections": [
+    {
+      "name": "pipeline-ak-dev",
+      "url": "https://agents-knowledge.infrateam-dev.xyz/mcp",
+      "tools": [
+        "get_document",
+        "get_document_tree",
+        "get_related_documents",
+        "list_collections",
+        "list_workspaces",
+        "search_docs"
+      ]
+    },
+    {
+      "name": "atlassian-rovo",
+      "url": "https://mcp.atlassian.com/v2/mcp",
+      "tools": [
+        "getAccessibleAtlassianResources",
+        "getJiraIssue",
+        "searchJiraIssuesUsingJql"
+      ]
+    },
+    {
+      "name": "pipeline-jira-export",
+      "url": "https://mcp.atlassian.com/v2/mcp",
+      "tools": [
+        "getJiraIssue",
+        "searchJiraIssuesUsingJql",
+        "executeWrite"
+      ]
+    }
+  ],
+  "secrets": [
+    {
+      "name": "PIPELINE_CONTROL_KEY",
+      "delivery": "env",
+      "description": "Separate space-limited Collegium API key for the controller; separate from the Claude key"
+    }
+  ],
+  "automations": [
+    {
+      "name": "pipeline-controller",
+      "limits": {
+        "attempt_seconds": 4200
+      },
+      "start": "paused",
+      "schedule": "*/5 * * * *",
+      "notify": "failures",
+      "script": {
+        "files": [
+          "controller/working-settings.json",
+          "controller/working-epic-service.json",
+          "controller/epic-service-settings.json",
+          "controller/epic-final-pr.json",
+          "controller/jira-export.json",
+          "controller/decision-policy.json",
+          "controller/runtime.b64",
+          "controller/entry.py",
+          "controller/settings.json",
+          "controller/epic-settings.json",
+          "controller/integrations.json",
+          "controller/supervisor.py",
+          "controller/control-plane.json"
+        ],
+        "command": "python3 controller/supervisor.py controller/entry.py",
+        "executor": "aranarium",
+        "environment_ref": "custom",
+        "environment": "base",
+        "size": "small",
+        "secrets": [
+          "PIPELINE_CONTROL_KEY"
+        ],
+        "mcp_servers": [
+          "pipeline-jira-export"
+        ]
+      }
+    },
+    {
+      "name": "pipeline-native-broker-1474663859-v1",
+      "start": "paused",
+      "schedule": "0 0 1 1 *",
+      "notify": "none",
+      "script": {
+        "files": [
+          "native_github_broker.py",
+          "broker_scope.json"
+        ],
+        "command": "python3 native_github_broker.py",
+        "executor": "aranarium",
+        "environment_ref": "custom",
+        "environment": "base",
+        "size": "small",
+        "repositories": [
+          {
+            "url": "https://github.com/serhii-nochevnyi/collegium-pipeline",
+            "connection": "ghc_platform_app",
+            "access": "contributor"
+          }
+        ]
+      }
+    },
+    {
+      "name": "pipeline-working-broker-1474663859-v1",
+      "start": "paused",
+      "schedule": "0 0 1 1 *",
+      "notify": "none",
+      "script": {
+        "files": [
+          "working-broker/native_github_broker.py",
+          "working-broker/broker_scope.json"
+        ],
+        "command": "cd working-broker && python3 native_github_broker.py",
+        "executor": "aranarium",
+        "environment_ref": "custom",
+        "environment": "base",
+        "size": "small",
+        "repositories": [
+          {
+            "url": "https://github.com/serhii-nochevnyi/collegium-pipeline",
+            "connection": "ghc_platform_app",
+            "access": "contributor"
+          }
+        ]
+      }
+    },
+    {
+      "name": "pipeline-recovery-store-v1",
+      "start": "paused",
+      "schedule": "0 0 1 1 *",
+      "notify": "none",
+      "script": {
+        "files": [
+          "recovery_store.py",
+          "checkpoint_codec.py",
+          "recovery_scope.json"
+        ],
+        "command": "python3 recovery_store.py",
+        "executor": "aranarium",
+        "environment_ref": "custom",
+        "environment": "base",
+        "size": "small",
+        "secrets": [
+          "PIPELINE_CONTROL_KEY"
+        ]
+      }
+    },
+    {
+      "name": "pipeline-native-broker-1474663859-v10",
+      "start": "paused",
+      "schedule": "0 0 1 1 *",
+      "notify": "none",
+      "script": {
+        "executor": "aranarium",
+        "environment_ref": "custom",
+        "environment": "base",
+        "size": "small",
+        "files": [
+          "epic-service-broker/native_github_broker.py",
+          "epic-service-broker/broker_scope.json",
+          "epic-service-broker/epic_service_broker.py",
+          "epic-service-broker/epic_service_scope.json"
+        ],
+        "command": "cd epic-service-broker && python3 epic_service_broker.py",
+        "secrets": [
+          "PIPELINE_CONTROL_KEY"
+        ],
+        "repositories": [
+          {
+            "url": "https://github.com/serhii-nochevnyi/collegium-pipeline",
+            "connection": "ghc_platform_app",
+            "access": "contributor"
+          }
+        ]
+      }
+    },
+    {
+      "name": "pipeline-epic-service-recovery-v1",
+      "start": "paused",
+      "schedule": "0 0 1 1 *",
+      "notify": "none",
+      "script": {
+        "executor": "aranarium",
+        "environment_ref": "custom",
+        "environment": "base",
+        "size": "small",
+        "files": [
+          "recovery_store.py",
+          "checkpoint_codec.py",
+          "recovery_scope.json"
+        ],
+        "command": "python3 recovery_store.py",
+        "secrets": [
+          "PIPELINE_CONTROL_KEY"
+        ]
+      }
+    },
+    {
+      "name": "pipeline-epic-final-pr-broker-v1",
+      "start": "paused",
+      "schedule": "0 0 1 1 *",
+      "notify": "none",
+      "script": {
+        "files": [
+          "epic-final-broker/native_github_broker.py",
+          "epic-final-broker/epic_final_broker.py",
+          "epic-final-broker/broker_scope.json",
+          "epic-final-broker/final_scope.json"
+        ],
+        "command": "cd epic-final-broker && python3 epic_final_broker.py",
+        "executor": "aranarium",
+        "environment_ref": "custom",
+        "environment": "base",
+        "size": "small",
+        "repositories": [
+          {
+            "url": "https://github.com/serhii-nochevnyi/collegium-pipeline",
+            "connection": "ghc_platform_app",
+            "access": "contributor"
+          }
+        ]
+      }
+    },
+    {
+      "name": "pipeline-working-epic-broker-1474663859-v1",
+      "start": "paused",
+      "schedule": "0 0 1 1 *",
+      "notify": "none",
+      "script": {
+        "executor": "aranarium",
+        "environment_ref": "custom",
+        "environment": "base",
+        "size": "small",
+        "files": [
+          "working-epic-broker/native_github_broker.py",
+          "working-epic-broker/epic_service_broker.py",
+          "working-epic-broker/working_epic_broker.py",
+          "working-epic-broker/broker_scope.json",
+          "working-epic-broker/epic_service_scope.json"
+        ],
+        "command": "cd working-epic-broker && python3 working_epic_broker.py",
+        "secrets": [
+          "PIPELINE_CONTROL_KEY"
+        ],
+        "repositories": [
+          {
+            "url": "https://github.com/serhii-nochevnyi/collegium-pipeline",
+            "connection": "ghc_platform_app",
+            "access": "contributor"
+          }
+        ]
+      }
+    },
+    {
+      "name": "pipeline-working-epic-recovery-v1",
+      "start": "paused",
+      "schedule": "0 0 1 1 *",
+      "notify": "none",
+      "script": {
+        "executor": "aranarium",
+        "environment_ref": "custom",
+        "environment": "base",
+        "size": "small",
+        "files": [
+          "recovery_store.py",
+          "checkpoint_codec.py",
+          "recovery_scope.json"
+        ],
+        "command": "python3 recovery_store.py",
+        "secrets": [
+          "PIPELINE_CONTROL_KEY"
+        ]
+      }
+    },
+    {
+      "name": "pipeline-investigate",
+      "start": "paused",
+      "schedule": "0 0 1 1 *",
+      "notify": "none",
+      "script": {
+        "executor": "aranarium",
+        "environment_ref": "custom",
+        "environment": "base",
+        "size": "small",
+        "secrets": [
+          "PIPELINE_CONTROL_KEY"
+        ],
+        "files": [
+          "controller/entry.py",
+          "controller/investigation_entry.py",
+          "controller/runtime.b64",
+          "controller/settings.json",
+          "controller/investigation-settings.json",
+          "controller/investigation-mcp.json",
+          "controller/working-settings.json"
+        ],
+        "command": "python3 controller/investigation_entry.py",
+        "mcp_servers": [
+          "pipeline-ak-dev",
+          "atlassian-rovo"
+        ],
+        "repositories": [
+          {
+            "url": "https://github.com/serhii-nochevnyi/collegium-pipeline",
+            "connection": "ghc_platform_app",
+            "access": "read"
+          }
+        ]
+      }
+    },
+    {
+      "name": "pipeline-investigation-recovery-v1",
+      "start": "paused",
+      "schedule": "0 0 1 1 *",
+      "notify": "none",
+      "script": {
+        "executor": "aranarium",
+        "environment_ref": "custom",
+        "environment": "base",
+        "size": "small",
+        "secrets": [
+          "PIPELINE_CONTROL_KEY"
+        ],
+        "files": [
+          "investigation-recovery/recovery_store.py",
+          "investigation-recovery/checkpoint_codec.py",
+          "investigation-recovery/recovery_scope.json"
+        ],
+        "command": "cd investigation-recovery && python3 recovery_store.py"
+      }
+    },
+    {
+      "name": "pipeline-live-control-v1",
+      "start": "paused",
+      "schedule": "0 0 1 1 *",
+      "notify": "none",
+      "limits": {
+        "attempt_seconds": 120
+      },
+      "script": {
+        "executor": "aranarium",
+        "environment_ref": "custom",
+        "environment": "base",
+        "size": "small",
+        "command": "python3 control/entry.py",
+        "files": [
+          "controller/entry.py",
+          "controller/runtime.b64",
+          "control/entry.py",
+          "control/settings.json"
+        ],
+        "secrets": [
+          "PIPELINE_CONTROL_KEY"
+        ]
+      }
+    }
+  ]
+}

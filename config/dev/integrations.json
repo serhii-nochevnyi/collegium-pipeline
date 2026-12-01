@@ -1,0 +1,107 @@
+{
+  "connections": [
+    {
+      "name": "pipeline-ak-dev",
+      "url": "https://agents-knowledge.infrateam-dev.xyz/mcp",
+      "tools": [
+        "get_document",
+        "get_document_tree",
+        "get_related_documents",
+        "list_collections",
+        "list_workspaces",
+        "search_docs"
+      ]
+    },
+    {
+      "name": "pipeline-grafana-dev",
+      "url": "https://toolhive.infrateam-dev.xyz/grafana/mcp",
+      "tools": []
+    },
+    {
+      "name": "atlassian-rovo",
+      "url": "https://mcp.atlassian.com/v2/mcp",
+      "tools": [
+        "getAccessibleAtlassianResources",
+        "getJiraIssue",
+        "searchJiraIssuesUsingJql"
+      ]
+    },
+    {
+      "name": "pipeline-jira-export",
+      "url": "https://mcp.atlassian.com/v2/mcp",
+      "tools": [
+        "getJiraIssue",
+        "searchJiraIssuesUsingJql",
+        "executeWrite"
+      ]
+    }
+  ],
+  "status": [
+    {
+      "need": "pipeline-ak-dev",
+      "url": "https://agents-knowledge.infrateam-dev.xyz/mcp",
+      "connection_id": "mcpc_1095e45d4b2342b08742d110035f9acc",
+      "state": "connected",
+      "authenticated_discovery": true,
+      "allowed_tools": [
+        "get_document",
+        "get_document_tree",
+        "get_related_documents",
+        "list_collections",
+        "list_workspaces",
+        "search_docs"
+      ]
+    },
+    {
+      "need": "pipeline-grafana-dev",
+      "url": "https://toolhive.infrateam-dev.xyz/grafana/mcp",
+      "connection_id": "mcpc_daad7b6d341340e9ba52a6df7e68cc4f",
+      "state": "needs_auth",
+      "authenticated_discovery": false,
+      "allowed_tools": []
+    },
+    {
+      "need": "atlassian-rovo",
+      "url": "https://mcp.atlassian.com/v2/mcp",
+      "connection_id": "mcpc_fae821ed5da54bfa85f70c1e1986d369",
+      "state": "connected",
+      "authenticated_discovery": true,
+      "allowed_tools": [
+        "getAccessibleAtlassianResources",
+        "getJiraIssue",
+        "searchJiraIssuesUsingJql"
+      ]
+    },
+    {
+      "need": "pipeline-jira-export",
+      "url": "https://mcp.atlassian.com/v2/mcp",
+      "connection_id": "mcpc_a788f6c9df074d55811e691dde08b87e",
+      "state": "connected",
+      "authenticated_discovery": true,
+      "allowed_tools": [
+        "getJiraIssue",
+        "searchJiraIssuesUsingJql",
+        "executeWrite"
+      ]
+    }
+  ],
+  "bindings": {
+    "pipeline-ak-dev": {
+      "target": "project/pipeline-ak-dev",
+      "connection_id": "mcpc_1095e45d4b2342b08742d110035f9acc"
+    },
+    "pipeline-grafana-dev": {
+      "target": "project/pipeline-grafana-dev",
+      "connection_id": "mcpc_daad7b6d341340e9ba52a6df7e68cc4f"
+    },
+    "atlassian-rovo": {
+      "target": "project/atlassian-rovo",
+      "connection_id": "mcpc_fae821ed5da54bfa85f70c1e1986d369"
+    },
+    "pipeline-jira-export": {
+      "target": "project/atlassian-rovo",
+      "connection_id": "mcpc_a788f6c9df074d55811e691dde08b87e"
+    }
+  },
+  "role_connections": {}
+}

@@ -1,0 +1,40 @@
+{
+  "status": "prepared_read_only_adoption_of_external_merge",
+  "ticket": "PDF-16317",
+  "jira_issue_id": "797630",
+  "environment": "DEV",
+  "repository": "pdffiller/qa-pdffiller-tests",
+  "allowed_paths": [
+    "package.json",
+    "yarn.lock",
+    "tests/fixtures/mcp-client.mjs",
+    "tests/fixtures/mcp-client.test.mjs"
+  ],
+  "sdk_pin": "@modelcontextprotocol/client@2.4.0",
+  "existing_pr": 1607,
+  "base_branch": "feat/PDF-16314-continuous-external-mcp-testing",
+  "base_sha": "cc0b95a2c1e9a254a082a7e44b842056a1094156",
+  "execution_enabled": false,
+  "broker_enabled": false,
+  "automations_start": "paused",
+  "merge_allowed": false,
+  "required_checks": [
+    "build",
+    "pdf-review"
+  ],
+  "validation_commands": [
+    [
+      "yarn",
+      "ci:static"
+    ],
+    [
+      "node",
+      "--test",
+      "tests/fixtures/mcp-client.test.mjs"
+    ]
+  ],
+  "install_admissible": true,
+  "reason": "PR1604 and PR1607 were merged externally during reconciliation; import immutable evidence without recreating implementation or PR.",
+  "mode": "observe_external_merge",
+  "external_merge_commit": "cc0b95a2c1e9a254a082a7e44b842056a1094156"
+}

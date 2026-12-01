@@ -7,6 +7,7 @@ from .adapters import Github, command_json
 from .broker import GithubApp
 from .credentials import local_platform
 from .domain import Selection, select_model
+from .native_broker import ScriptTransport
 from .platform import WorkerBinding, agent_digest
 from .readiness import verify_report
 from .runner import worker_binding
@@ -30,7 +31,17 @@ def doctor(config: dict) -> dict:
         return {"user_id": row["user_id"], "space_grant": True}
 
     def project():
-        data = command_json(["lap", "projects", "--space", config["space_id"], "--json"])
+        data = command_json(
+            [
+                "lap",
+                "--server",
+                config["server"],
+                "projects",
+                "--space",
+                config["space_id"],
+                "--json",
+            ]
+        )
         row = next((r for r in data["projects"] if r["id"] == config["project_id"]), None)
         if row is None or row.get("archived"):
             raise ValueError("Configured project is unavailable or archived")
@@ -47,6 +58,8 @@ def doctor(config: dict) -> dict:
         row = command_json(
             [
                 "lap",
+                "--server",
+                config["server"],
                 "github-connections",
                 "check",
                 "https://github.com/" + config["repository"],
@@ -64,17 +77,21 @@ def doctor(config: dict) -> dict:
         return {"access": "read" if profile == "readiness" else "contributor"}
 
     def workers():
-        http = local_platform()
+        http = local_platform(server=config["server"])
         for role in config["workers"]:
             if ":" in role:
                 base, effort = role.split(":", 1)
-                repeats = {"high": 1, "xhigh": 2}.get(effort)
+                repeats = {"high": 1, "xhigh": 2, "max": 2}.get(effort)
                 if base != "fixer" or repeats is None:
                     raise ValueError("Unrecognized worker variant")
                 row = dict(config["workers"][role])
                 row["selection"] = Selection(**row["selection"])
                 binding = WorkerBinding(**row)
-                if binding.selection != select_model(base, same_cause_failures=repeats):
+                if binding.selection != select_model(
+                    base,
+                    same_cause_failures=repeats,
+                    profile=config.get("model_policy", "codex"),
+                ):
                     raise ValueError("Variant does not match effort policy")
             else:
                 binding = worker_binding(config, role)
@@ -100,7 +117,14 @@ def doctor(config: dict) -> dict:
         check("worker_bindings", workers)
     if profile == "readiness":
         check("native_readiness", report)
-    if "broker_enabled" in config:
+    if config.get("broker_transport") == "collegium_script":
+        check(
+            "broker_managed_scope",
+            lambda: ScriptTransport(
+                config, local_platform(server=config["server"]), None, None
+            ).scope(),
+        )
+    elif "broker_enabled" in config:
         check(
             "broker_installation_scope",
             lambda: GithubApp.from_environment(config).scope() or {"scoped": True},

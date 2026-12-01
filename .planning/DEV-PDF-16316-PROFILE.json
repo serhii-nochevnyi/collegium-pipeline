@@ -1,0 +1,48 @@
+{
+  "status": "draft_pr_build_green_blocked_repository_review",
+  "ticket": "PDF-16316",
+  "jira_issue_id": "797629",
+  "environment": "DEV",
+  "repository": "pdffiller/qa-pdffiller-tests",
+  "base_branch": "feat/PDF-16314-continuous-external-mcp-testing",
+  "observed_base_sha": "46a9125aa7f4350ef8616cbbae5835e024cc072c",
+  "allowed_paths": [
+    "tests/data/mcp-external/registry.json",
+    "tests/data/mcp-external/historical-crosswalk.json",
+    "scripts/mcp-external/coverage-registry.mjs",
+    "scripts/mcp-external/coverage-registry.test.mjs",
+    "scripts/mcp-external/external-case-ids.mjs",
+    "tests/data/mcp-external/qa-testops-reservations.json",
+    "tsconfig.json"
+  ],
+  "model_connection": "platform/litellm",
+  "execution_enabled": false,
+  "broker_enabled": false,
+  "automations_start": "paused",
+  "pr_draft": true,
+  "merge_allowed": false,
+  "validation_commands": [
+    "nvm use && yarn install --frozen-lockfile && yarn ci:static",
+    "node --test scripts/mcp-external/coverage-registry.test.mjs",
+    "node scripts/mcp-external/external-case-ids.mjs --declarations-only"
+  ],
+  "required_checks": [
+    "build"
+  ],
+  "prerequisites": [],
+  "installation_id": "ins_cfc6ff3a656a4e97b4faa01cea90b3a7",
+  "controller_id": "aut_0c8fb4e9b1e64327a9ee42f722e1c8ec",
+  "profile": "config/dev/qa-pilot-ci/mcp-pilot.json",
+  "native_run": "run_1179dbf209784cad880445e875810005",
+  "pr": {
+    "url": "https://github.com/pdffiller/qa-pdffiller-tests/pull/1611",
+    "draft": true,
+    "merged": false,
+    "head": "c7b798bdf200129bcc19c8880bce418fa9e42ef5",
+    "base_branch": "feat/PDF-16314-continuous-external-mcp-testing"
+  },
+  "one_start_acceptance_passed": false,
+  "overall_repository_green": false,
+  "repository_review_gate": "pdf-review: explicit permission required",
+  "source_commit": "e04a5f01e042fa1d8b6302ff4c74878e0edd6df1"
+}

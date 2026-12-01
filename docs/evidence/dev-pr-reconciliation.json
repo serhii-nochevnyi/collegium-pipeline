@@ -1,0 +1,103 @@
+{
+  "date": "2026-12-01",
+  "repository": "serhii-nochevnyi/collegium-pipeline",
+  "service_prs": [
+    {
+      "number": 24,
+      "url": "https://github.com/serhii-nochevnyi/collegium-pipeline/pull/24",
+      "head": "8eda7b5936fa3d861fe2e6d5901d485e87496ab8",
+      "state": "closed",
+      "merged": false,
+      "branch_preserved": true,
+      "reason": "Temporary service-only delivery evidence; no implementation to land in main."
+    },
+    {
+      "number": 23,
+      "url": "https://github.com/serhii-nochevnyi/collegium-pipeline/pull/23",
+      "head": "d11738a3c8a24134a716dae125019799a57a18c8",
+      "state": "closed",
+      "merged": false,
+      "branch_preserved": true,
+      "reason": "Temporary service-only delivery evidence; no implementation to land in main."
+    },
+    {
+      "number": 21,
+      "url": "https://github.com/serhii-nochevnyi/collegium-pipeline/pull/21",
+      "head": "c259fc600fae0a57f1f9b20deefb0b16c76046aa",
+      "state": "closed",
+      "merged": false,
+      "branch_preserved": true,
+      "reason": "Temporary service-only delivery evidence; no implementation to land in main."
+    },
+    {
+      "number": 20,
+      "url": "https://github.com/serhii-nochevnyi/collegium-pipeline/pull/20",
+      "head": "2d9a5fc131b6ad17ed8859ac68595f5b663837f1",
+      "state": "closed",
+      "merged": false,
+      "branch_preserved": true,
+      "reason": "Temporary service-only delivery evidence; no implementation to land in main."
+    },
+    {
+      "number": 19,
+      "url": "https://github.com/serhii-nochevnyi/collegium-pipeline/pull/19",
+      "head": "008aa0061aa01cd3595001b55c8542571ad108f1",
+      "state": "closed",
+      "merged": false,
+      "branch_preserved": true,
+      "reason": "Temporary service-only delivery evidence; no implementation to land in main."
+    },
+    {
+      "number": 14,
+      "url": "https://github.com/serhii-nochevnyi/collegium-pipeline/pull/14",
+      "head": "04cfa9f560aa2754b34439314a686a8efc0eb393",
+      "state": "closed",
+      "merged": false,
+      "branch_preserved": true,
+      "reason": "Temporary service-only delivery evidence; no implementation to land in main."
+    },
+    {
+      "number": 9,
+      "url": "https://github.com/serhii-nochevnyi/collegium-pipeline/pull/9",
+      "head": "48c8b83f3ad93cc4d4f37db7912855ea35b3c658",
+      "state": "closed",
+      "merged": false,
+      "branch_preserved": true,
+      "reason": "Temporary service-only delivery evidence; no implementation to land in main."
+    },
+    {
+      "number": 4,
+      "url": "https://github.com/serhii-nochevnyi/collegium-pipeline/pull/4",
+      "head": "155133d03bb1cc74d060365cf21c9a67f0edb037",
+      "state": "closed",
+      "merged": false,
+      "branch_preserved": true,
+      "reason": "Temporary service-only delivery evidence; no implementation to land in main."
+    },
+    {
+      "number": 3,
+      "url": "https://github.com/serhii-nochevnyi/collegium-pipeline/pull/3",
+      "head": "afcbfb4f53a7cd2214cd187fec7b482f36436515",
+      "state": "closed",
+      "merged": false,
+      "branch_preserved": true,
+      "reason": "Temporary service-only delivery evidence; no implementation to land in main."
+    },
+    {
+      "number": 2,
+      "url": "https://github.com/serhii-nochevnyi/collegium-pipeline/pull/2",
+      "head": "45a1316aa2da1111b46b3768917973f696ad5d01",
+      "state": "closed",
+      "merged": false,
+      "branch_preserved": true,
+      "reason": "Temporary service-only delivery evidence; no implementation to land in main."
+    }
+  ],
+  "implementation_pr": {
+    "number": 1,
+    "state": "merge_preflight",
+    "owner_authorized_merge": true
+  },
+  "pdf895_mutations": 0,
+  "automation_resumes": 0
+}

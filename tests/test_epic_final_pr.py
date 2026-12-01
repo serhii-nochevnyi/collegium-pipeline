@@ -1,0 +1,125 @@
+import unittest
+from unittest.mock import Mock, patch
+
+import test_epics
+
+from collegium_pipeline.domain import PolicyError
+from collegium_pipeline.epic_final_pr import publish
+
+
+class FinalEpicTests(unittest.TestCase):
+    def setUp(self):
+        self.fixture = test_epics.EpicTests()
+        self.fixture.setUp()
+        self.fixture.merged_all()
+        self.fixture.until(lambda d: d["state"] == "ready_for_acceptance")
+        self.engine, self.root = self.fixture.engine, self.fixture.root
+        self.head = self.engine.load(self.root)["integration_head"]
+        self.policy = {
+            "epic_id": self.root,
+            "repository": self.engine.config["repository"],
+            "head": self.head,
+            "source_branch": "main",
+            "base_branch": "collegium/acceptance",
+            "target_head": self.fixture.base,
+            "allowed_paths": ["src/"],
+            "native_broker": {},
+            "create_target": True,
+        }
+        self.github = Mock()
+        self.refs = {"main": self.head}
+        self.github.ref.side_effect = self.refs.get
+        self.github.scope.return_value = None
+        self.github.read.side_effect = self.read
+        self.github.pages.side_effect = self.pages
+        self.runs = []
+        self.pr = {"number": 99, "node_id": "PR_final", "url": "https://github.com/o/r/pull/99"}
+        self.current_pr = None
+        self.writes = []
+        self.github.mutate.side_effect = self.mutate
+        self.checks = [
+            {
+                "id": 1,
+                "name": "test",
+                "head_sha": self.head,
+                "status": "completed",
+                "conclusion": "success",
+                "check_suite": {"id": 77},
+            }
+        ]
+
+    def tearDown(self):
+        self.fixture.tearDown()
+
+    def mutate(self, operation, payload):
+        self.writes.append((operation, payload))
+        if operation == "branch":
+            self.refs[payload["ref"].removeprefix("refs/heads/")] = payload["sha"]
+        elif operation == "pr":
+            self.current_pr = {
+                **payload,
+                **self.pr,
+                "html_url": self.pr["url"],
+                "state": "open",
+                "mergeable": True,
+                "head": {"sha": self.head, "ref": payload["head"], "repo": {"id": 123}},
+                "base": {"sha": self.fixture.base, "ref": payload["base"], "repo": {"id": 123}},
+            }
+        return {}
+
+    def read(self, path):
+        if path == "/pulls/99":
+            return self.current_pr
+        return self.fixture.repo(self.root).read(path)
+
+    def pages(self, path, key=None):
+        if path.startswith("/pulls?"):
+            return [self.current_pr] if self.current_pr else []
+        if path.startswith("/actions/runs"):
+            return self.runs
+        if key == "check_runs":
+            return self.checks
+        return []
+
+    def publish(self):
+        from collegium_pipeline.broker import commit_evidence
+
+        original = commit_evidence
+        with (
+            patch("collegium_pipeline.epic_final_pr.NativeGithubApp", return_value=self.github),
+            patch(
+                "collegium_pipeline.epic_final_pr.commit_evidence",
+                side_effect=lambda g, h: (self.checks, []) if g is self.github else original(g, h),
+            ),
+        ):
+            return publish(self.engine, self.root, self.policy)
+
+    def test_final_pr_waits_for_its_own_ci_then_retains_exact_identity(self):
+        a = self.publish()
+        self.assertEqual(a["state"], "waiting_final_pr_ci")
+        # A previous PR's suite on this head cannot satisfy final publication.
+        self.runs = [
+            {
+                "head_sha": self.head,
+                "event": "pull_request",
+                "check_suite_id": 77,
+                "pull_requests": [{"number": 12}],
+            }
+        ]
+        self.assertEqual(self.publish()["state"], "waiting_final_pr_ci")
+        self.runs[0]["pull_requests"] = [{"number": 99}]
+        b = self.publish()
+        self.assertEqual(b["state"], "ready_for_acceptance")
+        self.assertFalse(b["delivered"])
+        self.assertEqual(b["final_pr"]["pr"], self.pr)
+        self.assertEqual(self.publish()["final_pr"], b["final_pr"])
+        self.assertEqual(len(b["final_pr"]["changed_paths"]), 2)
+        self.assertEqual(len(self.writes), 3)
+
+    def test_failed_child_review_or_unclaimed_diff_cannot_publish(self):
+        doc = self.engine.load(self.root)
+        doc["review"]["verdict"] = "fail"
+        self.engine.save(self.root, doc)
+        with self.assertRaises(PolicyError):
+            self.publish()
+        self.assertEqual(self.writes, [])

@@ -1,0 +1,247 @@
+{
+  "schema_version": "pilot/v1",
+  "mode": "local_serial_prototype",
+  "server": "https://agentic-platform.infrateam-dev.xyz",
+  "mcp_endpoint": "https://agentic-platform-mcp.infrateam-dev.xyz/mcp",
+  "space_id": "spc_152d5baac1ea40bab272796096b6d593",
+  "project_id": "prj_9b04bbed49c94de99377ca21d628799f",
+  "github_connection_id": "ghc_platform_app",
+  "repository": "serhii-nochevnyi/collegium-pipeline",
+  "repository_id": 1474663859,
+  "base_branch": "main",
+  "required_checks": [
+    "quality"
+  ],
+  "workers": {
+    "assessor:sonnet:low": {
+      "agent_id": "agent_330f78668dac4298b9c90b430a68fdac",
+      "project_id": "prj_9b04bbed49c94de99377ca21d628799f",
+      "runtime": "aranarium-aws",
+      "environment_id": "base",
+      "api_model": "sonnet",
+      "selection": {
+        "role": "assessor",
+        "model": "sonnet",
+        "effort": "low",
+        "reason": "investigation_policy/v1"
+      },
+      "approved_agent_digest": "acdf944734d7948c1e7c4c6734f10f1ed874f591bc5a15c1deb46770c5a9e4d7",
+      "harness": "claude-code",
+      "model_connection_id": "mcn_5762c2a37ea94487aa89a16fd5661241"
+    },
+    "researcher:sonnet:low": {
+      "agent_id": "agent_3cbee8f61dd24e8abd2e1c51b2d3e60a",
+      "project_id": "prj_9b04bbed49c94de99377ca21d628799f",
+      "runtime": "aranarium-aws",
+      "environment_id": "base",
+      "api_model": "sonnet",
+      "selection": {
+        "role": "researcher",
+        "model": "sonnet",
+        "effort": "low",
+        "reason": "investigation_policy/v1"
+      },
+      "approved_agent_digest": "14a368a6d8886b564141f5db1970d920821cf2eddc5f0177d7e221e2c1d6b85d",
+      "harness": "claude-code",
+      "model_connection_id": "mcn_5762c2a37ea94487aa89a16fd5661241"
+    },
+    "researcher:sonnet:high": {
+      "agent_id": "agent_a8a753b8a3e6430a87c883568dfd0e76",
+      "project_id": "prj_9b04bbed49c94de99377ca21d628799f",
+      "runtime": "aranarium-aws",
+      "environment_id": "base",
+      "api_model": "sonnet",
+      "selection": {
+        "role": "researcher",
+        "model": "sonnet",
+        "effort": "high",
+        "reason": "investigation_policy/v1"
+      },
+      "approved_agent_digest": "d261cbded1fbe8bb18fef1a3d6ccb82e27050f976cdc6c6070bcb37c1f511402",
+      "harness": "claude-code",
+      "model_connection_id": "mcn_5762c2a37ea94487aa89a16fd5661241"
+    },
+    "researcher:opus:high": {
+      "agent_id": "agent_4f74669623844523bb7f7b122e9f3dec",
+      "project_id": "prj_9b04bbed49c94de99377ca21d628799f",
+      "runtime": "aranarium-aws",
+      "environment_id": "base",
+      "api_model": "opus",
+      "selection": {
+        "role": "researcher",
+        "model": "opus",
+        "effort": "high",
+        "reason": "investigation_policy/v1"
+      },
+      "approved_agent_digest": "a566ac4d4d9661e630dd6e2ea7ab2c1de98428f278830bcf1348ef61a047b2ac",
+      "harness": "claude-code",
+      "model_connection_id": "mcn_5762c2a37ea94487aa89a16fd5661241"
+    },
+    "researcher:opus:max": {
+      "agent_id": "agent_1f8967bc67a94a4d9d46d440d9aa2664",
+      "project_id": "prj_9b04bbed49c94de99377ca21d628799f",
+      "runtime": "aranarium-aws",
+      "environment_id": "base",
+      "api_model": "opus",
+      "selection": {
+        "role": "researcher",
+        "model": "opus",
+        "effort": "max",
+        "reason": "investigation_policy/v1"
+      },
+      "approved_agent_digest": "7a3b79cc311a37289702ab904a15b6b0e60eb5364f94f55e7a4ebec3181b2b35",
+      "harness": "claude-code",
+      "model_connection_id": "mcn_5762c2a37ea94487aa89a16fd5661241"
+    },
+    "synthesizer:sonnet:high": {
+      "agent_id": "agent_3f163c62dc6946a39900be4fe7ed5fc5",
+      "project_id": "prj_9b04bbed49c94de99377ca21d628799f",
+      "runtime": "aranarium-aws",
+      "environment_id": "base",
+      "api_model": "sonnet",
+      "selection": {
+        "role": "synthesizer",
+        "model": "sonnet",
+        "effort": "high",
+        "reason": "investigation_policy/v1"
+      },
+      "approved_agent_digest": "9c29346a30ec05760fba08679aa3611b628d52f8e269ad37f4609c1eb60b3f6a",
+      "harness": "claude-code",
+      "model_connection_id": "mcn_5762c2a37ea94487aa89a16fd5661241"
+    },
+    "synthesizer:opus:high": {
+      "agent_id": "agent_c4c1d2f952ad40d19b01e081090b1925",
+      "project_id": "prj_9b04bbed49c94de99377ca21d628799f",
+      "runtime": "aranarium-aws",
+      "environment_id": "base",
+      "api_model": "opus",
+      "selection": {
+        "role": "synthesizer",
+        "model": "opus",
+        "effort": "high",
+        "reason": "investigation_policy/v1"
+      },
+      "approved_agent_digest": "26fb0e08fdc076ef28d99fc8f74f31a2b0a2162941fa81a2a636072fdc5c6a02",
+      "harness": "claude-code",
+      "model_connection_id": "mcn_5762c2a37ea94487aa89a16fd5661241"
+    },
+    "synthesizer:opus:max": {
+      "agent_id": "agent_b34352e7a1f9429884e71f8502f2faa6",
+      "project_id": "prj_9b04bbed49c94de99377ca21d628799f",
+      "runtime": "aranarium-aws",
+      "environment_id": "base",
+      "api_model": "opus",
+      "selection": {
+        "role": "synthesizer",
+        "model": "opus",
+        "effort": "max",
+        "reason": "investigation_policy/v1"
+      },
+      "approved_agent_digest": "975e84015ae0a6060869d53a83192fb81cf2b99d148c05cc52f637a4ebad2f35",
+      "harness": "claude-code",
+      "model_connection_id": "mcn_5762c2a37ea94487aa89a16fd5661241"
+    },
+    "investigation_reviewer:opus:high": {
+      "agent_id": "agent_23b253ac08664ab8ad0c842fd0185022",
+      "project_id": "prj_9b04bbed49c94de99377ca21d628799f",
+      "runtime": "aranarium-aws",
+      "environment_id": "base",
+      "api_model": "opus",
+      "selection": {
+        "role": "investigation_reviewer",
+        "model": "opus",
+        "effort": "high",
+        "reason": "investigation_policy/v1"
+      },
+      "approved_agent_digest": "b03b92755ffa9f2b0374e728e47511ace42b205a3890cc8bea82634338862adf",
+      "harness": "claude-code",
+      "model_connection_id": "mcn_5762c2a37ea94487aa89a16fd5661241"
+    },
+    "investigation_reviewer:opus:max": {
+      "agent_id": "agent_2f2196cb78f646ac8d248b9fc585af07",
+      "project_id": "prj_9b04bbed49c94de99377ca21d628799f",
+      "runtime": "aranarium-aws",
+      "environment_id": "base",
+      "api_model": "opus",
+      "selection": {
+        "role": "investigation_reviewer",
+        "model": "opus",
+        "effort": "max",
+        "reason": "investigation_policy/v1"
+      },
+      "approved_agent_digest": "38316b4aa1f3c03919df7ac2b205646dd3a50d18516e5572b5934221b47c2056",
+      "harness": "claude-code",
+      "model_connection_id": "mcn_5762c2a37ea94487aa89a16fd5661241"
+    }
+  },
+  "execution_enabled": false,
+  "max_cost_usd": 5,
+  "max_repair_attempts": 2,
+  "execution_profile": "delivery",
+  "max_stage_seconds": 300,
+  "max_stage_attempts": 8,
+  "max_total_tokens": 2000000,
+  "broker_enabled": false,
+  "allowed_paths": [
+    "tests/test_live_service.py"
+  ],
+  "validation_commands": [
+    [
+      "env",
+      "PYTHONPATH=src",
+      "python3",
+      "-m",
+      "unittest",
+      "discover",
+      "-s",
+      "tests",
+      "-v"
+    ]
+  ],
+  "ci_timeout_seconds": 900,
+  "max_delivery_seconds": 3600,
+  "max_worker_jobs": 16,
+  "repair_pr_mode": "keep_ready",
+  "broker_transport": "collegium_script",
+  "model_policy": "claude",
+  "model_connection": "project/claude-subscription",
+  "model_connection_id": "mcn_5762c2a37ea94487aa89a16fd5661241",
+  "repair_validation_commands": [
+    [
+      "env",
+      "PYTHONPATH=src",
+      "python3",
+      "-m",
+      "unittest",
+      "discover",
+      "-s",
+      "tests",
+      "-v"
+    ]
+  ],
+  "broker_reads": "native_script",
+  "broker_allow_paused_triggers": true,
+  "native_broker": {
+    "automation_id": "aut_d6b094e1b64949fca3391a72a4de8709",
+    "approved_digest": "f5a90ea833d95738ed54248bfcc267d46066910a947eeb8e85ad9985aea65d94"
+  },
+  "recovery_store": {
+    "automation_id": "aut_03bc71a48d1b4fb8ad56919b54ee1421",
+    "owner": "aut_3195601070a74fa087f40cb1177c322f",
+    "approved_digest": "b05487af9d944bd1dc6a85721fcb9b3b55051ab65bfcf2995aaa5585966df43d"
+  },
+  "investigation": {
+    "schema_version": "investigation-policy/v1",
+    "parallelism": 2,
+    "max_jobs": 16,
+    "minimum_complexity": "simple",
+    "source_paths": [
+      "src/collegium_pipeline/",
+      "tests/",
+      "docs/",
+      "README.md",
+      "SPEC.md"
+    ]
+  },
+  "broker_compress_requests": true
+}

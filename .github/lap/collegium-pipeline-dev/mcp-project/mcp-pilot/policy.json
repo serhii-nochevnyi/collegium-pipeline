@@ -1,0 +1,18 @@
+{
+  "ticket": "PDF-16315",
+  "jira_issue_id": "797628",
+  "task_digest": "1e75d52ff825d93d46c64221a794049cde472688a9b60372ac57cbd88cb8754f",
+  "allowed_paths": [
+    "docs/adr/0067-continuous-external-mcp-verification.md",
+    "docs/adr/README.md",
+    "docs/workflows/continuous-external-mcp-verification.md"
+  ],
+  "source_hashes": {
+    ".planning/architecture/ADR-037-continuous-external-mcp-testing.md": "6e594d7073cec8e56773fbed18a1abba993373b105804af0fb2e57ddf3e07196",
+    ".planning/phases/23-continuous-external-mcp-testing/23-03-PLAN.md": "5b67772cc7cb7af90db90d158c02b36bc2f9e3a3ef31294d7398ea52370afb99",
+    ".planning/phases/23-continuous-external-mcp-testing/23-CONTEXT.md": "170b20d4765e54f91f23647031cec4aa066950da2336cc38f840811d5e0fd428",
+    "docs/adr/0067-continuous-external-mcp-verification.md": "6d931b28c2ace2f8fa78ecc0340e4471016d8f5eaef8410cdcafcd7d4b643d33",
+    "docs/workflows/continuous-external-mcp-verification.md": "d62b8fab92dfb3f130e3f6fce12de4d774ad9901ea1e0282078314cc6345b0a8"
+  },
+  "base": "a475554e4084ad613eaf8466fc3fb537344f7186"
+}

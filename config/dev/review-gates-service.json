@@ -1,0 +1,211 @@
+{
+  "allowed_paths": [
+    "tests/test_review_gates_service.py"
+  ],
+  "base_branch": "collegium/service-review-gates-v1",
+  "broker_allow_paused_triggers": true,
+  "broker_compress_requests": true,
+  "broker_enabled": false,
+  "broker_reads": "native_script",
+  "broker_transport": "collegium_script",
+  "ci_timeout_seconds": 600,
+  "execution_enabled": false,
+  "execution_profile": "delivery",
+  "github_connection_id": "ghc_platform_app",
+  "max_cost_usd": 5,
+  "max_delivery_seconds": 3000,
+  "max_repair_attempts": 2,
+  "max_stage_attempts": 8,
+  "max_stage_seconds": 300,
+  "max_total_tokens": 1500000,
+  "max_worker_jobs": 12,
+  "mcp_endpoint": "https://agentic-platform-mcp.infrateam-dev.xyz/mcp",
+  "mode": "local_serial_prototype",
+  "model_connection": "project/claude-subscription",
+  "model_connection_id": "mcn_5762c2a37ea94487aa89a16fd5661241",
+  "model_policy": "claude",
+  "native_broker": {
+    "automation_id": "aut_238f619c3f6c4d5e89453fc20d47bd3f",
+    "approved_digest": "4716b0b7bd3794be7f52bed6e358053b262aed2551ac5421285493b04bc2067b"
+  },
+  "project_id": "prj_9b04bbed49c94de99377ca21d628799f",
+  "recovery_store": {
+    "automation_id": "aut_ff0964ca0d594686b4300e729abffffd",
+    "approved_digest": "d58bd96e37c33a5060946cb9d3474356dd0865d7cbfeb93d730bd31ccca8d7d9",
+    "owner": "aut_688c4e4254f14f299f158302a8a1822b"
+  },
+  "repair_pr_mode": "keep_ready",
+  "repair_validation_commands": [
+    [
+      "env",
+      "PYTHONPATH=src",
+      "python3",
+      "-m",
+      "unittest",
+      "discover",
+      "-s",
+      "tests",
+      "-v"
+    ]
+  ],
+  "repository": "serhii-nochevnyi/collegium-pipeline",
+  "repository_id": 1474663859,
+  "required_checks": [
+    "quality",
+    "service-review"
+  ],
+  "scheduling": {
+    "epic": 2,
+    "project": 2,
+    "repository": 2
+  },
+  "schema_version": "pilot/v1",
+  "server": "https://agentic-platform.infrateam-dev.xyz",
+  "space_id": "spc_152d5baac1ea40bab272796096b6d593",
+  "validation_commands": [
+    [
+      "env",
+      "PYTHONPATH=src",
+      "python3",
+      "-m",
+      "unittest",
+      "discover",
+      "-s",
+      "tests",
+      "-v"
+    ]
+  ],
+  "workers": {
+    "code_reviewer": {
+      "agent_id": "agent_32725f585cbf4d99b7d0e0138665941a",
+      "api_model": "opus",
+      "approved_agent_digest": "c748f5b06d46004e9f187985326c8f75ac07247818bec4e28dfecd9f66786b8d",
+      "environment_id": "base",
+      "harness": "claude-code",
+      "model_connection_id": "mcn_5762c2a37ea94487aa89a16fd5661241",
+      "project_id": "prj_9b04bbed49c94de99377ca21d628799f",
+      "runtime": "aranarium-aws",
+      "selection": {
+        "effort": "high",
+        "model": "opus",
+        "reason": "base",
+        "role": "code_reviewer"
+      }
+    },
+    "executor": {
+      "agent_id": "agent_a94f8e5a2c6c4ab4b3717abc0129d134",
+      "api_model": "sonnet",
+      "approved_agent_digest": "b0aef8f3ac33e7689b6d810d32d29020a643cec6edd638c91e2f0124115172c8",
+      "environment_id": "base",
+      "harness": "claude-code",
+      "model_connection_id": "mcn_5762c2a37ea94487aa89a16fd5661241",
+      "project_id": "prj_9b04bbed49c94de99377ca21d628799f",
+      "runtime": "aranarium-aws",
+      "selection": {
+        "effort": "low",
+        "model": "sonnet",
+        "reason": "base",
+        "role": "executor"
+      }
+    },
+    "fixer": {
+      "agent_id": "agent_3f83ad5f06e54811a51c59c5f6b2775b",
+      "api_model": "sonnet",
+      "approved_agent_digest": "77b098a304673b5099655a3cd1f3d4e9266ca41d97b92e49ca691a0bd8cf6822",
+      "environment_id": "base",
+      "harness": "claude-code",
+      "model_connection_id": "mcn_5762c2a37ea94487aa89a16fd5661241",
+      "project_id": "prj_9b04bbed49c94de99377ca21d628799f",
+      "runtime": "aranarium-aws",
+      "selection": {
+        "effort": "low",
+        "model": "sonnet",
+        "reason": "base",
+        "role": "fixer"
+      }
+    },
+    "fixer:high": {
+      "agent_id": "agent_d9f83b4e1b1d469ba9e8ab9df3a8862f",
+      "api_model": "sonnet",
+      "approved_agent_digest": "2524895b0af0d16e8733be147b29f06dc98cc414e7434ce30b2725bde20c006b",
+      "environment_id": "base",
+      "harness": "claude-code",
+      "model_connection_id": "mcn_5762c2a37ea94487aa89a16fd5661241",
+      "project_id": "prj_9b04bbed49c94de99377ca21d628799f",
+      "runtime": "aranarium-aws",
+      "selection": {
+        "effort": "high",
+        "model": "sonnet",
+        "reason": "same_cause_repeat",
+        "role": "fixer"
+      }
+    },
+    "fixer:max": {
+      "agent_id": "agent_007e67f7f1b34efab0c357342a30f908",
+      "api_model": "opus",
+      "approved_agent_digest": "4f56a462d8a0a11e5659992c311c9b83a53485d99160909db560333a43e3d0a3",
+      "environment_id": "base",
+      "harness": "claude-code",
+      "model_connection_id": "mcn_5762c2a37ea94487aa89a16fd5661241",
+      "project_id": "prj_9b04bbed49c94de99377ca21d628799f",
+      "runtime": "aranarium-aws",
+      "selection": {
+        "effort": "max",
+        "model": "opus",
+        "reason": "repeat_tier_exhausted",
+        "role": "fixer"
+      }
+    },
+    "plan_reviewer": {
+      "agent_id": "agent_340ce38394a8439f9c519b596fc784f8",
+      "api_model": "opus",
+      "approved_agent_digest": "bfd634d933f1200768138a19e8c3237d1eb0745372cb114980a8c3bf70c68c76",
+      "environment_id": "base",
+      "harness": "claude-code",
+      "model_connection_id": "mcn_5762c2a37ea94487aa89a16fd5661241",
+      "project_id": "prj_9b04bbed49c94de99377ca21d628799f",
+      "runtime": "aranarium-aws",
+      "selection": {
+        "effort": "high",
+        "model": "opus",
+        "reason": "base",
+        "role": "plan_reviewer"
+      }
+    },
+    "planner": {
+      "agent_id": "agent_6cc91e8de4bf4c6f9f2841debc548860",
+      "api_model": "opus",
+      "approved_agent_digest": "9ec1bb0615a19546e16feabe8856ef6f7fd9baaa0b91d0237dcd7960a9ca7b18",
+      "environment_id": "base",
+      "harness": "claude-code",
+      "model_connection_id": "mcn_5762c2a37ea94487aa89a16fd5661241",
+      "project_id": "prj_9b04bbed49c94de99377ca21d628799f",
+      "runtime": "aranarium-aws",
+      "selection": {
+        "effort": "high",
+        "model": "opus",
+        "reason": "base",
+        "role": "planner"
+      }
+    },
+    "sentinel": {
+      "agent_id": "agent_75353b383fe0402c8a84ab1c24ac71a1",
+      "api_model": "sonnet",
+      "approved_agent_digest": "4fa902d49b8f864f2f0bb93972792424c619e3aed537b9ed1f8fa85e4fe592bb",
+      "environment_id": "base",
+      "harness": "claude-code",
+      "model_connection_id": "mcn_5762c2a37ea94487aa89a16fd5661241",
+      "project_id": "prj_9b04bbed49c94de99377ca21d628799f",
+      "runtime": "aranarium-aws",
+      "selection": {
+        "effort": "medium",
+        "model": "sonnet",
+        "reason": "base",
+        "role": "sentinel"
+      }
+    }
+  },
+  "external_action_checks": [
+    "service-review"
+  ]
+}

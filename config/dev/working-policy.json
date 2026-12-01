@@ -1,0 +1,15 @@
+{
+  "name": "pipeline-working-broker-1474663859-v1",
+  "allowed_paths": [
+    "src/collegium_pipeline/",
+    "tests/",
+    "docs/",
+    "README.md",
+    "pyproject.toml",
+    "uv.lock"
+  ],
+  "native_broker": {
+    "automation_id": "aut_9d57e0e498fd496488680586ce190f05",
+    "approved_digest": "57156a6f76be984842b438d7333085df957b7a3f114bd7c7d5fc0511863a61db"
+  }
+}

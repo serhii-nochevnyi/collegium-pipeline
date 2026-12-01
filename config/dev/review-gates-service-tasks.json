@@ -1,0 +1,16 @@
+{
+  "withheld": {
+    "source": "text",
+    "source_id": "review-gates-service-v1-withheld",
+    "repository": "serhii-nochevnyi/collegium-pipeline",
+    "title": "[Service diagnostic] External review gates withheld",
+    "requirements": "Authorized isolated DEV service scenario only. Create exactly one file tests/test_review_gates_service.py; no other path may change. Entire contents:\n\"\"\"Isolated DEV service candidate for external review gates.\"\"\"\n\nimport unittest\n\nREVIEW_STATE = \"withheld\"\n\n\ndef normalize_words(value):\n    return \" \".join(value.split())\n\n\nclass ReviewGatesServiceTests(unittest.TestCase):\n    def test_normalizes_spacing(self):\n        self.assertEqual(normalize_words(\"  one   start  \"), \"one start\")\n\n    def test_preserves_words(self):\n        self.assertEqual(normalize_words(\"review gates\"), \"review gates\")\n\nThe frozen base contains a deterministic synthetic external service-review provider. REVIEW_STATE is intentionally withheld. Local unit tests and independent model plan/code reviews must pass. The external service-review check is expected to fail, so the controller must block without a code fixer; do not change the declared state to make it pass. Never merge, deploy, edit workflows/settings, write Jira, run pdf-review, change permissions, or start unrelated work. Use ordinary installed stage protocols and real command receipts."
+  },
+  "ready": {
+    "source": "text",
+    "source_id": "review-gates-service-v1-ready",
+    "repository": "serhii-nochevnyi/collegium-pipeline",
+    "title": "[Service diagnostic] External review gates ready",
+    "requirements": "Authorized isolated DEV service scenario only. Create exactly one file tests/test_review_gates_service.py; no other path may change. Entire contents:\n\"\"\"Isolated DEV service candidate for external review gates.\"\"\"\n\nimport unittest\n\nREVIEW_STATE = \"approved\"\n\n\ndef normalize_words(value):\n    return \" \".join(value.split())\n\n\nclass ReviewGatesServiceTests(unittest.TestCase):\n    def test_normalizes_spacing(self):\n        self.assertEqual(normalize_words(\"  one   start  \"), \"one start\")\n\n    def test_preserves_words(self):\n        self.assertEqual(normalize_words(\"review gates\"), \"review gates\")\n\nThe frozen base contains a deterministic synthetic external service-review provider. REVIEW_STATE is intentionally approved. Local unit tests and independent model plan/code reviews must pass. The synthetic review contract and real quality CI must pass. The original single manual start must wait for pending external checks and reach one green PR without operator tick/resume/finalize or candidate recovery. Never merge, deploy, edit workflows/settings, write Jira, run pdf-review, change permissions, or start unrelated work. Use ordinary installed stage protocols and real command receipts."
+  }
+}

@@ -1,0 +1,63 @@
+{
+  "schema_version": "investigation-mcp/v1",
+  "sources": {
+    "pipeline-ak-dev": {
+      "connection_id": "mcpc_1095e45d4b2342b08742d110035f9acc",
+      "server_id": "mcp_a7ad6adc83644f03a14a1b2c27271796",
+      "url": "https://agents-knowledge.infrateam-dev.xyz/mcp",
+      "environment": "DEV",
+      "tools": {
+        "get_document": "4bc75b30580ad79c43ab479f8ec624f4d191c74a96e232fc94c4b8683e5f8585",
+        "get_document_tree": "89b49e92765f0b56982c9aa6f3e7b47eee703cecb8b4b7303104e6ae5dbefa36",
+        "get_related_documents": "10a1315181ad0b6334d1f2e64872ab0da66a23859cd7336e5eff415e090a4c70",
+        "list_collections": "b14101c9d67da70ca907b4f125f339a6b28bbe1b56c3269c663f7e1ca19d433d",
+        "list_workspaces": "416fba24765467687aa1835342a29741371ca192faa40dab1ab24da1544d9b1b",
+        "search_docs": "494c2f842ca16219e198cff62e3b890ba4127a990e145cda97f50b25984afcbf"
+      }
+    },
+    "atlassian-rovo": {
+      "connection_id": "mcpc_fae821ed5da54bfa85f70c1e1986d369",
+      "server_id": "mcp_5dc3ce0dcbd041eabd24817c47bb75e0",
+      "url": "https://mcp.atlassian.com/v2/mcp",
+      "environment": "SHARED",
+      "tools": {
+        "getAccessibleAtlassianResources": "7a014b717a77aac971ea0ab5c0ff47bb13e6cae7ef9442d9dedb15ce36381b15",
+        "getJiraIssue": "54ff70dae04ff0ae68e2afe43ffa7d8df637d14f63dd548a2d5430be44d4c95b",
+        "searchJiraIssuesUsingJql": "ecd1ec73bec7b725fb21d500afa7f8cb155e1db44b3fd335761061584efb67cd"
+      }
+    }
+  },
+  "unavailable": [
+    {
+      "need": "pipeline-grafana-dev",
+      "state": "authorization_refused_after_confirmation",
+      "connection_id": "mcpc_daad7b6d341340e9ba52a6df7e68cc4f"
+    },
+    {
+      "need": "langfuse-dev",
+      "state": "separate_DEV_LANGFUSE_AUTH_required",
+      "connection_id": "mcpc_6126cc5c2120470cb1405e833b22f632"
+    },
+    {
+      "need": "grafana-dev",
+      "state": "unused_platform_connection_not_granted",
+      "connection_id": "mcpc_0bd758645c6d4c348ba5150c5ebef09c"
+    },
+    {
+      "need": "ak-prod",
+      "state": "excluded_from_DEV_acceptance_no_PROD_substitution"
+    },
+    {
+      "need": "grafana-prod",
+      "state": "excluded_from_DEV_acceptance_no_PROD_substitution"
+    },
+    {
+      "need": "vmcluster-prod",
+      "state": "excluded_from_DEV_acceptance_no_PROD_substitution"
+    },
+    {
+      "need": "backstage-prod",
+      "state": "excluded_from_DEV_acceptance_no_PROD_substitution"
+    }
+  ]
+}

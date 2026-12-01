@@ -1,0 +1,189 @@
+"""Durable final epic publication, following accepted combined integration."""
+
+import time
+
+from .broker import PRBroker, commit_evidence
+from .ci import inspect_ci
+from .domain import PolicyError, digest
+from .native_broker import NativeGithubApp
+
+
+def publish(engine, root, policy):
+    doc = engine.load(root)
+    if root != policy["epic_id"] or engine.config["repository"] != policy["repository"]:
+        raise PolicyError("No installed final PR policy for this epic")
+    head = doc["integration_head"]
+    if (
+        head != policy["head"]
+        or engine.config["base_branch"] != policy["source_branch"]
+        or policy["base_branch"] == policy["source_branch"]
+        or doc.get("paused")
+        or not all(n["merged"] and n["state"] == "merged" for n in doc["nodes"].values())
+    ):
+        raise PolicyError("Final PR requires the accepted integrated graph and distinct target")
+    for stage in ("validation", "review"):
+        receipt = doc.get(stage) or {}
+        if receipt.get("verdict") != "pass" or receipt.get("revision", {}).get("head") != head:
+            raise PolicyError("Final PR lacks accepted exact-head integration evidence")
+    if doc["validation"]["session_id"] == doc["review"]["session_id"]:
+        raise PolicyError("Final integration review must be independent")
+    original = engine.github_factory(root)
+    if original.ref(policy["source_branch"]) != head:
+        raise PolicyError("Integrated source ref changed before final publication")
+    for node in doc["nodes"].values():
+        if not engine.merged(
+            node["run_id"], engine.driver(node["run_id"])._load(node["run_id"]), head
+        ):
+            raise PolicyError("Final PR child merge evidence is no longer satisfied")
+    checks, statuses = commit_evidence(original, head)
+    if (
+        inspect_ci(checks, statuses, head=head, required=engine.config["required_checks"])["state"]
+        != "green"
+    ):
+        raise PolicyError("Combined head is not currently green")
+    config = {
+        **engine.config,
+        "execution_enabled": True,
+        "broker_enabled": True,
+        **{k: policy[k] for k in ("base_branch", "allowed_paths", "native_broker")},
+    }
+    config.pop("epic_service_test", None)
+    github = NativeGithubApp(config, engine.http, engine.journal, root)
+    github.scope()
+    broker = PRBroker(config, engine.journal, github)
+    final = doc.setdefault(
+        "final_pr",
+        {
+            "policy_digest": digest(policy),
+            "head": head,
+            "target_head": policy["target_head"],
+            "started_at": time.time(),
+        },
+    )
+    if final["policy_digest"] != digest(policy):
+        raise PolicyError("Final publication policy changed after admission")
+
+    def observe_target():
+        value = github.ref(policy["base_branch"])
+        if value is None:
+            return None
+        if value != policy["target_head"]:
+            raise PolicyError("Final PR target base drifted")
+        return {"head": value}
+
+    target = observe_target()
+    if target is None:
+        if not policy.get("create_target"):
+            raise PolicyError("Final PR target is missing")
+        engine.save(root, doc)
+        target = broker.action(
+            root,
+            "epic-final-target",
+            "branch",
+            {"ref": "refs/heads/" + policy["base_branch"], "sha": policy["target_head"]},
+            observe_target,
+        )
+    base = target["head"]
+
+    def tree(sha):
+        commit = github.read("/git/commits/" + sha)
+        result = github.read("/git/trees/" + commit["tree"]["sha"] + "?recursive=1")
+        if result.get("truncated"):
+            raise PolicyError("Final diff tree is incomplete")
+        return {e["path"]: (e["mode"], e["sha"]) for e in result["tree"] if e["type"] != "tree"}
+
+    if engine.contains(github, head, base) is not True:
+        raise PolicyError("Final target is not a verified ancestor of the integrated head")
+    before, after = tree(base), tree(head)
+    changed = sorted(p for p in before.keys() | after.keys() if before.get(p) != after.get(p))
+    claimed = [p for n in doc["graph"]["tickets"] for p in n["paths"]]
+    if not changed or any(
+        not any(
+            p == allowed or (allowed.endswith("/") and p.startswith(allowed)) for allowed in ceiling
+        )
+        for p in changed
+        for ceiling in (claimed, policy["allowed_paths"])
+    ):
+        raise PolicyError("Final diff includes unclaimed or forbidden files")
+    if github.ref(policy["source_branch"]) != head or github.ref(policy["base_branch"]) != base:
+        raise PolicyError("Final refs changed during diff verification")
+    engine.save(root, doc)
+    branch = broker.branch(root, head)
+    description = (
+        "Combined epic integration has independent validation/review at "
+        + head
+        + ".\n\n"
+        + "Children: "
+        + ", ".join(str(n["merged"]["pr"]["number"]) for n in doc["nodes"].values())
+        + ".\nFiles: "
+        + ", ".join(changed)
+        + ".\nFinal merge requires owner acceptance."
+    )
+    pr = broker.open_pr(
+        root,
+        branch,
+        head,
+        base,
+        "[Collegium epic] " + doc["graph"]["epic"]["title"][:150],
+        description=description,
+    )
+    current = github.read("/pulls/" + str(pr["number"]))
+    if (
+        current["head"]["sha"] != head
+        or current["base"]["sha"] != base
+        or current.get("state") != "open"
+        or current.get("draft") is not False
+    ):
+        raise PolicyError("Final PR no longer matches its exact revision")
+    # A previous child/integration workflow on this SHA is not the final PR's CI.
+    runs = github.pages("/actions/runs?event=pull_request&head_sha=" + head, "workflow_runs")
+    runs = [
+        r
+        for r in runs
+        if r.get("head_sha") == head
+        and r.get("event") == "pull_request"
+        and any(p.get("number") == pr["number"] for p in r.get("pull_requests", []))
+    ]
+    checks, _ = commit_evidence(github, head)
+    suites = {r["check_suite_id"] for r in runs}
+    selected = [c for c in checks if c.get("check_suite", {}).get("id") in suites]
+    ci = inspect_ci(selected, [], head=head, required=config["required_checks"])
+    latest = github.read("/pulls/" + str(pr["number"]))
+    if (
+        latest["head"]["sha"] != head
+        or latest["base"]["sha"] != base
+        or latest.get("state") != "open"
+        or latest.get("draft") is not False
+        or github.ref(branch) != head
+        or github.ref(policy["base_branch"]) != base
+        or github.ref(policy["source_branch"]) != head
+        or latest.get("mergeable") is False
+    ):
+        raise PolicyError("Final PR or refs changed while collecting CI")
+    if ci["state"] == "green" and latest.get("mergeable") is not True:
+        ci["state"] = "waiting"
+    final.update(
+        pr=pr,
+        branch=branch,
+        changed_paths=changed,
+        ci={
+            "head": head,
+            "state": ci["state"],
+            "evidence": engine.artifacts.put({"runs": runs, "checks": selected}),
+        },
+    )
+    doc.update(
+        state="ready_for_acceptance"
+        if ci["state"] == "green"
+        else "waiting_final_pr_ci"
+        if ci["state"] == "waiting"
+        else "blocked",
+        delivered=False,
+    )
+    if ci["state"] == "waiting" and time.time() - final["started_at"] > config.get(
+        "ci_timeout_seconds", 900
+    ):
+        doc.update(state="blocked", reason="Final PR CI deadline exceeded")
+    result = engine.save(root, doc)
+    engine.journal.checkpoint({"kind": "tick", "run_id": root})
+    return result

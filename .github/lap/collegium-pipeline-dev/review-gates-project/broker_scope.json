@@ -1,0 +1,1 @@
+{"allowed_paths": ["tests/test_review_gates_service.py"], "base_branch": "collegium/service-review-gates-v1", "repository": "serhii-nochevnyi/collegium-pipeline"}

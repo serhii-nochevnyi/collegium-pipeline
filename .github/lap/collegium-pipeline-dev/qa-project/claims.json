@@ -1,0 +1,14 @@
+{
+  "automation/pipeline-qa-pilot-controller-v1": "aut_0c8fb4e9b1e64327a9ee42f722e1c8ec",
+  "automation/pipeline-native-broker-936141712-v1": "aut_84fd9d5c8fc5470ab8ddd7044f664742",
+  "automation/pipeline-qa-pilot-recovery-v1": "aut_b2d4ae1db3eb4389a344c44bf25a9ccd",
+  "agent/pipeline-qa-pilot-code-reviewer-v1": "agent_d0eb953283e645d09c13cb286366a2c1",
+  "agent/pipeline-qa-pilot-executor-v1": "agent_2f42a3f37eb34d368aa658b498914462",
+  "agent/pipeline-qa-pilot-fixer-v1": "agent_75d4a33ea3514e119c19e74fa6a7305d",
+  "agent/pipeline-qa-pilot-fixer-high-v1": "agent_5492ab5713714e2eb6dcf0a55949165d",
+  "agent/pipeline-qa-pilot-fixer-max-v1": "agent_4f402ba44f44423a9611920234b5de43",
+  "agent/pipeline-qa-pilot-plan-reviewer-v1": "agent_f94e374ab3ad49e1a491f36b78ea64a5",
+  "agent/pipeline-qa-pilot-planner-v1": "agent_4c35fc0bd0c9461f97cf0e41b3de46dc",
+  "agent/pipeline-qa-pilot-sentinel-v1": "agent_6bd3b6a6f7914d56a07d30298d3253a2",
+  "automation/pipeline-qa-live-control-v1": "aut_1b07bf005e234c99be7284e955a08979"
+}

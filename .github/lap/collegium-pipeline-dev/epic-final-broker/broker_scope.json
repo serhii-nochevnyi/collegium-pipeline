@@ -1,0 +1,1 @@
+{"allowed_paths": ["tests/test_epic_service_a.py", "tests/test_epic_service_b.py", "tests/test_epic_service_c.py"], "base_branch": "collegium/2a4a5d10-17ca-4171-ae2d-2a54b7c49d52", "repository": "serhii-nochevnyi/collegium-pipeline"}
