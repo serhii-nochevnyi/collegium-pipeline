@@ -68,6 +68,31 @@ For a long MCP start, invoke `pipeline-mcp-live-control-v1` in its DEV project w
 Both controls are repository/MCP-free and verify person/manual origin and owner.
 All schedules stay paused; flags stay disabled in installed task settings.
 
+## Compact summaries
+
+Every operator command accepts an optional `--summary` flag:
+
+```sh
+uv run --locked python -m collegium_pipeline.operator observe \
+  --receipt .local/task-start.json --summary
+```
+
+The flag is view-only. It changes just the JSON printed to the terminal. The receipt
+file stays the complete record (task, acknowledgment, result), default output is the
+full record, and the exit status is computed from the full record. No request is made.
+The summary lists `automation_id`, `remote_run`, `status`, the result's `run_id`,
+`state`, `head`, `base`, `cycle`, `tokens` and `reason`, PR `number`/`url`, CI
+`state`/`head`/`external_actions`, and for `validation` and `review` the `verdict`,
+`revision`, `session_id` and `current`. Task, event, acknowledgment, error and raw
+worker/CI payloads are omitted. A queued record or one without a result shows null
+fields and null quality stages.
+
+`current` is true only when the result's nonempty `head`, `base` and
+`admission_config_digest` equal the evidence revision's `head`, `base` and
+`config_digest`; otherwise it is false. It is independent of the verdict. It only
+reports revision matching in the stored record: it is not acceptance, not a fresh
+GitHub gate and does not bypass any quality gate.
+
 ## Read-only readiness and evidence
 
 Use the standard client to check the installed working lane and its Jira/epic

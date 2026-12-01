@@ -1,6 +1,7 @@
 """Remote-only manual client. All state changes run in the installed DEV bundle."""
 
 import argparse
+import copy
 import json
 import time
 from pathlib import Path
@@ -11,6 +12,9 @@ from .domain import PolicyError
 PROJECT = "prj_9b04bbed49c94de99377ca21d628799f"
 CONTROLLER = "aut_cd5c949c35584609b8b286ef01da9946"
 INVESTIGATE = "aut_3195601070a74fa087f40cb1177c322f"
+QUALITY_STAGES = ("validation", "review")
+RESULT_FIELDS = ("run_id", "state", "head", "base", "cycle", "tokens", "reason")
+REVISION_MATCH = (("head", "head"), ("base", "base"), ("admission_config_digest", "config_digest"))
 
 
 def event_for(command, lane, *, payload=None, root=None, jira=None, profile=None, source_id=None):
@@ -122,6 +126,46 @@ def event_for(command, lane, *, payload=None, root=None, jira=None, profile=None
             raise PolicyError("Cancel/drain currently applies to ticket and epic")
         event = {"action": lane, "operation": command, "run_id": root}
     return event | ({"profile": profile} if profile else {})
+
+
+def _quality(entry, result):
+    if not isinstance(entry, dict):
+        return None
+    revision = entry.get("revision")
+    current = isinstance(revision, dict) and all(
+        isinstance(result.get(admitted), str)
+        and result[admitted]
+        and revision.get(evidence) == result[admitted]
+        for admitted, evidence in REVISION_MATCH
+    )
+    return {
+        "verdict": entry.get("verdict"),
+        "revision": copy.deepcopy(revision),
+        "session_id": entry.get("session_id"),
+        "current": current,
+    }
+
+
+def summarize(record):
+    """Compact display view. `current` is revision equality only, not acceptance or a gate."""
+    result = record.get("result")
+    result = result if isinstance(result, dict) else {}
+    quality = result.get("quality")
+    quality = quality if isinstance(quality, dict) else {}
+    pr, ci = result.get("pr"), result.get("ci")
+    return {
+        "automation_id": record.get("automation_id"),
+        "remote_run": record.get("remote_run"),
+        "status": record.get("status"),
+        **{key: result.get(key) for key in RESULT_FIELDS},
+        "pr": {"number": pr.get("number"), "url": pr.get("url")} if isinstance(pr, dict) else None,
+        "ci": (
+            {key: copy.deepcopy(ci.get(key)) for key in ("state", "head", "external_actions")}
+            if isinstance(ci, dict)
+            else None
+        ),
+        "quality": {stage: _quality(quality.get(stage), result) for stage in QUALITY_STAGES},
+    }
 
 
 def save(path, value):
@@ -265,6 +309,11 @@ def main(argv=None):
     parser.add_argument("--source-id")
     parser.add_argument("--config", type=Path, help="Pinned installed DEV delivery settings")
     parser.add_argument("--receipt", required=True, type=Path)
+    parser.add_argument(
+        "--summary",
+        action="store_true",
+        help="Print a compact view-only summary; the receipt keeps the full record",
+    )
     parser.add_argument("--wait", type=int, choices=range(0, 46), default=0, metavar="0..45")
     args = parser.parse_args(argv)
     http = local_platform(server=DEV_SERVER, timeout=45)
@@ -296,7 +345,7 @@ def main(argv=None):
             break
         if record["status"] in {"queued", "running", "waiting"}:
             time.sleep(2)
-    print(json.dumps(record))
+    print(json.dumps(summarize(record) if args.summary else record))
     return (
         1
         if (
