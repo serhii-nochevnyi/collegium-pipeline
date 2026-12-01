@@ -420,6 +420,17 @@ class NativeJobs:
                 "payload": {},
             },
         }
+        if context.get("base_refresh"):
+            packet["instructions"] = packet["instructions"].replace(
+                "actual candidate git diff base..head", "actual candidate git diff base...head"
+            )
+            packet["instructions"] += (
+                " The owner explicitly refreshed a disjoint fast-forward base without rewriting "
+                "the candidate head. context.base_refresh records that proof and the historical "
+                "candidate envelope remains original provenance. Review the three-dot candidate "
+                "diff; fresh validation/review must use this packet's current revision. GitHub "
+                "CI remains required for the PR against the refreshed base."
+            )
         if transfer:
             from .candidate_transfer import bootstrap, describe
 
