@@ -55,6 +55,11 @@ def build(config_path, integrations_path, output=None, *, profiles_dir=None):
     profiles = (
         Path(profiles_dir) if profiles_dir is not None else Path(config_path).resolve().parent
     )
+    artifact_requested = (profiles / "working-artifacts.json").exists()
+    if artifact_requested and not all(
+        (profiles / name).exists() for name in ("working-policy.json", "service-quality.json")
+    ):
+        raise PolicyError("Working artifacts require the explicit working and quality profiles")
     integrations = json.loads(Path(integrations_path).read_text())
     validate_integrations(integrations)
     # Collegium rejects an empty manifest toolset; absence means every tool.
@@ -147,6 +152,8 @@ def build(config_path, integrations_path, output=None, *, profiles_dir=None):
         "input_recovery.py",
         "existing_pr.py",
     }
+    if artifact_requested:
+        local_only -= {"candidate_transfer.py", "candidate_artifacts.py"}
     if not (profiles / "mcp-pilot.json").exists():
         local_only.add("pilot_cloud.py")
     if not (profiles / "jira-export.json").exists():
@@ -278,6 +285,17 @@ def build(config_path, integrations_path, output=None, *, profiles_dir=None):
                 json.dumps(profile(working_settings), sort_keys=True, separators=(",", ":")),
             )
             script_files.append("controller/working-quality-settings.json")
+            if artifact_requested:
+                from collegium_pipeline.service_quality import artifact_profile
+
+                write(
+                    "controller/working-artifacts-settings.json",
+                    json.dumps(
+                        artifact_profile(working_settings), sort_keys=True, separators=(",", ":")
+                    ),
+                )
+                load_config(output / "controller/working-artifacts-settings.json")
+                script_files.append("controller/working-artifacts-settings.json")
             load_config(output / "controller/working-quality-settings.json")
     working_epic_path = profiles / "working-epic-service.json"
     working_epic_spec = (

@@ -123,7 +123,8 @@ def dispatch(
         or set(event) != (fields[operation] | ({"profile"} if "profile" in event else set()))
         or (
             "profile" in event
-            and event["profile"] not in {"working", "service-quality", "working-quality"}
+            and event["profile"]
+            not in {"working", "service-quality", "working-quality", "working-artifacts"}
         )
     ):
         raise PolicyError("Unknown ticket operation or event fields")

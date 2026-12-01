@@ -960,7 +960,7 @@ def main(event=None, *, root=None, environ=None, http=None):
     if "profile" in event and not (
         event["profile"] == "working"
         and action in {"ticket", "epic", "deliver", "reconcile"}
-        or event["profile"] in ("service-quality", "working-quality")
+        or event["profile"] in ("service-quality", "working-quality", "working-artifacts")
         and action == "ticket"
     ):
         raise PolicyError("Only an explicitly installed delivery profile may be selected")
@@ -1011,12 +1011,15 @@ def main(event=None, *, root=None, environ=None, http=None):
         working_quality = (
             load_config(working_quality_path) if working_quality_path.exists() else None
         )
+        artifacts_path = root / "working-artifacts-settings.json"
+        artifacts_config = load_config(artifacts_path) if artifacts_path.exists() else None
         profiles = recovery_profiles(
             config,
             epic_config,
             *([working_config, working_service] if working_config else []),
             *([quality_config] if quality_config else []),
             *([working_quality] if working_quality else []),
+            *([artifacts_config] if artifacts_config else []),
         )
         if event.get("profile") == "service-quality":
             if quality_config is None:
@@ -1026,6 +1029,10 @@ def main(event=None, *, root=None, environ=None, http=None):
             if working_quality is None:
                 raise PolicyError("Working quality profile is not installed")
             config_path, config = working_quality_path, working_quality
+        if event.get("profile") == "working-artifacts":
+            if artifacts_config is None:
+                raise PolicyError("Working artifact profile is not installed")
+            config_path, config = artifacts_path, artifacts_config
         if event.get("profile") == "working" or action == "working-preflight":
             if working_config is None:
                 raise PolicyError("Working profile is not installed")

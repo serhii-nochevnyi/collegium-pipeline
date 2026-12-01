@@ -56,6 +56,7 @@ FIELDS = {
     "epic",
     "epic_service_test",
     "investigation",
+    "candidate_export",
 }
 
 
@@ -70,6 +71,16 @@ def load_config(path: str | Path) -> dict:
         raise PolicyError("PR description must be bounded nonempty text")
     if not isinstance(config, dict) or set(config) - FIELDS:
         raise PolicyError("Unknown pilot configuration fields")
+    if "candidate_export" in config:
+        if type(config["candidate_export"]) is not bool:
+            raise PolicyError("Candidate export must be an explicit boolean")
+        if config["candidate_export"] and (
+            config.get("server") != DEV_SERVER
+            or config.get("repository") != "serhii-nochevnyi/collegium-pipeline"
+            or config.get("model_policy") != "claude"
+            or any(b.get("harness") != "claude-code" for b in config.get("workers", {}).values())
+        ):
+            raise PolicyError("Candidate export requires the DEV pipeline Claude bindings")
     if "epic_service_test" in config:
         spec = config["epic_service_test"]
         if (
