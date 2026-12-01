@@ -13,6 +13,8 @@ PROJECT = "prj_9b04bbed49c94de99377ca21d628799f"
 CONTROLLER = "aut_cd5c949c35584609b8b286ef01da9946"
 INVESTIGATE = "aut_3195601070a74fa087f40cb1177c322f"
 QUALITY_STAGES = ("validation", "review")
+PROGRESS_MARKER = "COLLEGIUM_DELIVERY_PROGRESS="
+PROGRESS_FIELDS = ("run_id", "state", "head", "cycle")
 RESULT_FIELDS = ("run_id", "state", "head", "base", "cycle", "tokens", "reason")
 REVISION_MATCH = (("head", "head"), ("base", "base"), ("admission_config_digest", "config_digest"))
 
@@ -157,8 +159,21 @@ def _quality(entry, result):
     }
 
 
+def _progress(value):
+    """Whitelisted advisory snapshot of a native progress marker, or None if not an object."""
+    if not isinstance(value, dict):
+        return None
+    pr = value.get("pr")
+    return {key: value.get(key) for key in PROGRESS_FIELDS} | {
+        "pr": {"number": pr.get("number"), "url": pr.get("url")} if isinstance(pr, dict) else None
+    }
+
+
 def summarize(record):
-    """Compact display view. `current` is revision equality only, not acceptance or a gate."""
+    """Compact display view. `current` is revision equality only, not acceptance or a gate.
+
+    `progress` is an advisory snapshot, never a result, quality receipt, CI verdict or authority.
+    """
     result = record.get("result")
     result = result if isinstance(result, dict) else {}
     quality = result.get("quality")
@@ -176,6 +191,7 @@ def summarize(record):
             else None
         ),
         "quality": {stage: _quality(quality.get(stage), result) for stage in QUALITY_STAGES},
+        "progress": _progress(record.get("progress")),
     }
 
 
@@ -268,8 +284,14 @@ def observe(http, path):
     record["status"] = row["status"]
     record["code_ref"] = row.get("code_ref")
     record["output_cut"] = row.get("output_cut", False)
+    progress = None
     for line in (row.get("output_tail") or "").splitlines():
-        if line.startswith(
+        if line.startswith(PROGRESS_MARKER):
+            try:
+                progress = _progress(json.loads(line[len(PROGRESS_MARKER) :])) or progress
+            except ValueError:
+                pass
+        elif line.startswith(
             (
                 "COLLEGIUM_TICKET_RESULT=",
                 "COLLEGIUM_EPIC_RESULT=",
@@ -280,6 +302,8 @@ def observe(http, path):
             )
         ):
             record["result"] = json.loads(line.split("=", 1)[1])
+    if progress:
+        record["progress"] = progress
     if row["status"] == "failed":
         record["error"] = row.get("error")
     save(path, record)

@@ -432,8 +432,10 @@ class ManualOperatorTests(unittest.TestCase):
                 "pr",
                 "ci",
                 "quality",
+                "progress",
             },
         )
+        self.assertIsNone(summary["progress"])
         self.assertEqual(summary["run_id"], "root")
         self.assertEqual(summary["state"], "waiting_ci")
         self.assertEqual(summary["pr"], {"number": 42, "url": "https://pr"})
@@ -504,6 +506,7 @@ class ManualOperatorTests(unittest.TestCase):
         for key in ("run_id", "state", "head", "base", "cycle", "tokens", "reason", "pr", "ci"):
             self.assertIsNone(summary[key])
         self.assertEqual(summary["quality"], null_quality)
+        self.assertIsNone(summary["progress"])
         pending = summarize({"automation_id": "aut_test", "status": "submission_pending"})
         self.assertIsNone(pending["remote_run"])
         self.assertEqual(pending["quality"], null_quality)
@@ -595,4 +598,117 @@ class ManualOperatorTests(unittest.TestCase):
         saved = json.loads(start.read_text())
         self.assertEqual(saved["event"]["task"], self.task)
         self.assertEqual(saved["ack"]["run"], {"id": "run_s"})
+        self.assertEqual(sum(c.args[0] == "POST" for c in http.request.call_args_list), 1)
+
+    def progress_line(self, state, cycle, pr, **extra):
+        value = {"run_id": "root", "state": state, "head": "a" * 40, "cycle": cycle, "pr": pr}
+        return "COLLEGIUM_DELIVERY_PROGRESS=" + json.dumps(value | extra)
+
+    def test_observe_retains_latest_advisory_progress_before_completion(self):
+        directory = self.fixture.fixture.fixture.path
+        receipt = directory / "progress.json"
+        receipt.write_text(json.dumps({"automation_id": "aut_test", "remote_run": "run_p"}))
+        pr = {"number": 7, "url": "https://pr7", "body": "private"}
+        tail = "\n".join(
+            [
+                self.progress_line("queued", 0, None),
+                "worker-log-secret",
+                self.progress_line("running", 1, pr, extra="nope"),
+            ]
+        )
+        http = Mock()
+        http.request.return_value = ({"status": "running", "output_tail": tail}, None)
+        record = observe(http, receipt)
+        expected = {
+            "run_id": "root",
+            "state": "running",
+            "head": "a" * 40,
+            "cycle": 1,
+            "pr": {"number": 7, "url": "https://pr7"},
+        }
+        self.assertEqual(record["progress"], expected)
+        self.assertNotIn("result", record)
+        text = receipt.read_text()
+        for hidden in ("worker-log-secret", "nope", "private"):
+            self.assertNotIn(hidden, text)
+        summary = summarize(record)
+        self.assertEqual(summary["progress"], expected)
+        for key in ("run_id", "state", "head", "cycle", "pr"):
+            self.assertIsNone(summary[key])
+        self.assertEqual(summary["quality"], {"validation": None, "review": None})
+        code, _ = self.run_main("observe", "--receipt", str(receipt), "--summary", http=http)
+        self.assertEqual(code, 0)
+        http.request.return_value = ({"status": "running", "output_tail": "quiet"}, None)
+        self.assertEqual(observe(http, receipt)["progress"], expected)
+        self.assertTrue(all(c.args[0] == "GET" for c in http.request.call_args_list))
+
+    def test_final_result_stays_authoritative_and_malformed_progress_is_ignored(self):
+        directory = self.fixture.fixture.fixture.path
+        receipt = directory / "final.json"
+        receipt.write_text(json.dumps({"automation_id": "aut_test", "remote_run": "run_f"}))
+        result = self.full_record()["result"]
+        tail = "\n".join(
+            [
+                self.progress_line("running", 0, None),
+                "COLLEGIUM_DELIVERY_PROGRESS=not-json",
+                "COLLEGIUM_DELIVERY_PROGRESS=[1]",
+                "COLLEGIUM_DELIVERY_PROGRESS=null",
+                "COLLEGIUM_TICKET_RESULT=" + json.dumps(result),
+            ]
+        )
+        http = Mock()
+        http.request.return_value = ({"status": "succeeded", "output_tail": tail}, None)
+        record = observe(http, receipt)
+        self.assertEqual(record["result"], result)
+        self.assertEqual(record["progress"]["state"], "running")
+        summary = summarize(record)
+        self.assertEqual(summary["state"], "waiting_ci")
+        self.assertEqual(summary["pr"], {"number": 42, "url": "https://pr"})
+        self.assertEqual(summary["quality"], summarize({**record, "progress": None})["quality"])
+        self.assertEqual(summary["progress"]["state"], "running")
+        code, _ = self.run_main("observe", "--receipt", str(receipt), "--summary", http=http)
+        self.assertEqual(code, 0)
+        only = directory / "only-progress.json"
+        only.write_text(json.dumps({"automation_id": "aut_test", "remote_run": "run_o"}))
+        http.request.return_value = (
+            {"status": "succeeded", "output_tail": self.progress_line("running", 0, None)},
+            None,
+        )
+        code, _ = self.run_main("observe", "--receipt", str(only), http=http)
+        self.assertEqual(code, 1)
+
+    def test_same_receipt_observation_reports_progress_without_duplicate_post(self):
+        directory = self.fixture.fixture.fixture.path
+        task_file = directory / "task-progress.json"
+        task_file.write_text(json.dumps(self.task))
+        from collegium_pipeline.operator import PROJECT
+
+        result = self.full_record()["result"]
+        running = {"status": "running", "output_tail": self.progress_line("running", 0, None)}
+        done = {
+            "status": "succeeded",
+            "output_tail": self.progress_line("waiting_ci", 1, None)
+            + "\nCOLLEGIUM_TICKET_RESULT="
+            + json.dumps(result),
+        }
+        http = Mock()
+        http.request.side_effect = [
+            ({"status": "paused", "project_id": PROJECT}, None),
+            ({"run": {"id": "run_s"}, "item": {"id": "item_s"}}, None),
+            (running, None),
+            (done, None),
+        ]
+        receipt = directory / "same-receipt.json"
+        self.run_main(
+            "start", "--lane", "ticket", "--input", str(task_file),
+            "--receipt", str(receipt), "--summary", http=http,
+        )  # fmt: skip
+        views = []
+        for _ in range(2):
+            code, out = self.run_main("observe", "--receipt", str(receipt), "--summary", http=http)
+            self.assertEqual(code, 0)
+            views.append(json.loads(out))
+        self.assertEqual(views[0]["progress"]["state"], "running")
+        self.assertIsNone(views[0]["state"])
+        self.assertEqual(views[1]["state"], "waiting_ci")
         self.assertEqual(sum(c.args[0] == "POST" for c in http.request.call_args_list), 1)
