@@ -1,7 +1,7 @@
 # Current delivery roadmap
 
 Active development: Collegium DEV. Private Claude connection. Automations paused,
-product pilot deferred. Effort is accepted; reuse existing proof and normal stage
+bounded product pilots selected. Effort is accepted; reuse existing proof and normal stage
 checks. This iteration prioritizes basic user flows and a usable conveyor.
 
 1. [x] DEV installation, own control secret, private model binding, GitHub App,
@@ -29,7 +29,15 @@ checks. This iteration prioritizes basic user flows and a usable conveyor.
     the installed DEV bundle; repeat with stable IDs and no duplicates.
 12. [x] Publish the accepted integrated service epic as final PR19; verify its
     own exact-head PR CI and keep it open/unmerged with stable identity.
-13. [ ] Choose/activate the product pilot only when the owner asks.
+13. [x] Owner-selected PDF-16315/16316 pilots and existing PDF-16317 reconciliation.
+    PDF-16316 required operator interventions; its alternative PR1611 is closed
+    as superseded by green safeguard PR1613. No merge was performed here.
+14. [ ] Prove one manual start on a fresh real task reaches a reviewed green PR
+    without operator candidate imports, repairs or stepwise resumes. The current
+    core increment distinguishes external-action review gates from code failures.
+
+The service acceptance notes below retain their original scope; product pilot
+selection has since occurred. See STATE.md and DEV-REPOSITORY-GATES-PLAN.md.
 
 Next iteration: deeper interruption, busy-message, race, limit and drift scenarios.
 Keep existing quality/credential/scope gates; do not spend this iteration expanding
