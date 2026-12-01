@@ -108,7 +108,7 @@
     "investigation-recovery/checkpoint_codec.py": "b7f846a0b127b4da8d1fea69b85e1e03fd87fe5fadb2a01b0ef261ef80d26ed5",
     "investigation-recovery/recovery_scope.json": "57b5a9cb262d6ebfc03551dbd10b3b46d98cf5324257ce022a3d0ee71bd27c7f",
     "controller/supervisor.py": "a19299544ed1032e5be11ba5369e91ff26ed4ab673b1072560b40bba7bf45fb1",
-    "lap.yaml": "38d5d88e90b3879f140e03bbc254f49b68b0579974b541cf555427e498757b25",
+    "lap.yaml": "53979a7ce77cc9b801f8ed4baefa3dee30c6d5c75598ff1920999cdb08e41f68",
     "claims.json": "7b7b64b000041d311f6f82094bf96bebe8edb88508ecf5b583c383eef06691de",
     "controller/control-plane.json": "2bf506f875a6e56c0c3a16db609036f824bc004d08c0e5cd6159d56c4286268b",
     "controller/working-quality-settings.json": "d8d8f9f9fc7315d42332fe60402c628f494b02f8632782e2b1f15f62119cb564",
@@ -137,7 +137,16 @@
     "controller/profiles.b85": "075ce2c10d1c4d5330ab5f6839d4c5813637073cc7344912ef430b7729df17d2",
     "controller/src/collegium_pipeline/epic_integration_contract.py": "9b011825d524c75590760f011d93082047ae6146b196e4d358c62ae9e7ca1c56",
     "controller/src/collegium_pipeline/epic_integration.py": "d167339c5fbace31e2230ee3ad2a4b271618f39ab6aa9054a5112cf727c9111b",
-    "controller/src/collegium_pipeline/profile_bundle.py": "67be0dff9f4ce31d2e6dad33b3898368bfa078b1d9ed2e046c4d268ca288aa87"
+    "controller/src/collegium_pipeline/profile_bundle.py": "67be0dff9f4ce31d2e6dad33b3898368bfa078b1d9ed2e046c4d268ca288aa87",
+    "controller/epic-native.json": "cac01a2248680cb6442a8d67fba941538e4bce76eef570bcaba4d0374f133307",
+    "controller/epic-native-settings.json": "d93590660d344b5ce67ceba87cfd5e9077c5f2f305519b7ac478a28e2a9241c5",
+    "epic-native-broker/broker_scope.json": "c30b4d08e5b1fcef498626bb4d7d6c20b0b5616653cbf5c0afed9ec269c15640",
+    "epic-native-broker/epic_integration_broker.py": "5ad7d9b2312dc727d29ffbf3473b9729972f24a27b82bbcac8cc92dff5f9b66d",
+    "epic-native-broker/integration_scope.json": "1034f8d35a8ed79d6a4e8185d161d41f7343ee097fab9e279e5c74279749e430",
+    "epic-native-broker/native_github_broker.py": "d768fb4e5df87f57bc20952e11278c9bf1df6fc0049c1122eef574bd4a51eb57",
+    "epic-native-broker/collegium_pipeline/transport.py": "43399066e4264bf24b7b84cbef8ba942beb74798cacf63d37a12233473bb9690",
+    "epic-native-broker/collegium_pipeline/__init__.py": "f8c8becd114cebfb932fa0fd2385ebe1d04af4f8aaef2b4f24b7f99cdb4197e7",
+    "epic-native-broker/collegium_pipeline/epic_integration_contract.py": "9b011825d524c75590760f011d93082047ae6146b196e4d358c62ae9e7ca1c56"
   },
   "controller_config_digest": "41250f28c7b663f2ce0d1892f505cb18786386e2e30d72067fab44161fba9c3f"
 }
