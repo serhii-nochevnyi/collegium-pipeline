@@ -18,7 +18,11 @@ from collegium_pipeline.service_quality import COMMANDS, profile
 
 class ServiceQualityTests(unittest.TestCase):
     def test_quality_profile_preserves_legacy_recovery_and_pinned_authority(self):
-        for path in ["config/dev/claude-service.json", "config/dev/review-gates-service.json"]:
+        for path in [
+            "config/dev/claude-service.json",
+            "config/dev/review-gates-service.json",
+            ".github/lap/collegium-pipeline-dev/controller/working-settings.json",
+        ]:
             with self.subTest(path=path):
                 original = load_config(path)
                 before = copy.deepcopy(original)
@@ -41,12 +45,11 @@ class ServiceQualityTests(unittest.TestCase):
                 self.assertEqual(
                     resolve_recovery_profile(quality, config_digest(old), registry), old
                 )
-        event = event_for(
-            "prepare", "ticket", profile="service-quality", payload={"task": "fixture"}
-        )
-        self.assertEqual(event["profile"], "service-quality")
-        with self.assertRaises(PolicyError):
-            event_for("prepare", "epic", profile="service-quality", payload={})
+        for name in ("service-quality", "working-quality"):
+            event = event_for("prepare", "ticket", profile=name, payload={"task": "fixture"})
+            self.assertEqual(event["profile"], name)
+            with self.assertRaises(PolicyError):
+                event_for("prepare", "epic", profile=name, payload={})
 
     def test_real_lint_and_format_checks_fail_before_review_without_changing_candidate(self):
         import sys
@@ -72,30 +75,66 @@ class ServiceQualityTests(unittest.TestCase):
         from unittest.mock import patch
 
         module = runpy.run_path("scripts/bundle_controller.py")
+        for name in ("service-quality", "working-quality"):
+            with self.subTest(profile=name), tempfile.TemporaryDirectory() as folder:
+                root = Path(folder)
+                config = load_config(".github/lap/collegium-pipeline-dev/controller/settings.json")
+                working = load_config(
+                    ".github/lap/collegium-pipeline-dev/controller/working-settings.json"
+                )
+                epic = load_config(
+                    ".github/lap/collegium-pipeline-dev/controller/epic-settings.json"
+                )
+                quality = profile(config if name == "service-quality" else working)
+                for filename, value in [
+                    ("settings.json", config),
+                    ("epic-settings.json", epic),
+                    ("working-settings.json", working),
+                    (name + "-settings.json", quality),
+                ]:
+                    (root / filename).write_text(json.dumps(value))
+                event = {
+                    "action": "ticket",
+                    "operation": "status",
+                    "profile": name,
+                    "run_id": "root",
+                }
+                with (
+                    patch("collegium_pipeline.ticket_cloud.dispatch", return_value=0) as dispatch,
+                    contextlib.redirect_stdout(io.StringIO()),
+                ):
+                    module["main"](event, root=root, environ={"PIPELINE_CONTROL_KEY": "test"})
+                self.assertEqual(dispatch.call_args.args[2], quality)
+                self.assertEqual(dispatch.call_args.kwargs["jira_config"], epic)
+                registry = dispatch.call_args.kwargs["profiles"]
+                self.assertIn(config_digest(intended_execution(config)), registry)
+                self.assertIn(config_digest(intended_execution(working)), registry)
+                self.assertIn(config_digest(intended_execution(quality)), registry)
+
+    def test_working_quality_operator_targets_its_installed_settings(self):
+        from unittest.mock import Mock
+
+        from collegium_pipeline.operator import submit
+
+        quality = profile(
+            load_config(".github/lap/collegium-pipeline-dev/controller/working-settings.json")
+        )
+        owner = quality["recovery_store"]["owner"]
+        http = Mock()
+        http.request.side_effect = [
+            (
+                {
+                    "current": {
+                        "files": {"controller/working-quality-settings.json": json.dumps(quality)}
+                    }
+                },
+                None,
+            ),
+            ({"status": "paused", "project_id": quality["project_id"]}, None),
+            ({"run": {"id": "run_test"}}, None),
+        ]
+        event = event_for("status", "ticket", root="root", profile="working-quality")
         with tempfile.TemporaryDirectory() as folder:
-            root = Path(folder)
-            config = load_config(".github/lap/collegium-pipeline-dev/controller/settings.json")
-            epic = load_config(".github/lap/collegium-pipeline-dev/controller/epic-settings.json")
-            quality = profile(config)
-            for name, value in [
-                ("settings.json", config),
-                ("epic-settings.json", epic),
-                ("service-quality-settings.json", quality),
-            ]:
-                (root / name).write_text(json.dumps(value))
-            event = {
-                "action": "ticket",
-                "operation": "status",
-                "profile": "service-quality",
-                "run_id": "root",
-            }
-            with (
-                patch("collegium_pipeline.ticket_cloud.dispatch", return_value=0) as dispatch,
-                contextlib.redirect_stdout(io.StringIO()),
-            ):
-                module["main"](event, root=root, environ={"PIPELINE_CONTROL_KEY": "test"})
-            self.assertEqual(dispatch.call_args.args[2], quality)
-            self.assertEqual(dispatch.call_args.kwargs["jira_config"], epic)
-            profiles = dispatch.call_args.kwargs["profiles"]
-            self.assertIn(config_digest(intended_execution(config)), profiles)
-            self.assertIn(config_digest(intended_execution(quality)), profiles)
+            receipt = submit(http, Path(folder) / "receipt.json", "ticket", event, config=quality)
+        self.assertEqual(receipt["automation_id"], owner)
+        self.assertEqual(http.request.call_args.args[1], "/api/automations/" + owner + "/run")

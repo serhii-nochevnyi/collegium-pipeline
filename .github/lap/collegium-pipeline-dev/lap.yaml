@@ -435,6 +435,7 @@
         "files": [
           "controller/service-quality-settings.json",
           "controller/working-settings.json",
+          "controller/working-quality-settings.json",
           "controller/working-epic-service.json",
           "controller/epic-service-settings.json",
           "controller/epic-final-pr.json",

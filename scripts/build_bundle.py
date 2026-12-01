@@ -270,6 +270,15 @@ def build(config_path, integrations_path, output=None, *, profiles_dir=None):
         )
         load_config(output / "controller/working-settings.json")
         script_files.append("controller/working-settings.json")
+        if (profiles / "service-quality.json").exists():
+            from collegium_pipeline.service_quality import profile
+
+            write(
+                "controller/working-quality-settings.json",
+                json.dumps(profile(working_settings), sort_keys=True, separators=(",", ":")),
+            )
+            script_files.append("controller/working-quality-settings.json")
+            load_config(output / "controller/working-quality-settings.json")
     working_epic_path = profiles / "working-epic-service.json"
     working_epic_spec = (
         json.loads(working_epic_path.read_text()) if working_epic_path.exists() else None

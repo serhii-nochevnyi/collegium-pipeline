@@ -5,7 +5,7 @@ import os
 import sys
 from pathlib import Path
 
-_BUNDLE_RUNTIME_SHA256 = "953f257951eede75d94d55f088de6c53ac330990ba7b434aa3c0356366afad30"
+_BUNDLE_RUNTIME_SHA256 = "e1ae4509da4b4fbcd1b13dcaed289fee61fa2239d36fd3e33beb9590aae8a7ab"
 _BUNDLE_RUNTIME = None
 _BUNDLE_RUNTIME_ENCODING = "xz-zip"
 
@@ -960,10 +960,10 @@ def main(event=None, *, root=None, environ=None, http=None):
     if "profile" in event and not (
         event["profile"] == "working"
         and action in {"ticket", "epic", "deliver", "reconcile"}
-        or event["profile"] == "service-quality"
+        or event["profile"] in ("service-quality", "working-quality")
         and action == "ticket"
     ):
-        raise PolicyError("Only an explicitly installed working profile may be selected")
+        raise PolicyError("Only an explicitly installed delivery profile may be selected")
     state = Path(environ.get("ARANARIUM_STATE_DIR", "/state")) / "collegium-pipeline"
     if action == "investigate":
         from collegium_pipeline.investigation_cloud import dispatch
@@ -1007,16 +1007,25 @@ def main(event=None, *, root=None, environ=None, http=None):
         working_service = service_config(working_config) if working_config else None
         quality_path = root / "service-quality-settings.json"
         quality_config = load_config(quality_path) if quality_path.exists() else None
+        working_quality_path = root / "working-quality-settings.json"
+        working_quality = (
+            load_config(working_quality_path) if working_quality_path.exists() else None
+        )
         profiles = recovery_profiles(
             config,
             epic_config,
             *([working_config, working_service] if working_config else []),
             *([quality_config] if quality_config else []),
+            *([working_quality] if working_quality else []),
         )
         if event.get("profile") == "service-quality":
             if quality_config is None:
                 raise PolicyError("Service quality profile is not installed")
             config_path, config = quality_path, quality_config
+        if event.get("profile") == "working-quality":
+            if working_quality is None:
+                raise PolicyError("Working quality profile is not installed")
+            config_path, config = working_quality_path, working_quality
         if event.get("profile") == "working" or action == "working-preflight":
             if working_config is None:
                 raise PolicyError("Working profile is not installed")
