@@ -1,0 +1,88 @@
+{
+  "apiVersion": "lap.airslate.com/v1alpha1",
+  "kind": "Bundle",
+  "metadata": {
+    "name": "collegium-review-gates-dev",
+    "description": "Isolated DEV synthetic review gates and one-start service acceptance"
+  },
+  "secrets": [
+    {
+      "name": "PIPELINE_CONTROL_KEY",
+      "delivery": "env"
+    }
+  ],
+  "automations": [
+    {
+      "name": "pipeline-review-gates-controller-v1",
+      "start": "paused",
+      "schedule": "0 0 1 1 *",
+      "notify": "none",
+      "script": {
+        "files": [
+          "controller/entry.py",
+          "controller/runtime.b64",
+          "controller/supervisor.py",
+          "controller/settings.json",
+          "controller/epic-settings.json",
+          "controller/integrations.json"
+        ],
+        "command": "python3 controller/supervisor.py controller/entry.py",
+        "executor": "aranarium",
+        "environment_ref": "custom",
+        "environment": "base",
+        "size": "small",
+        "secrets": [
+          "PIPELINE_CONTROL_KEY"
+        ]
+      },
+      "limits": {
+        "attempt_seconds": 4200
+      }
+    },
+    {
+      "name": "pipeline-review-gates-broker-v1",
+      "start": "paused",
+      "schedule": "0 0 1 1 *",
+      "notify": "none",
+      "script": {
+        "files": [
+          "native_github_broker.py",
+          "broker_scope.json"
+        ],
+        "command": "python3 native_github_broker.py",
+        "executor": "aranarium",
+        "environment_ref": "custom",
+        "environment": "base",
+        "size": "small",
+        "repositories": [
+          {
+            "url": "https://github.com/serhii-nochevnyi/collegium-pipeline",
+            "connection": "ghc_platform_app",
+            "access": "contributor"
+          }
+        ]
+      }
+    },
+    {
+      "name": "pipeline-review-gates-recovery-v1",
+      "start": "paused",
+      "schedule": "0 0 1 1 *",
+      "notify": "none",
+      "script": {
+        "files": [
+          "recovery_store.py",
+          "checkpoint_codec.py",
+          "recovery_scope.json"
+        ],
+        "command": "python3 recovery_store.py",
+        "executor": "aranarium",
+        "environment_ref": "custom",
+        "environment": "base",
+        "size": "small",
+        "secrets": [
+          "PIPELINE_CONTROL_KEY"
+        ]
+      }
+    }
+  ]
+}

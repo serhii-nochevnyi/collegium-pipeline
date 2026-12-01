@@ -1,0 +1,5 @@
+{
+  "automation/pipeline-review-gates-controller-v1": "aut_688c4e4254f14f299f158302a8a1822b",
+  "automation/pipeline-review-gates-broker-v1": "aut_238f619c3f6c4d5e89453fc20d47bd3f",
+  "automation/pipeline-review-gates-recovery-v1": "aut_ff0964ca0d594686b4300e729abffffd"
+}

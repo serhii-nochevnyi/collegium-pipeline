@@ -32,7 +32,10 @@ class ExternalCheckTests(unittest.TestCase):
                 required=["build", "pdf-review"],
                 external_action_checks=["pdf-review"],
             )
-            self.assertEqual(result["state"], "green" if state == "success" else "blocked")
+            self.assertEqual(
+                result["state"],
+                "green" if state == "success" else "blocked" if state == "failure" else "waiting",
+            )
             self.assertEqual(result["failures"], [])
         result = inspect_ci(
             [{**build, "conclusion": "failure"}],
@@ -86,6 +89,48 @@ class ExternalCheckTests(unittest.TestCase):
         self.assertEqual(accepted["pr"], blocked["pr"])
         self.assertEqual(f.github.writes, writes)
         self.assertEqual(len(f.http.sessions), sessions)
+
+    def test_one_start_waits_for_pending_external_review_then_accepts_without_repairs(self):
+        from test_delivery import DeliveryTests
+
+        f = DeliveryTests()
+        f.setUp()
+        self.addCleanup(f.tearDown)
+        f.config.update(
+            required_checks=["test", "service-review"], external_action_checks=["service-review"]
+        )
+        f.run = f.journal.admit(
+            Task("text", "pending-gate", "owner/repo", "Pending gate", "One manual start"),
+            config_digest(f.config),
+        )
+        f.github.ci = "success"
+        original = f.github.pr_evidence
+        observations = []
+
+        def evidence(number):
+            pr, checks, _ = original(number)
+            state = "pending" if len(observations) < 2 else "success"
+            observations.append(state)
+            return (
+                pr,
+                checks,
+                [
+                    {
+                        "context": "service-review",
+                        "id": len(observations),
+                        "sha": pr["head"]["sha"],
+                        "state": state,
+                    }
+                ],
+            )
+
+        f.github.pr_evidence = evidence
+        with contextlib.redirect_stdout(io.StringIO()):
+            result = drive(f.driver, f.journal, f.run, pause=lambda _: None)
+        self.assertEqual(result["state"], "ready_for_acceptance")
+        self.assertEqual(result["cycle"], 0)
+        self.assertEqual(observations, ["pending", "pending", "success"])
+        self.assertFalse(any(s["packet"]["stage"] == "fixing" for s in f.http.sessions.values()))
 
     def test_external_gate_policy_cannot_omit_acceptance_or_duplicate_checks(self):
         root = Path(__file__).resolve().parents[1]

@@ -22,6 +22,7 @@ def inspect_ci(checks, statuses, *, head, required, external_action_checks=()):
         if row.get("id", 0) > legacy.get(row["context"], {}).get("id", -1):
             legacy[row["context"]] = row
     failures, waiting, blocked, external = [], False, False, []
+    external_blocked = False
     for name in required:
         matching = [r for (n, _), r in latest.items() if n == name]
         if name in legacy:
@@ -31,6 +32,14 @@ def inspect_ci(checks, statuses, *, head, required, external_action_checks=()):
                 verify_checks(checks, statuses, head=head, required=[name])
             except ValueError:
                 external.append(name)
+                external_blocked = external_blocked or any(
+                    row.get("head_sha", row.get("sha")) != head
+                    or (
+                        ("context" in row or row.get("status") == "completed")
+                        and row.get("state", row.get("conclusion")) not in {"success", "pending"}
+                    )
+                    for row in matching
+                )
             continue
         if not matching:
             waiting = True
@@ -61,7 +70,7 @@ def inspect_ci(checks, statuses, *, head, required, external_action_checks=()):
     elif waiting:
         state = "waiting"
     elif not failures and external:
-        state = "blocked"
+        state = "blocked" if external_blocked else "waiting"
     else:
         state = "red"
 
