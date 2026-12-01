@@ -13,7 +13,7 @@
     "controller/src/collegium_pipeline/working_service.py": "1716d7329f1ab55ec4ba31706e74f4f14cc29829c2956b892c688ade928a020f",
     "controller/src/collegium_pipeline/working_epic.py": "3fa56b379ddd149e299854b72dadc523f4fdbf1b424682f730aabe25bbcc1f10",
     "controller/src/collegium_pipeline/transport.py": "43399066e4264bf24b7b84cbef8ba942beb74798cacf63d37a12233473bb9690",
-    "controller/src/collegium_pipeline/ticket_cloud.py": "f16636a6a662384494a4335136e18d8d5601d2ae0a1bf72e1a02a9a3f320d033",
+    "controller/src/collegium_pipeline/ticket_cloud.py": "383e2d71aa758b4a6edfdbe2d391e18140259767a22362b37539acd59a4ef1d4",
     "controller/src/collegium_pipeline/store.py": "ed99dbef1177bc171490eea553b47af20b0bfc415edd9b7c8d6dd4d693c8f884",
     "controller/src/collegium_pipeline/shutdown_service.py": "bc86fc78a1521aad185d894cb35cf7e8e9c172fa35897c596545b2264fe786bf",
     "controller/src/collegium_pipeline/shutdown.py": "d35c38c2989a63b4dc71704dcc89d2e0836dd4de332cc495da1cdb166ab68820",
@@ -58,8 +58,8 @@
     "controller/src/collegium_pipeline/adapters.py": "ce06399e3c80909ba718f9325d6b9b714440a71f4eb9ab20b8ab0b76e518b4dd",
     "controller/src/collegium_pipeline/__main__.py": "9c7c331028f54ff84a932c0ccdb35c8bfbe62226c411145cc6e2718824108491",
     "controller/src/collegium_pipeline/__init__.py": "907a620736869669b9ba930948ef92b29f3ece299df1c2a777e9a7ab66597a64",
-    "controller/runtime.b64": "270e106879bd0ed9c4436f62a668f5bc6e2f592c559562d3e97fb0eac86052e3",
-    "controller/entry.py": "f566898a6e1d1044d85d068f98f047466a6b3035cdc905cb37c6a043a8e02543",
+    "controller/runtime.b64": "b791460af825cd8fd88e47ec53eea1f5ba8275b107f3d0ffac671f52d6a763c1",
+    "controller/entry.py": "cc42a8f9ed69756e320c062ef7986a380125d88518229e3eba4f813893b38b3e",
     "controller/settings.json": "a9440236858859af74ade91595b5ae854b3e35219d064e815d8a71c607ce16a2",
     "controller/service-quality-settings.json": "008dd1a9ed3fc37eb18d9e612a66467bf33a9fdfb8e76e980de57a186410e601",
     "controller/epic-settings.json": "a26e644ad1c2da4c31da8ec850ea9aa9d74848b2c191b9c86ebaf0be13ea87e6",
@@ -108,9 +108,9 @@
     "investigation-recovery/checkpoint_codec.py": "b7f846a0b127b4da8d1fea69b85e1e03fd87fe5fadb2a01b0ef261ef80d26ed5",
     "investigation-recovery/recovery_scope.json": "57b5a9cb262d6ebfc03551dbd10b3b46d98cf5324257ce022a3d0ee71bd27c7f",
     "controller/supervisor.py": "577becaf85a91a57952bb1b27516d0c7c60a7d10f62a7186f6125383662e5d2d",
-    "lap.yaml": "377e9430ad46b686dbf1d9a92a5f51aff2ee3b70ad3719da114f781a4964d9ab",
+    "lap.yaml": "7f910e99e3bb7e12edfd412123e00897cfd4215c3d5feae6d53f720229df759a",
     "claims.json": "27f0514236a68918e247cb6fb5a5aad1ea8c27074c38b55b06342596a9787233",
-    "controller/control-plane.json": "07d31dafed87e8822da915d382e4385fe2f81fe4b3e415c973669513d45a77b2",
+    "controller/control-plane.json": "1a345726b5508f85079389cff7811e81a4d0562e0f3e05efd0974fa5882a56f4",
     "controller/working-quality-settings.json": "d8d8f9f9fc7315d42332fe60402c628f494b02f8632782e2b1f15f62119cb564",
     "main-recovery/recovery_store.py": "648413307962319c780ce2dea822c91435a531901f7e106d9aad29e24a6a9316",
     "main-recovery/checkpoint_codec.py": "50886110e3caac0c2174e52f6a457cdd40144bbc05ee8f792acb1400a7c745ab",
@@ -118,7 +118,9 @@
     "controller/src/collegium_pipeline/base_refresh.py": "c631849b0437d036992313b24414c4d5a5cd75303c5c860292665fb1018a1fd2",
     "controller/working-artifacts-settings.json": "c991ac403ce78de0bd51c7d7151faa44a2ef0d0df1900fa061cb37788d4dde1b",
     "controller/src/collegium_pipeline/candidate_transfer.py": "1c0edc216a16581f58f163e7358a50f7b5fd29069a2b8a07b4f6b6defc58f672",
-    "controller/src/collegium_pipeline/candidate_artifacts.py": "2023eaf370450d5ebf58b81190f63901775670d4176c14498eb6ad631497f819"
+    "controller/src/collegium_pipeline/candidate_artifacts.py": "2023eaf370450d5ebf58b81190f63901775670d4176c14498eb6ad631497f819",
+    "controller/src/collegium_pipeline/jira_projection.py": "10831b16a8d115b7bc9e06a17e9934be1fe8d65c96167bb105c2cb6fa0e5d15a",
+    "controller/jira-projection.json": "8bfe6bf5eb46a25358065d3644c4d9f839553f70d7041bdc0db87a6d976a938e"
   },
   "controller_config_digest": "41250f28c7b663f2ce0d1892f505cb18786386e2e30d72067fab44161fba9c3f"
 }

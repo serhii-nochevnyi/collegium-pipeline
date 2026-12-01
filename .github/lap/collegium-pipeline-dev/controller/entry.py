@@ -5,7 +5,7 @@ import os
 import sys
 from pathlib import Path
 
-_BUNDLE_RUNTIME_SHA256 = "989318e8ca9d2e1d0c52a2672662b884d7f4833a904b67381e980c9d30a6f09d"
+_BUNDLE_RUNTIME_SHA256 = "2da795b8d7064c5340422e78db76fd244ec2beae43df77e6fae63c93d7efa3b4"
 _BUNDLE_RUNTIME = None
 _BUNDLE_RUNTIME_ENCODING = "xz-zip"
 
@@ -451,7 +451,8 @@ def cloud_fence(
                 or (data.get("action") == "mcp-pilot" and data.get("operation") not in {"status"})
                 or (
                     data.get("action") == "ticket"
-                    and data.get("operation") not in {"status", "preview-jira"}
+                    and data.get("operation")
+                    not in {"status", "preview-jira", "projection-preview"}
                 )
                 or (
                     data.get("action") == "epic"
@@ -1103,6 +1104,10 @@ def main(event=None, *, root=None, environ=None, http=None):
             profiles=profiles,
             jira_config=epic_config,
             state_config_path=root / "control-plane.json",
+            projection_policy=json.loads((root / "jira-projection.json").read_text())
+            if event.get("operation") == "projection-preview"
+            and (root / "jira-projection.json").exists()
+            else None,
         )
     if action == "epic":
         from collegium_pipeline.epic_cloud import dispatch

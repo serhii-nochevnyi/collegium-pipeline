@@ -434,6 +434,7 @@
       "script": {
         "files": [
           "controller/service-quality-settings.json",
+          "controller/jira-projection.json",
           "controller/working-settings.json",
           "controller/working-quality-settings.json",
           "controller/working-artifacts-settings.json",
