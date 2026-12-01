@@ -27,7 +27,18 @@ def event_for(command, lane, *, payload=None, root=None, jira=None, profile=None
         and lane == "ticket"
     ):
         raise PolicyError("Selected delivery profile is not available for this lane")
-    if command == "review-findings":
+    if command == "refresh-base":
+        if (
+            lane != "ticket"
+            or not root
+            or jira
+            or source_id
+            or not isinstance(payload, dict)
+            or set(payload) != {"old_base", "head", "new_base"}
+        ):
+            raise PolicyError("Base refresh needs a ticket root and exact old_base/head/new_base")
+        event = {"action": lane, "operation": command, "run_id": root, **payload}
+    elif command == "review-findings":
         if (
             lane != "ticket"
             or not root
@@ -285,6 +296,7 @@ def main(argv=None):
             "status",
             "pause",
             "resume",
+            "refresh-base",
             "cancel",
             "drain",
             "observe",
