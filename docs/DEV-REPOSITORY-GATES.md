@@ -91,7 +91,7 @@ Long repairs use the same independent status/cancel/drain channel and bounded
 supervisor recovery as start. Unselected findings are not repair instructions.
 
 Local routing/state tests are implemented. Installed service acceptance is recorded
-separately in `reports/dev-external-review-handoff.json`; do not infer a live pass
+separately in `docs/evidence/dev-external-review-handoff.json`; do not infer a live pass
 from the local tests. No real pilot changes or additional pdf-review run are
 implied by installing this capability.
 

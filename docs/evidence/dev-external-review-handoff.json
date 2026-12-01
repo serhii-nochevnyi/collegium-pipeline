@@ -1,0 +1,286 @@
+{
+  "status": "passed_live_same_pr_external_review_repair_and_repeat",
+  "environment": "DEV",
+  "source_commit": "56dbf61b65340556e606e6a84dc2f9a75057eb26",
+  "source_ci": "https://github.com/serhii-nochevnyi/collegium-pipeline/actions/runs/46663841669",
+  "source_ci_tests": 452,
+  "targeted_tests": 16,
+  "service_installation": "ins_6074b76991004c1bb3d042bb1ae11ca3",
+  "root": "d94327dc-82a4-4c68-bda1-c867cd38132f",
+  "pr": {
+    "number": 24,
+    "url": "https://github.com/serhii-nochevnyi/collegium-pipeline/pull/24",
+    "head": "8eda7b5936fa3d861fe2e6d5901d485e87496ab8",
+    "base": "191994d504626f16cb2a3c734283da83ae20aaf0",
+    "state": "open",
+    "merged": false
+  },
+  "initial": {
+    "shutdown": null,
+    "run_id": "d94327dc-82a4-4c68-bda1-c867cd38132f",
+    "state": "blocked",
+    "paused": false,
+    "source": "text",
+    "source_id": "external-review-handoff-service-v1",
+    "admission_config_digest": "6fd935518c8903fa92b1f749343b6db0fa57e3dc4f7778c91246a2155300dbbc",
+    "head": "4793fb651732b041969609e8eaee78211d04c910",
+    "base": "191994d504626f16cb2a3c734283da83ae20aaf0",
+    "branch": "collegium/d94327dc-82a4-4c68-bda1-c867cd38132f",
+    "pr": {
+      "node_id": "PR_kwDOV-WVs88AAAABTQtK2Q",
+      "number": 24,
+      "url": "https://github.com/serhii-nochevnyi/collegium-pipeline/pull/24"
+    },
+    "reason": "External CI action required: service-review",
+    "cycle": 1,
+    "tokens": 962028,
+    "delivered": false,
+    "delivery_target": "reviewed_pr",
+    "quality": {
+      "validation": {
+        "verdict": "pass",
+        "revision": {
+          "acceptance_digest": "c0e19960eb2a6ae0bc2e56709a8b115a56d6bfa4cfd1ef0750c2d70cfe7df02d",
+          "base": "191994d504626f16cb2a3c734283da83ae20aaf0",
+          "config_digest": "6fd935518c8903fa92b1f749343b6db0fa57e3dc4f7778c91246a2155300dbbc",
+          "head": "4793fb651732b041969609e8eaee78211d04c910"
+        },
+        "session_id": "ses_7cee80c3da6b4c8ebda4534a535f5ebc"
+      },
+      "review": {
+        "verdict": "pass",
+        "revision": {
+          "acceptance_digest": "c0e19960eb2a6ae0bc2e56709a8b115a56d6bfa4cfd1ef0750c2d70cfe7df02d",
+          "base": "191994d504626f16cb2a3c734283da83ae20aaf0",
+          "config_digest": "6fd935518c8903fa92b1f749343b6db0fa57e3dc4f7778c91246a2155300dbbc",
+          "head": "4793fb651732b041969609e8eaee78211d04c910"
+        },
+        "session_id": "ses_73639c9a195d4c1186405a98d48ec410"
+      }
+    },
+    "ci": {
+      "artifact_digest": "f16161171a45a23495d17fcc11cfc85fed3cbbfce55c6ffe005515dacf7f3890",
+      "external_actions": [
+        "service-review"
+      ],
+      "head": "4793fb651732b041969609e8eaee78211d04c910",
+      "state": "blocked"
+    },
+    "evidence_is_snapshot": true,
+    "agent_started": true,
+    "automation_resumed": false
+  },
+  "repair": {
+    "shutdown": null,
+    "run_id": "d94327dc-82a4-4c68-bda1-c867cd38132f",
+    "state": "ready_for_acceptance",
+    "paused": false,
+    "source": "text",
+    "source_id": "external-review-handoff-service-v1",
+    "admission_config_digest": "6fd935518c8903fa92b1f749343b6db0fa57e3dc4f7778c91246a2155300dbbc",
+    "head": "8eda7b5936fa3d861fe2e6d5901d485e87496ab8",
+    "base": "191994d504626f16cb2a3c734283da83ae20aaf0",
+    "branch": "collegium/d94327dc-82a4-4c68-bda1-c867cd38132f",
+    "pr": {
+      "node_id": "PR_kwDOV-WVs88AAAABTQtK2Q",
+      "number": 24,
+      "url": "https://github.com/serhii-nochevnyi/collegium-pipeline/pull/24"
+    },
+    "reason": null,
+    "cycle": 2,
+    "tokens": 1246538,
+    "delivered": false,
+    "delivery_target": "reviewed_pr",
+    "quality": {
+      "validation": {
+        "verdict": "pass",
+        "revision": {
+          "acceptance_digest": "c0e19960eb2a6ae0bc2e56709a8b115a56d6bfa4cfd1ef0750c2d70cfe7df02d",
+          "base": "191994d504626f16cb2a3c734283da83ae20aaf0",
+          "config_digest": "6fd935518c8903fa92b1f749343b6db0fa57e3dc4f7778c91246a2155300dbbc",
+          "head": "8eda7b5936fa3d861fe2e6d5901d485e87496ab8"
+        },
+        "session_id": "ses_a963e95bfebc4680806c7b2a9e39cc00"
+      },
+      "review": {
+        "verdict": "pass",
+        "revision": {
+          "acceptance_digest": "c0e19960eb2a6ae0bc2e56709a8b115a56d6bfa4cfd1ef0750c2d70cfe7df02d",
+          "base": "191994d504626f16cb2a3c734283da83ae20aaf0",
+          "config_digest": "6fd935518c8903fa92b1f749343b6db0fa57e3dc4f7778c91246a2155300dbbc",
+          "head": "8eda7b5936fa3d861fe2e6d5901d485e87496ab8"
+        },
+        "session_id": "ses_79048cdfe8694868984c98081fd5c508"
+      }
+    },
+    "ci": {
+      "artifact_digest": "69e32c9edd15bc14bcc8a5a82413ae56d6678e6f48327c3514bafe4bcc0ab36c",
+      "head": "8eda7b5936fa3d861fe2e6d5901d485e87496ab8",
+      "state": "green"
+    },
+    "evidence_is_snapshot": true,
+    "agent_started": true,
+    "automation_resumed": false
+  },
+  "repeat": {
+    "shutdown": null,
+    "run_id": "d94327dc-82a4-4c68-bda1-c867cd38132f",
+    "state": "ready_for_acceptance",
+    "paused": false,
+    "source": "text",
+    "source_id": "external-review-handoff-service-v1",
+    "admission_config_digest": "6fd935518c8903fa92b1f749343b6db0fa57e3dc4f7778c91246a2155300dbbc",
+    "head": "8eda7b5936fa3d861fe2e6d5901d485e87496ab8",
+    "base": "191994d504626f16cb2a3c734283da83ae20aaf0",
+    "branch": "collegium/d94327dc-82a4-4c68-bda1-c867cd38132f",
+    "pr": {
+      "node_id": "PR_kwDOV-WVs88AAAABTQtK2Q",
+      "number": 24,
+      "url": "https://github.com/serhii-nochevnyi/collegium-pipeline/pull/24"
+    },
+    "reason": null,
+    "cycle": 2,
+    "tokens": 1246538,
+    "delivered": false,
+    "delivery_target": "reviewed_pr",
+    "quality": {
+      "validation": {
+        "verdict": "pass",
+        "revision": {
+          "acceptance_digest": "c0e19960eb2a6ae0bc2e56709a8b115a56d6bfa4cfd1ef0750c2d70cfe7df02d",
+          "base": "191994d504626f16cb2a3c734283da83ae20aaf0",
+          "config_digest": "6fd935518c8903fa92b1f749343b6db0fa57e3dc4f7778c91246a2155300dbbc",
+          "head": "8eda7b5936fa3d861fe2e6d5901d485e87496ab8"
+        },
+        "session_id": "ses_a963e95bfebc4680806c7b2a9e39cc00"
+      },
+      "review": {
+        "verdict": "pass",
+        "revision": {
+          "acceptance_digest": "c0e19960eb2a6ae0bc2e56709a8b115a56d6bfa4cfd1ef0750c2d70cfe7df02d",
+          "base": "191994d504626f16cb2a3c734283da83ae20aaf0",
+          "config_digest": "6fd935518c8903fa92b1f749343b6db0fa57e3dc4f7778c91246a2155300dbbc",
+          "head": "8eda7b5936fa3d861fe2e6d5901d485e87496ab8"
+        },
+        "session_id": "ses_79048cdfe8694868984c98081fd5c508"
+      }
+    },
+    "ci": {
+      "artifact_digest": "69e32c9edd15bc14bcc8a5a82413ae56d6678e6f48327c3514bafe4bcc0ab36c",
+      "head": "8eda7b5936fa3d861fe2e6d5901d485e87496ab8",
+      "state": "green"
+    },
+    "evidence_is_snapshot": true,
+    "agent_started": true,
+    "automation_resumed": false
+  },
+  "manual_start_posts": 1,
+  "manual_review_handoff_posts": 1,
+  "manual_idempotency_repeat_posts": 1,
+  "operator_candidate_repairs": 0,
+  "fixer_sessions": 1,
+  "repair_worker_sessions": [
+    {
+      "id": "ses_79048cdfe8694868984c98081fd5c508",
+      "agent_id": "agent_32725f585cbf4d99b7d0e0138665941a",
+      "status": "idle"
+    },
+    {
+      "id": "ses_a963e95bfebc4680806c7b2a9e39cc00",
+      "agent_id": "agent_a94f8e5a2c6c4ab4b3717abc0129d134",
+      "status": "idle"
+    },
+    {
+      "id": "ses_a7739295d9ba428782113996faa992b6",
+      "agent_id": "agent_3f83ad5f06e54811a51c59c5f6b2775b",
+      "status": "idle"
+    }
+  ],
+  "repeat_new_worker_sessions": 0,
+  "commits": 3,
+  "prs": 1,
+  "ci": {
+    "state": "green",
+    "failures": [],
+    "fingerprint": null
+  },
+  "required_checks": [
+    {
+      "name": "quality",
+      "conclusion": "success",
+      "head": "8eda7b5936fa3d861fe2e6d5901d485e87496ab8",
+      "url": "https://github.com/serhii-nochevnyi/collegium-pipeline/actions/runs/46666414035/job/142709448278"
+    },
+    {
+      "name": "service-review",
+      "conclusion": "success",
+      "head": "8eda7b5936fa3d861fe2e6d5901d485e87496ab8",
+      "url": "https://github.com/serhii-nochevnyi/collegium-pipeline/actions/runs/46666413872/job/142709446614"
+    }
+  ],
+  "native_runs": {
+    "initial": {
+      "id": "run_71661798af0e4b10b2681731cc27d47a",
+      "status": "failed",
+      "duration_ms": 1100652,
+      "code_ref": "v3"
+    },
+    "repair": {
+      "id": "run_8783df798e7e40e7848215d910aa93ed",
+      "status": "succeeded",
+      "duration_ms": 371609,
+      "code_ref": "v3"
+    },
+    "repeat": {
+      "id": "run_ee3c5af8466f4ce0a7d9b293c5138ffb",
+      "status": "succeeded",
+      "duration_ms": 6479,
+      "code_ref": "v3"
+    }
+  },
+  "automations_paused": 44,
+  "automation_resumes": 0,
+  "pdf_review_runs_this_iteration": 0,
+  "pdf16414_candidate_changes_this_iteration": 0,
+  "merge_performed": false,
+  "synthetic_external_provider": true,
+  "main_installation": "ins_1e243534272d447dbecb8018b8706c3d",
+  "main_installation_plan_sha256": "1d2e63bc425aeb030e979eec6756357ad763d3d04aebc474e06f856cdc672d23",
+  "main_installed": [
+    {
+      "id": "aut_cd5c949c35584609b8b286ef01da9946",
+      "name": "pipeline-controller",
+      "status": "paused",
+      "files_verified": 13
+    },
+    {
+      "id": "aut_3195601070a74fa087f40cb1177c322f",
+      "name": "pipeline-investigate-staged",
+      "status": "paused",
+      "files_verified": 7
+    },
+    {
+      "id": "aut_ea0cc0a169b84858b681cef980aec3a3",
+      "name": "pipeline-live-control-v1",
+      "status": "paused",
+      "files_verified": 4
+    }
+  ],
+  "service_installation_plan_sha256": "857afa13f97af9a03391219c25f14cfae17715646a85c094b94c6d17eb73769f",
+  "initial_automatic_code_review_repairs": 1,
+  "selected_external_review_repairs": 1,
+  "repair_diff": {
+    "files": [
+      {
+        "additions": 1,
+        "deletions": 1,
+        "filename": "tests/test_review_gates_service.py",
+        "patch": "@@ -2,7 +2,7 @@\n \n import unittest\n \n-REVIEW_STATE = \"withheld\"\n+REVIEW_STATE = \"approved\"\n \n \n def normalize_words(value):",
+        "status": "modified"
+      }
+    ],
+    "total_commits": 1
+  },
+  "review_findings_automatic_provider": false,
+  "limit": "Initial handoff supports keep_ready ticket profiles; separate explicit owner selection remains required. No epic-wide review-findings operation is claimed."
+}

@@ -1688,3 +1688,172 @@ permission-bound review from code failures. Re-observation retains the original
 reviewed candidate/PR without repeating workers. Existing frozen profiles stay
 unchanged. One-start real-task acceptance is still false; no effort campaign,
 product Jira write or automation resume. Plan: DEV-REPOSITORY-GATES-PLAN.md.
+
+
+## Core repository gates installed on DEV (2026-12-01)
+
+Source798f36acd53c494adbd11306bee5b964f67a99ea passed CI46608610637,
+443 tests/Ruff/compile. Initial CI186dd578 failed only the256000-byte bundle
+limit (256873); generic archive uses the already-supported bounded XZ loader,
+and the base package is217421 bytes. QA repacking retains legacy-zlib input
+compatibility. No limit or quality gate was relaxed.
+
+Shown plan dfb42a6e23ba96113f86da362b10d72197f50882d20e2c54752f5d6c012ac065
+updated only QA controller/control code. Controllerv23 and live-controlv19
+match installed files; all8 worker pins and frozen admission settings match.
+Native read-only run103c9f3d... succeeded, retained adoption677dadab... and
+started0 workers/PRs. The new external-action policy is available for future
+admissions, not activated by rewriting the old pilot profile. All27 automations
+are paused with no running native jobs. Real-task one-start acceptance stays
+false; external-gate continuation is locally verified, not a fresh paid pilot.
+
+External actor serhii-nochevnyi merged PR1613 at08:33:34Z (10:33 Kyiv),
+merge984a4a2dde784bcbbde72363dc99a24940fe83a7, after its green checks.
+No merge was performed by this task; PR1611 remains closed without merge.
+Reports: dev-external-review-gates.json and dev-reservation-provenance-port.json.
+
+
+## Live review-gates and service one-start accepted (2026-12-01)
+
+Source1f718b4b78547bce7b08c69c2a66f0d7852b6f19/CI46610872631 passes
+444 tests. The pending-external classifier now waits within the CI deadline;
+completed failures block without code repair. Separate DEV installation
+ins_6074b76991004c1bb3d042bb1ae11ca3 claims three paused service automations;
+controllerv2 and exact broker/store pins were verified, with existing worker pins.
+
+Negative rootc2ce8549.../PR22 proves green quality/red synthetic service-review
+stops in blocked, zero fixers after PR creation. A pre-PR EOF correction was
+automatic (one repair,8 sessions,2 commits), not an operator fix. PR22 closed
+without merge. Positive root9abdbddf.../native run9b4a5e9d... reached green PR23
+atd11738a3... with one manual start,5 role sessions,1 commit,1 PR,0 repairs and
+no tick/resume/finalize/import/operator correction. PR23 stays open/unmerged.
+The synthetic provider is a real Actions fixture, not human/pdf-review approval.
+Independent model plan/code reviews and exact-head quality passed.
+
+All30 automations are paused (21 main DEV +9 QA DEV), with no active native runs.
+Main remainsdbe5e209...; no merge/Jira write/effort campaign/pdf-review invocation.
+The service one-start criterion is now confirmed; real Jira one-start acceptance
+is still false. See reports/dev-review-gates-live.json and
+docs/DEV-REPOSITORY-GATES.md.
+
+
+## PDF-16318 preflight — not ready, no admission (2026-12-01)
+
+Jira797631 is To Do; PDF-16317/PR1607 dependency is Done/merged. GitHub App
+contributor access is freshly confirmed; NPM_TOKEN remains proxy and project
+control key is present. Target epic984a4a2d... retains0 TestOps allocations and
+0 approval records; all4 bootstrap variants (14 assertions) remain blocked.
+PDF-16384 comment1385602 and the complete QA Slack thread still contain no
+recorded team consensus for the protected ESLint proposal or four numeric IDs.
+Jira's return to To Do does not supply these prerequisites; status stays untouched.
+The local23-04 SUMMARY is a halted projection, not completed implementation.
+
+Nine exact paths are proposed in DEV-PDF-16318-PROFILE.json, disabled and not
+installed; existing PDF16316 broker admits none of these9 paths and is unchanged.
+Eight retained source paths match their manifest; no candidate import, rewrite
+or repeated component-test campaign occurred. No existing PDF16318 PR was found.
+No start, new worker, commit, PR, Jira/Slack write, pdf-review or merge. All30
+DEV automations remain paused with no running native jobs. Readiness report:
+reports/dev-pdf-16318-readiness.json. Resume preflight after recorded consensus
+and QA-owned registry/reservation allocations land; preserve current-head QA
+review and per-run pdf-review permission for the future actual PR.
+
+## Next real pipeline test: PDF-16414 (user steering, 2026-12-01)
+
+User confirmed the old front-ai-assistant-module code moved to the canonical
+pdffiller/pdffiller-ai-assistant monorepo. All changes for PDF-16414 belong there.
+User explicitly scoped the NEXT ticket to code only; the user will perform the
+live UI verification independently. Use PDF-16414 when another real ticket is
+needed for subsequent conveyor tests. Do not retain Docker/live UI execution as
+a prerequisite for that code-only pilot, and do not claim user acceptance as
+already performed. Keep automations paused and PRs unmerged. No pdf-review run
+is authorized for this new PR by the historic one-run grants.
+
+## PDF-15606 pilot terminal evidence (2026-12-01)
+
+The first real-task attempt stopped before candidate publication at1,732,033
+observed tokens against the undersized1,500,000 profile budget. A separate v2
+namespace with upfront10,000,000 ceiling passed source CI and installed-file
+verification. It passed plan review after native re-plan, then the executor
+failed to return the complete file payload. Native high fixer ran, but repeated
+model HTTP503 calls ended in a turn deadline. Controller RemoteError recovery
+exhausted its3 automatic restarts and native run_e6faa31defb84bacb70bd9422e3af83f
+failed with exit75. No commit/PR, manual candidate repair/import, tick/resume,
+pdf-review invocation or merge. Two task starts total; one-start-to-green is
+NOT accepted. Preserve both namespaces and receipts; do not silently relabel
+this as success. Terminal report: reports/dev-pdf-15606-pilot.json.
+PDF-16318 deferred; PDF-16414 remains the next code-only test (see above).
+
+## PDF-16414 DEV pilot: PR895, review permission pending (2026-12-01)
+
+Canonical repository pdffiller/pdffiller-ai-assistant, code-only owner scope;
+manual live UI verification remains with the owner. Native v3 run
+run_2e145fc9bbd340e79d7292d2c75c9261/root f922a5ee-bb0e-41ec-9f62-85dda97974a8
+created https://github.com/pdffiller/pdffiller-ai-assistant/pull/895 at
+4d4c57d6a8833cb1df7c820177efc7201e0b9ec3. One v3 start, five role sessions,
+one commit, zero fixer cycles and zero host candidate edits/imports or remote
+resume/tick/finalize. Both allowed paths only. Actual red4/green7 regression,
+all configured validation, independent review and all code CI passed.
+The only failed gate is pdf-review; per-PR approval was requested asynchronously,
+NOT received and NOT inferred. Do not run that skill/command until explicit grant.
+The original controller is waiting within its1800-second CI/external-action window.
+No merge, auto-merge is null, all44 automations remain paused. No agents active;
+the manual controller run itself remains active. Evidence:
+reports/dev-pdf-16414-pilot.json and .local/pdf-16414-v3/pending-review-proof.json.
+
+Total PDF16414 starts across versions:3, not1. V1 exposed missing setup argv in
+non-validation packets; V2 failed during checkpoint/API HTTP503 and immediate
+restart exhaustion. Both failed before candidate publication. Their immutable
+receipts remain under .local/pdf-16414/ and .local/pdf-16414-v2/.
+Fixes: stage packets carry admitted commands; v3 deterministic checkout executes
+setup for implementation/fixing, gives execution_path and checks its receipt.
+Supervisor pauses5/15/30s before bounded restarts. Registry proxy config includes
+trusted userconfig and both default-port auth spellings; networkConcurrency4
+passed2629 dependencies/all2703 supply-chain checks without changing lock/policy.
+Source39e6edf38fb17b8c74d4b27fbde0384b7243bb22 passed449 source CI tests.
+V3 installation ins_5b0ce2a7614b48adb9a2ca9073a5dd53, controller
+ aut_bd29ef81056949a3af26c423436c3dab v2, store aut_52092bc2049e44739f6cdc8c9f292220;
+shared pinned broker aut_fd12e10e4c5543f5bcc3740092dee176 unchanged.
+Observer .local/pdf-16414-v3/run.py only GETs when its start receipt exists;
+never delete/recreate that receipt or submit a replacement task. It retries GET
+transport/503 failures without retrying mutations. Approval, if granted, belongs
+to PR895; keep the head stable until code CI is green before spending one review.
+
+
+## Return to core DEV pipeline: external review handoff (2026-12-01)
+
+Owner redirected work from PR895 to the Collegium pipeline. PR895 remains unchanged
+and unmerged; its single authorized pdf-review completed with three undecided minor
+findings (see reports/dev-pdf-16414-pilot.json), no second round is authorized.
+The original controller ended blocked on the external gate; earlier waiting/permission
+notes above are historical, not current state.
+
+Implemented review-findings manual ticket operation, remote operator routing,
+independent controls and bounded native recovery. Selection is bound to the reviewed
+head/report digest/allowed paths and enters the same-PR fixer/validation/review loop.
+Existing cumulative budgets and original started_at remain; an explicit handoff records
+one bounded manual deadline, exact repeat is idempotent. Local16 tests and source
+CI452 tests passed at b47dfaf65b3c40f7a14c64f70c73ca68d470bf10. Installed code-only
+update into isolated DEV review-gates installation ins_6074b76991004c1bb3d042bb1ae11ca3;
+settings, broker/store digests and workers unchanged. All44 automations paused.
+Service run_71661798af0e4b10b2681731cc27d47a is running; live acceptance remains
+unconfirmed until reports/dev-external-review-handoff.json records actual evidence.
+No merge, real-pilot edit, new pdf-review, effort experiment or PROD mutation.
+
+
+### External review handoff live acceptance completed (2026-12-01)
+
+Source56dbf61b65340556e606e6a84dc2f9a75057eb26 / CI46663841669 passed452 tests.
+Main and isolated service DEV bundles updated code-only and actual files verified.
+Service PR24/root d94327dc-82a4-4c68-bda1-c867cd38132f completed selected external
+review repair via native run_8783df798e7e40e7848215d910aa93ed. Initial native run
+run_71661798af0e4b10b2681731cc27d47a correctly ended blocked on service-review.
+Initial automatic EOF fix accounts for cycle1; one selected external repair gives
+cycle2 and3 total commits. Head8eda7b5936fa3d861fe2e6d5901d485e87496ab8 has
+green quality/service-review, fresh passing validation/independent review and
+ready_for_acceptance. Repeat run_ee3c5af8466f4ce0a7d9b293c5138ffb created no new
+workers, commits or PR; tokens/head/root/cycle unchanged. All44 automations paused;
+all three manual native runs ended, repair workers idle. No merge or PR895 edit.
+Report: reports/dev-external-review-handoff.json. Initial report above is superseded
+by this live result. Follow-up: add formatter to fresh service validation profiles;
+epic-wide external selection is not part of this first ticket operation.
