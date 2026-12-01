@@ -1,0 +1,102 @@
+import contextlib
+import io
+import json
+import tempfile
+import unittest
+from pathlib import Path
+
+from collegium_pipeline.ci import inspect_ci
+from collegium_pipeline.config import config_digest, load_config
+from collegium_pipeline.domain import PolicyError, Task
+from collegium_pipeline.manual_delivery import drive
+
+HEAD = "a" * 40
+
+
+class ExternalCheckTests(unittest.TestCase):
+    def test_build_repairs_and_external_actions_are_distinct(self):
+        build = {
+            "name": "build",
+            "id": 1,
+            "head_sha": HEAD,
+            "status": "completed",
+            "conclusion": "success",
+        }
+        review = {"context": "pdf-review", "id": 2, "sha": HEAD, "state": "failure"}
+        for state in (None, "failure", "pending", "success"):
+            statuses = [] if state is None else [{**review, "state": state}]
+            result = inspect_ci(
+                [build],
+                statuses,
+                head=HEAD,
+                required=["build", "pdf-review"],
+                external_action_checks=["pdf-review"],
+            )
+            self.assertEqual(result["state"], "green" if state == "success" else "blocked")
+            self.assertEqual(result["failures"], [])
+        result = inspect_ci(
+            [{**build, "conclusion": "failure"}],
+            [review],
+            head=HEAD,
+            required=["build", "pdf-review"],
+            external_action_checks=["pdf-review"],
+        )
+        self.assertEqual(result["state"], "red")
+        self.assertEqual([f["name"] for f in result["failures"]], ["build"])
+
+    def test_repeated_manual_start_rechecks_original_pr_without_new_work(self):
+        from test_delivery import DeliveryTests
+
+        f = DeliveryTests()
+        f.setUp()
+        self.addCleanup(f.tearDown)
+        f.config.update(
+            required_checks=["test", "pdf-review"], external_action_checks=["pdf-review"]
+        )
+        f.run = f.journal.admit(
+            Task("text", "external-gate", "owner/repo", "External gate", "One reviewed PR"),
+            config_digest(f.config),
+        )
+        f.github.ci = "success"
+        original = f.github.pr_evidence
+        gate = {"state": "failure"}
+
+        def evidence(number):
+            pr, checks, _ = original(number)
+            return (
+                pr,
+                checks,
+                [{"context": "pdf-review", "id": 1, "sha": pr["head"]["sha"], **gate}],
+            )
+
+        f.github.pr_evidence = evidence
+        with contextlib.redirect_stdout(io.StringIO()):
+            blocked = drive(f.driver, f.journal, f.run, pause=lambda _: None)
+        self.assertEqual(blocked["state"], "blocked")
+        self.assertEqual(blocked["cycle"], 0)
+        self.assertEqual(blocked["ci"]["external_actions"], ["pdf-review"])
+        self.assertIn("pdf-review", blocked["reason"])
+        writes, sessions = list(f.github.writes), len(f.http.sessions)
+        gate["state"] = "success"
+        with contextlib.redirect_stdout(io.StringIO()):
+            accepted = drive(f.driver, f.journal, f.run, pause=lambda _: None)
+        self.assertEqual(accepted["state"], "ready_for_acceptance")
+        self.assertEqual(accepted["run_id"], blocked["run_id"])
+        self.assertEqual(accepted["head"], blocked["head"])
+        self.assertEqual(accepted["pr"], blocked["pr"])
+        self.assertEqual(f.github.writes, writes)
+        self.assertEqual(len(f.http.sessions), sessions)
+
+    def test_external_gate_policy_cannot_omit_acceptance_or_duplicate_checks(self):
+        root = Path(__file__).resolve().parents[1]
+        config = json.loads((root / "config/pilot.json").read_text())
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "settings.json"
+            path.write_text(
+                json.dumps({**config, "external_action_checks": config["required_checks"]})
+            )
+            load_config(path)
+            for value in ("pdf-review", ["unrequired"], config["required_checks"] * 2):
+                path.write_text(json.dumps({**config, "external_action_checks": value}))
+                with self.assertRaises(PolicyError):
+                    load_config(path)

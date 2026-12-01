@@ -1602,3 +1602,89 @@ remains false; operator maintenance/import/resumes were needed. All27 automation
 paused; allworkers/native runs closed; NPM_TOKEN stillproxy; no merge, direct Jira
 write, PROD change or effort campaign. Current report:
 reports/dev-pdf-16316-pilot-verification.json; docs/DEV-PDF-16316-READINESS.md.
+
+
+## PDF-16316 — authorized pdf-review closeout (2026-12-01)
+
+PR1611 in pdffiller/qa-pdffiller-tests remains OPEN/DRAFT, unmerged at
+`d2cc2510df286e15eb1dc00e07acc28f1669117b`. Exactly one authorized pdf-review
+ran against `c7b798bd` (five Codex sources, nine lenses, no degradation). All25
+confirmed findings were applied by the operator in d2cc2510. Installed DEV
+checker run_bbcc5fb7f111485c9f579b6d1fe7b0c8 passed frozen install, ci:static,
+52 Node tests and declaration validation on the exact candidate. GitHub build
+46594431277 and pdf-review status both succeeded; gate CI token rate limit
+recovered at 07:12:25 UTC after gate-only retries. No second review, skip label,
+manual success status or merge. Calibration escalation for tsconfig.json remains.
+All27 automations remain paused with no running native jobs. NPM_TOKEN stays
+proxy; no secret values were read. Native delivery history remains c7b798bd;
+one-start autonomous acceptance remains false. See docs/DEV-PDF-16316-READINESS.md
+and reports/dev-pdf-16316-pilot-verification.json for operator/native separation.
+
+
+## PDF-16317 — DEV intake, no duplicate admission (2026-12-01)
+
+Jira797630/PDF-16317 is already On Review and implemented in open PR1607,
+head4686540b7518edfd9d2090bd3467c11dcd60a1b7, based on PDF-16316 PR1604
+(head9325c7104a356b8cf8acd3dec83520480d2f47c2). Build and the existing
+pdf-review status pass. No pdf-review was run in this intake. This stack is
+separate from Collegium PR1611; both PDF-16316 implementations remain unmerged.
+The plan also inherits tsconfig.mcp.json from PR1604, absent in PR1611.
+GitHub owner push and installed DEV GitHub App contributor access are confirmed.
+The exact four plan paths match PR1607, but none is admitted by the current
+PDF-16316 controller/broker. A disabled proposal is saved at
+.planning/DEV-PDF-16317-PROFILE.json; nothing was installed or enabled.
+No new start, worker, commit, PR, Jira write or merge. All27 automations remain
+paused with no active native runs. This is not a one-start pilot success.
+See reports/dev-pdf-16317-readiness.json and .local/pdf-16317/ for receipts.
+
+
+## Existing PDF-16317 connected on DEV (2026-12-01)
+
+An external process merged PR1604 at6a08a2d and PR1607 atcc0b95a during
+reconciliation. Canonical integration is the epic branch; no target merge was
+performed here. Installed QA controller now supports explicit read-only
+adopt-pr/adopted-status bindings. Source b4435dafeeb0a173a3766c8abd5a12a1681cbe9f
+passed CI46601747138 and440 tests. Both native operations succeeded and retained
+admission677dadab-1764-4138-ae34-80f889aa752d with the same binding digest, zero
+workers and no implementation replay or PR creation. Original API-field failure
+is retained; the final path proves squash ancestry and exact merged file bytes
+without depending on removed REST2026-03-10 merge_commit_sha. All27 automations
+remain paused with no running native jobs; no effort campaign or secret read.
+PR1611 remains open/draft and conflicting. Its full alternative should not be
+merged wholesale or called redundant: target reproduction still confirms census
+readiness without reservation validation and unsafe provenance acceptance.
+See reports/dev-pdf-16317-reconciliation.json and
+reports/dev-pdf-16316-reconciliation.json.
+
+
+## PDF-16316 safeguards port — PR1613 (2026-12-01)
+
+Operator port to integrated epic schema: head4a8247f950556fa9d8cae5e3ab0ee8f6b86d3528,
+basecc0b95a2c1e9a254a082a7e44b842056a1094156. Four files only; readiness uses
+active reservations and recorded approval, provenance sanitation covers all
+three JSON data sets. Static gate, declaration gate and15 registry tests pass;
+GitHub build46604000506 passes. Native pipeline automation was not used for
+this operator repair; one-start acceptance remains unconfirmed.
+Repository pdf-review is missing its new-PR result. Global AGENTS.md requires
+explicit permission for each pdf-review invocation; approval has been requested
+for one run on PR1613. No pdf-review run or merge occurred. PR1611 remains open
+until the replacement is fully green, then close as superseded per owner request.
+All27 automations remain paused. Report: reports/dev-reservation-provenance-port.json.
+
+
+## PR1613 closeout and return to core delivery (2026-12-01)
+
+One authorized pdf-review on4a8247f95 returned all5 sources and13 findings
+(4 major/9 minor, including duplicate collision reports). All13 were applied
+in76a28eaff3b0ddd5365f674482c65e2e2a3a84eb. Node24 static gate,18 registry
+tests and declaration gate pass. Stock review log publication and GitHub
+pdf-review status pass; build46606996905 and current gate46607161745 succeed.
+The earlier gate job was superseded/cancelled, not bypassed. PR1611 is CLOSED
+as superseded at08:29:13Z, mergedAt=null; PR1613 stays open/draft/unmerged.
+No second review was run. See reports/dev-reservation-provenance-port.json.
+
+Core follow-up uses shipyard bench: explicit external_action_checks distinguish
+permission-bound review from code failures. Re-observation retains the original
+reviewed candidate/PR without repeating workers. Existing frozen profiles stay
+unchanged. One-start real-task acceptance is still false; no effort campaign,
+product Jira write or automation resume. Plan: DEV-REPOSITORY-GATES-PLAN.md.

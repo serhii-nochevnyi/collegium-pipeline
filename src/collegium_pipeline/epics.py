@@ -368,7 +368,11 @@ class Epics:
         checks, statuses = commit_evidence(github, delivery["head"])
         if (
             inspect_ci(
-                checks, statuses, head=delivery["head"], required=self.config["required_checks"]
+                checks,
+                statuses,
+                head=delivery["head"],
+                required=self.config["required_checks"],
+                external_action_checks=self.config.get("external_action_checks", []),
             )["state"]
             != "green"
         ):
@@ -755,7 +759,13 @@ class Epics:
         if doc["review"]["session_id"] == doc["validation"]["session_id"]:
             raise PolicyError("Epic integration review is not independent")
         checks, statuses = commit_evidence(github, head)
-        ci = inspect_ci(checks, statuses, head=head, required=self.config["required_checks"])
+        ci = inspect_ci(
+            checks,
+            statuses,
+            head=head,
+            required=self.config["required_checks"],
+            external_action_checks=self.config.get("external_action_checks", []),
+        )
         if github.ref(self.config["base_branch"]) != head:
             doc.update(state="blocked", reason="Base moved while collecting integration evidence")
             self.settle(root, doc)
@@ -763,6 +773,7 @@ class Epics:
         doc["integration_ci"] = {
             "head": head,
             "state": ci["state"],
+            **({"external_actions": ci["external_actions"]} if ci.get("external_actions") else {}),
             "evidence": self.artifacts.put({"checks": checks, "statuses": statuses}),
         }
         now = self.clock() if self.clock else time.time()

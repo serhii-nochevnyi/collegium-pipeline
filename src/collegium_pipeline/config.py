@@ -20,6 +20,7 @@ FIELDS = {
     "repository_id",
     "base_branch",
     "required_checks",
+    "external_action_checks",
     "workers",
     "execution_enabled",
     "max_cost_usd",
@@ -129,6 +130,13 @@ def load_config(path: str | Path) -> dict:
         or any(not isinstance(c, str) or not c for c in checks)
     ):
         raise PolicyError("An explicit nonempty CI check list is required")
+    external = config.get("external_action_checks", [])
+    if (
+        not isinstance(external, list)
+        or any(not isinstance(c, str) or c not in checks for c in external)
+        or len(external) != len(set(external))
+    ):
+        raise PolicyError("External action checks must be unique required CI checks")
     if type(config.get("max_repair_attempts")) is not int or config["max_repair_attempts"] < 0:
         raise PolicyError("Invalid repair limit")
     limit = config.get("max_cost_usd")

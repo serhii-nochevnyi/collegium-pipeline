@@ -6,7 +6,7 @@ from .domain import digest
 from .quality import verify_checks
 
 
-def inspect_ci(checks, statuses, *, head, required):
+def inspect_ci(checks, statuses, *, head, required, external_action_checks=()):
     try:
         verify_checks(checks, statuses, head=head, required=required)
         return {"state": "green", "failures": [], "fingerprint": None}
@@ -21,11 +21,17 @@ def inspect_ci(checks, statuses, *, head, required):
     for row in statuses:
         if row.get("id", 0) > legacy.get(row["context"], {}).get("id", -1):
             legacy[row["context"]] = row
-    failures, waiting, blocked = [], False, False
+    failures, waiting, blocked, external = [], False, False, []
     for name in required:
         matching = [r for (n, _), r in latest.items() if n == name]
         if name in legacy:
             matching.append(legacy[name])
+        if name in external_action_checks:
+            try:
+                verify_checks(checks, statuses, head=head, required=[name])
+            except ValueError:
+                external.append(name)
+            continue
         if not matching:
             waiting = True
         for row in matching:
@@ -54,6 +60,8 @@ def inspect_ci(checks, statuses, *, head, required):
         state = "blocked"
     elif waiting:
         state = "waiting"
+    elif not failures and external:
+        state = "blocked"
     else:
         state = "red"
 
@@ -73,4 +81,5 @@ def inspect_ci(checks, statuses, *, head, required):
         "state": state,
         "failures": failures,
         "fingerprint": digest(signature) if failures else None,
+        **({"external_actions": external} if external else {}),
     }

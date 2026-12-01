@@ -20,6 +20,9 @@ def drive(driver, journal, root, *, control=None, pause=time.sleep, clock=time.m
         from .ticket_cloud import paused, status
 
         current = status(journal, root, driver.config)
+        if previous is None and (current.get("ci") or {}).get("external_actions"):
+            driver.retry_external_checks(root)
+            current = status(journal, root, driver.config)
         from .shutdown import requested
         from .shutdown import run as shutdown
 

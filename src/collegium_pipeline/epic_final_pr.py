@@ -37,7 +37,13 @@ def publish(engine, root, policy):
             raise PolicyError("Final PR child merge evidence is no longer satisfied")
     checks, statuses = commit_evidence(original, head)
     if (
-        inspect_ci(checks, statuses, head=head, required=engine.config["required_checks"])["state"]
+        inspect_ci(
+            checks,
+            statuses,
+            head=head,
+            required=engine.config["required_checks"],
+            external_action_checks=engine.config.get("external_action_checks", []),
+        )["state"]
         != "green"
     ):
         raise PolicyError("Combined head is not currently green")
@@ -144,10 +150,18 @@ def publish(engine, root, policy):
         and r.get("event") == "pull_request"
         and any(p.get("number") == pr["number"] for p in r.get("pull_requests", []))
     ]
-    checks, _ = commit_evidence(github, head)
+    checks, statuses = commit_evidence(github, head)
     suites = {r["check_suite_id"] for r in runs}
     selected = [c for c in checks if c.get("check_suite", {}).get("id") in suites]
-    ci = inspect_ci(selected, [], head=head, required=config["required_checks"])
+    external = config.get("external_action_checks", [])
+    statuses = [s for s in statuses if s["context"] in external]
+    ci = inspect_ci(
+        selected,
+        statuses,
+        head=head,
+        required=config["required_checks"],
+        external_action_checks=external,
+    )
     latest = github.read("/pulls/" + str(pr["number"]))
     if (
         latest["head"]["sha"] != head
@@ -169,7 +183,10 @@ def publish(engine, root, policy):
         ci={
             "head": head,
             "state": ci["state"],
-            "evidence": engine.artifacts.put({"runs": runs, "checks": selected}),
+            **({"external_actions": ci["external_actions"]} if ci.get("external_actions") else {}),
+            "evidence": engine.artifacts.put(
+                {"runs": runs, "checks": selected, "statuses": statuses}
+            ),
         },
     )
     doc.update(

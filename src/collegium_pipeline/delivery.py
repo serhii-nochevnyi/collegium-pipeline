@@ -423,6 +423,31 @@ class Delivery:
         )
         return result
 
+    def retry_external_checks(self, run_id):
+        """Re-observe a permission-bound gate on the original reviewed candidate."""
+        from .shutdown import requested
+
+        if requested(self.journal, run_id):
+            return
+        if self.journal.get(run_id)["config_digest"] != config_digest(self.config):
+            raise PolicyError("External check retry configuration differs")
+        doc = self._load(run_id)
+        if not doc or doc["state"] != "blocked":
+            return
+        if not (doc.get("reason") or "").startswith("External CI action required: "):
+            return
+        external = (doc.get("feedback") or {}).get("external_actions", [])
+        if not external or set(external) - set(self.config.get("external_action_checks", [])):
+            return
+        if not doc.get("pr") or any(
+            not doc.get(stage) or doc[stage]["revision"]["head"] != doc["head"]
+            for stage in ("validation", "review")
+        ):
+            raise PolicyError("External check retry requires the original reviewed PR")
+        doc.update(state="waiting_ci", reason=None, ci_started_at=self.clock())
+        self.journal.record(run_id, "external_checks_reobserved", {"head": doc["head"]})
+        self._save(run_id, doc)
+
     def retry_failed_execution(self, run_id):
         """Owner resume may retry only a terminal, unpublished empty implementation."""
         doc = self._load(run_id)
@@ -764,7 +789,13 @@ class Delivery:
             pr, checks, statuses = self.github.pr_evidence(doc["pr"]["number"])
             if pr["head"]["sha"] != doc["head"] or pr["base"]["sha"] != doc["base"]:
                 raise PolicyError("PR changed during CI observation")
-            ci = inspect_ci(checks, statuses, head=doc["head"], required=config["required_checks"])
+            ci = inspect_ci(
+                checks,
+                statuses,
+                head=doc["head"],
+                required=config["required_checks"],
+                external_action_checks=config.get("external_action_checks", []),
+            )
             self.journal.record(
                 run_id,
                 "ci_observed",
@@ -774,6 +805,11 @@ class Delivery:
                     ),
                     "state": ci["state"],
                     "head": doc["head"],
+                    **(
+                        {"external_actions": ci["external_actions"]}
+                        if ci.get("external_actions")
+                        else {}
+                    ),
                 },
             )
             if ci["state"] == "green":
@@ -828,7 +864,9 @@ class Delivery:
             elif ci["state"] == "blocked":
                 doc.update(
                     state="blocked",
-                    reason="CI skipped, cancelled, stale or awaiting external action",
+                    reason="External CI action required: " + ", ".join(ci["external_actions"])
+                    if ci.get("external_actions")
+                    else "CI skipped, cancelled, stale or awaiting external action",
                     feedback=ci,
                 )
             if doc["state"] == "waiting_ci" and self.clock() - doc["ci_started_at"] > config.get(
