@@ -81,7 +81,12 @@ class ExistingPrTests(unittest.TestCase):
                 if "/git/commits/" in path:
                     return {
                         "tree": {"sha": sha},
-                        "parents": [{"sha": ("c" if sha == "d" * 40 else "b") * 40}],
+                        "parents": [
+                            {
+                                "sha": ("c" if sha == "d" * 40 else "f" if sha == "a" * 40 else "b")
+                                * 40
+                            }
+                        ],
                     }
                 if "/git/trees/" in path:
                     return {

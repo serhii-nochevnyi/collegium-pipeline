@@ -78,9 +78,8 @@ def observe(config, journal, github_factory, policy, ticket, *, adopt):
         or pr["base"]["sha"] != binding["merge_parent"]
     ):
         raise PolicyError("Existing PR identity or dependency changed")
-    head = github.read("/git/commits/" + binding["head"])
-    if [p["sha"] for p in head["parents"]] != [binding["implementation_base"]]:
-        raise PolicyError("Existing PR is not the pinned single implementation commit")
+    if not contains(github, binding["head"], binding["implementation_base"]):
+        raise PolicyError("Existing PR does not descend from its pinned implementation base")
     before, after = tree(github, binding["implementation_base"]), tree(github, binding["head"])
     changed = sorted(p for p in before.keys() | after.keys() if before.get(p) != after.get(p))
     if changed != sorted(binding["allowed_paths"]) or any(
