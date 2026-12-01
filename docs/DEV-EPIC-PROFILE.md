@@ -62,3 +62,40 @@ remaining dependencies queued. This is an explicit operator boundary, not a gree
 final PR or permission to merge. Resume re-observes the same graph and existing
 child PRs. Native integration bootstrap, signed merge authority and actual combined
 CI remain separate unfinished work in DEV-GENERIC-EPIC-EXECUTION-PLAN.md.
+
+## Native integration capability (explicit opt-in)
+
+The `epic-delivery/v2` definition in `config/dev/epic-native.json`, when present,
+selects `--profile epic-native`. It inherits working-artifacts and adds a separately
+pinned integration App broker. Existing v1 and epic-execution admissions keep their
+original configuration and external-reviewed merge policy. The main bundle does
+not enable this profile merely because the implementation exists.
+
+The v2 broker binds the accepted graph, child identities, configuration, target,
+policy and semantic action. New writes require the exact current attempt of the
+person-started paused DEV controller. Signed read proofs cannot be promoted to
+writes. Bootstrap happens after durable admission; an unowned seed is adopted only
+through the checkpointed write path. Unknown outcomes are observed without replay;
+if seed ownership itself is lost, the controller conservatively holds rather than
+inferring an acquired lease from a ref that happens to equal the target.
+
+Ready children integrate serially after their independent validation/review and
+provider-pinned CI. A stale sibling refreshes only its graph-owned child branch,
+preserves accepted candidate bytes and modes, and repeats validation/review/CI on
+the new revision without consuming a code-repair attempt. Dependencies still
+require actual merged lifecycle and Git ancestry. Integration never grants a
+merge or push to the final/default branch.
+
+A separate graph-owned draft CI probe opens after the first child integration.
+Only its own current-head workflow suites from the pinned providers satisfy
+combined CI. Final publication still requires independent combined quality,
+frozen-base scope checks and the final PR's own current-head CI. The controller
+then closes only its exact unmerged probe; a long start returns ready only after
+that closure is durable. Interrupted closure preserves the closed receipt instead
+of replaying the cached open result. The final PR remains unmerged for owner review.
+
+Repeated legacy settings are transported in a bounded lossless XZ/Base85 envelope;
+raw source mirrors and configuration digests remain unchanged. The installed
+operator checks the same effective settings. Every automation remains paused.
+Live native integration acceptance is tracked separately in
+`.planning/DEV-NATIVE-INTEGRATION-WIRING-PLAN.md`; source tests are not a live proof.

@@ -185,6 +185,14 @@ class Capacity:
             self.db.execute("UPDATE ticket_claims SET state='released' WHERE run_id=?", (root,))
             return True
 
+    def revalidate(self, root, epic):
+        """Keep the same claim/queue identity while a refreshed PR gets fresh quality."""
+        with self.journal.transaction():
+            row = self.get(root)
+            if not row or row["epic"] != epic or row["state"] != "awaiting_merge":
+                raise PolicyError("Only the owning epic may revalidate its accepted child")
+            self.db.execute("UPDATE ticket_claims SET state='waiting' WHERE run_id=?", (root,))
+
     def hold_ready(self, root):
         with self.journal.transaction():
             if self.unresolved(root):

@@ -82,9 +82,20 @@ def binding_matches(row, code, config):
 
 
 class ScriptTransport:
-    def __init__(self, config, http, journal, run_id, *, clock=time.monotonic, pause=time.sleep):
+    def __init__(
+        self,
+        config,
+        http,
+        journal,
+        run_id,
+        *,
+        clock=time.monotonic,
+        pause=time.sleep,
+        control_key=False,
+    ):
         self.config, self.http, self.journal, self.run_id = config, http, journal, run_id
         self.clock, self.pause = clock, pause
+        self.control_key = control_key
         self.binding = config["native_broker"]
         self.path = "/api/automations/" + self.binding["automation_id"]
 
@@ -109,7 +120,11 @@ class ScriptTransport:
             or target.get("kind") != "script"
             or target.get("repositories") != expected
             or target.get("secrets", [])
-            != (["project/PIPELINE_CONTROL_KEY"] if self.config.get("epic_service_test") else [])
+            != (
+                ["project/PIPELINE_CONTROL_KEY"]
+                if self.control_key or self.config.get("epic_service_test")
+                else []
+            )
             or any(target.get(k) for k in ("variables", "mcp_servers"))
         ):
             raise PolicyError("Native broker scope differs from its admitted project/repository")

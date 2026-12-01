@@ -54,17 +54,55 @@ def binding_digest(row, code):
     )
 
 
+def binding_matches(row, code, config):
+    """Allow only the exact draft-only correction under its original frozen pin."""
+    approved = config["native_broker"]["approved_digest"]
+    if binding_digest(row, code) == approved:
+        return True
+    if not config.get("pr_draft"):
+        return False
+    files = dict(code["current"]["files"])
+    scripts = [p for p in files if p.endswith("/native_github_broker.py")]
+    scopes = [p for p in files if p.endswith("/broker_scope.json")]
+    if len(scripts) != 1 or len(scopes) != 1:
+        return False
+    script, scope = scripts[0], scopes[0]
+    needle = '        draft = scope.get("pr_draft", False)\n'
+    check = 'or payload.get("draft") is not draft:'
+    if files[script].count(needle) != 1 or files[script].count(check) != 1:
+        return False
+    files[script] = (
+        files[script].replace(needle, "").replace(check, 'or payload.get("draft") is not False:')
+    )
+    value = json.loads(files[scope])
+    if value.pop("pr_draft", None) is not True:
+        return False
+    files[scope] = json.dumps(value, sort_keys=True)
+    return binding_digest(row, {"current": {"files": files}}) == approved
+
+
 class ScriptTransport:
-    def __init__(self, config, http, journal, run_id, *, clock=time.monotonic, pause=time.sleep):
+    def __init__(
+        self,
+        config,
+        http,
+        journal,
+        run_id,
+        *,
+        clock=time.monotonic,
+        pause=time.sleep,
+        control_key=False,
+    ):
         self.config, self.http, self.journal, self.run_id = config, http, journal, run_id
         self.clock, self.pause = clock, pause
+        self.control_key = control_key
         self.binding = config["native_broker"]
         self.path = "/api/automations/" + self.binding["automation_id"]
 
     def scope(self):
         row, _ = self.http.request("GET", self.path)
         code, _ = self.http.request("GET", self.path + "/code")
-        if binding_digest(row, code) != self.binding["approved_digest"]:
+        if not binding_matches(row, code, self.config):
             raise PolicyError("Native broker configuration/code changed")
         expected = [
             {
@@ -82,7 +120,11 @@ class ScriptTransport:
             or target.get("kind") != "script"
             or target.get("repositories") != expected
             or target.get("secrets", [])
-            != (["project/PIPELINE_CONTROL_KEY"] if self.config.get("epic_service_test") else [])
+            != (
+                ["project/PIPELINE_CONTROL_KEY"]
+                if self.control_key or self.config.get("epic_service_test")
+                else []
+            )
             or any(target.get(k) for k in ("variables", "mcp_servers"))
         ):
             raise PolicyError("Native broker scope differs from its admitted project/repository")
@@ -94,7 +136,10 @@ class ScriptTransport:
         if len(scope_files) != 1:
             raise PolicyError("Native broker needs one unambiguous pinned scope file")
         scope = json.loads(code["current"]["files"][scope_files[0]])
-        if scope != {k: self.config[k] for k in ("repository", "base_branch", "allowed_paths")}:
+        expected_scope = {k: self.config[k] for k in ("repository", "base_branch", "allowed_paths")}
+        if self.config.get("pr_draft"):
+            expected_scope["pr_draft"] = True
+        if scope != expected_scope:
             raise PolicyError("Native broker path/branch policy differs")
         # Connection kind is checked through the authoritative project connection list.
         connections, _ = self.http.request(

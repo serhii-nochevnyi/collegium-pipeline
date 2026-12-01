@@ -50,6 +50,58 @@ def validate_integrations(integrations):
             raise PolicyError(f"MCP role {role} names an undeclared connection")
 
 
+def add_native_broker(config, spec, compiled, manifest, claims, write):
+    from collegium_pipeline.epic_profile import integration_policy
+
+    prefix = "epic-native-broker/"
+    files = {
+        prefix + "native_github_broker.py": (ROOT / "scripts/native_github_broker.py").read_text(),
+        prefix + "epic_integration_broker.py": (
+            ROOT / "scripts/epic_integration_broker.py"
+        ).read_text(),
+        prefix + "collegium_pipeline/__init__.py": '"""Pinned native integration support."""\n',
+        prefix + "collegium_pipeline/epic_integration_contract.py": (
+            ROOT / "src/collegium_pipeline/epic_integration_contract.py"
+        ).read_text(),
+        prefix + "collegium_pipeline/transport.py": (
+            ROOT / "src/collegium_pipeline/transport.py"
+        ).read_text(),
+        prefix + "broker_scope.json": json.dumps(
+            {k: compiled[k] for k in ("repository", "base_branch", "allowed_paths")}, sort_keys=True
+        ),
+        prefix + "integration_scope.json": json.dumps(integration_policy(compiled), sort_keys=True),
+    }
+    for path, text in files.items():
+        write(path, text)
+    name = f"pipeline-epic-integration-actions-{config['repository_id']}-v2"
+    manifest["automations"].append(
+        {
+            "name": name,
+            "start": "paused",
+            "schedule": "0 0 1 1 *",
+            "notify": "none",
+            "limits": {"attempt_seconds": 300},
+            "script": {
+                "executor": "aranarium",
+                "environment_ref": "custom",
+                "environment": "base",
+                "size": "small",
+                "command": "cd epic-native-broker && python3 epic_integration_broker.py",
+                "files": list(files),
+                "secrets": ["PIPELINE_CONTROL_KEY"],
+                "repositories": [
+                    {
+                        "url": "https://github.com/" + config["repository"],
+                        "connection": config["github_connection_id"],
+                        "access": "contributor",
+                    }
+                ],
+            },
+        }
+    )
+    claims["automation/" + name] = spec["integration_broker"]["automation_id"]
+
+
 def build(config_path, integrations_path, output=None, *, profiles_dir=None):
     config = load_config(config_path)
     profiles = (
@@ -366,6 +418,32 @@ def build(config_path, integrations_path, output=None, *, profiles_dir=None):
         )
         load_config(output / "controller/epic-execution-settings.json")
         script_files.append("controller/epic-execution.json")
+    native_spec = None
+    native_settings = None
+    native_path = profiles / "epic-native.json"
+    if native_path.exists():
+        from collegium_pipeline.epic_drive import settings as execution_settings
+
+        if not artifact_requested or not execution_path.exists():
+            raise PolicyError("Native integration requires artifact and execution parents")
+        native_spec = json.loads(native_path.read_text())
+        if native_spec.get("schema_version") != "epic-delivery/v2":
+            raise PolicyError("Only the explicit signed native epic profile may grant integration")
+        native_settings = execution_settings(
+            json.loads((output / "controller/working-artifacts-settings.json").read_text()),
+            native_spec,
+            json.loads(execution_path.read_text()),
+        )
+        write(
+            "controller/epic-native-settings.json",
+            json.dumps(native_settings, sort_keys=True, separators=(",", ":")),
+        )
+        load_config(output / "controller/epic-native-settings.json")
+        write(
+            "controller/epic-native.json",
+            json.dumps(native_spec, sort_keys=True, separators=(",", ":")),
+        )
+        script_files.append("controller/epic-native.json")
     working_epic_path = profiles / "working-epic-service.json"
     working_epic_spec = (
         json.loads(working_epic_path.read_text()) if working_epic_path.exists() else None
@@ -509,6 +587,22 @@ def build(config_path, integrations_path, output=None, *, profiles_dir=None):
         "controller/epic-settings.json",
         "controller/integrations.json",
     ]
+    from collegium_pipeline.profile_bundle import FILE as PROFILES_FILE
+    from collegium_pipeline.profile_bundle import NAMES, pack
+
+    packed_names = [
+        p
+        for p in script_files
+        if p.startswith("controller/") and p.removeprefix("controller/") in NAMES
+    ]
+    if packed_names:
+        write(
+            "controller/" + PROFILES_FILE,
+            pack({Path(p).name: (output / p).read_text() for p in packed_names}),
+        )
+        script_files = [p for p in script_files if p not in packed_names] + [
+            "controller/" + PROFILES_FILE
+        ]
     write("native_github_broker.py", (ROOT / "scripts/native_github_broker.py").read_text())
     data(
         "broker_scope.json", {k: config[k] for k in ("repository", "base_branch", "allowed_paths")}
@@ -1094,6 +1188,14 @@ def build(config_path, integrations_path, output=None, *, profiles_dir=None):
             config["recovery_store"]["owner"],
             "controller",
         )
+    if native_spec is not None:
+        add_native_broker(config, native_spec, native_settings, manifest, claims, write)
+    for automation in manifest["automations"]:
+        if (
+            "script" in automation
+            and sum((output / p).stat().st_size for p in automation["script"]["files"]) > 256000
+        ):
+            raise PolicyError("Complete installed script exceeds the platform code.files budget")
     data("lap.yaml", manifest)
     data("claims.json", claims)
     data(

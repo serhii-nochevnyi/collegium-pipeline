@@ -959,6 +959,10 @@ def main(event=None, *, root=None, environ=None, http=None):
     from collegium_pipeline.config import load_config
     from collegium_pipeline.domain import PolicyError
 
+    if (root / "profiles.b85").exists():
+        from collegium_pipeline.profile_bundle import materialize
+
+        materialize(root)
     config_path = root / "settings.json"
     config = load_config(config_path)
     if event is None:
@@ -969,7 +973,7 @@ def main(event=None, *, root=None, environ=None, http=None):
     if "profile" in event and not (
         event["profile"] == "working"
         and action in {"ticket", "epic", "deliver", "reconcile"}
-        or event["profile"] in {"epic-integration", "epic-execution"}
+        or event["profile"] in {"epic-integration", "epic-execution", "epic-native"}
         and action in {"epic", "reconcile"}
         or event["profile"] in ("service-quality", "working-quality", "working-artifacts")
         and action == "ticket"
@@ -1046,11 +1050,24 @@ def main(event=None, *, root=None, environ=None, http=None):
                 json.loads(integration_path.read_text()),
                 json.loads(execution_path.read_text()),
             )
+        native_path = root / "epic-native.json"
+        native_config = None
+        if native_path.exists():
+            from collegium_pipeline.epic_drive import settings as execution_settings
+
+            if artifacts_config is None or not execution_path.exists():
+                raise PolicyError("Native epic needs its artifact and execution parents")
+            native_config = execution_settings(
+                artifacts_config,
+                json.loads(native_path.read_text()),
+                json.loads(execution_path.read_text()),
+            )
         profiles = recovery_profiles(
             config,
             epic_config,
             *([integration_config] if integration_config else []),
             *([execution_config] if execution_config else []),
+            *([native_config] if native_config else []),
             *([working_config, working_service] if working_config else []),
             *([quality_config] if quality_config else []),
             *([working_quality] if working_quality else []),
@@ -1084,6 +1101,10 @@ def main(event=None, *, root=None, environ=None, http=None):
             if execution_config is None:
                 raise PolicyError("Long epic execution profile is not installed")
             config_path, config, epic_config = execution_path, execution_config, execution_config
+        if event.get("profile") == "epic-native":
+            if native_config is None:
+                raise PolicyError("Native integration profile is not installed")
+            config_path, config, epic_config = native_path, native_config, native_config
     if action == "shutdown-service":
         from collegium_pipeline.shutdown_service import run
         from collegium_pipeline.transport import JsonHttp

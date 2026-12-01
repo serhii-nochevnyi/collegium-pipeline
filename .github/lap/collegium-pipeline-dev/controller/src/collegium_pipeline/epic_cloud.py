@@ -173,11 +173,12 @@ def _dispatch(
         or set(event) != (fields[operation] | ({"profile"} if "profile" in event else set()))
         or (
             "profile" in event
-            and event["profile"] not in {"working", "epic-integration", "epic-execution"}
+            and event["profile"]
+            not in {"working", "epic-integration", "epic-execution", "epic-native"}
         )
     ):
         raise PolicyError("Unknown epic operation or event fields")
-    driving = event.get("profile") == "epic-execution" and operation in {
+    driving = event.get("profile") in {"epic-execution", "epic-native"} and operation in {
         "start",
         "start-jira",
         "resume",
@@ -337,6 +338,8 @@ def _dispatch(
                     http,
                     state / "artifacts",
                     final_policy=final_policy,
+                    native_identity=identity,
+                    control_key=key,
                 )
                 if operation in {"cancel", "drain"}:
                     from .decision_handoff import person_run
@@ -369,7 +372,11 @@ def _dispatch(
                         policy = publication_policy(
                             execution, event["run_id"], engine.load(event["run_id"])
                         )
-                    if not policy or event.get("profile") not in {"working", "epic-integration"}:
+                    if not policy or event.get("profile") not in {
+                        "working",
+                        "epic-integration",
+                        "epic-native",
+                    }:
                         raise PolicyError("Final PR requires its installed working policy")
                     person_run(http, identity, event)
                     result = publish(engine, event["run_id"], policy)

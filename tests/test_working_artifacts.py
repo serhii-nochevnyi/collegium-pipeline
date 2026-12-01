@@ -239,8 +239,14 @@ class WorkingArtifactsTests(unittest.TestCase):
             controller = next(
                 a for a in manifest["automations"] if a["name"] == "pipeline-controller"
             )
-            self.assertIn(
-                "controller/working-artifacts-settings.json", controller["script"]["files"]
+            from collegium_pipeline.profile_bundle import unpack
+
+            self.assertIn("controller/profiles.b85", controller["script"]["files"])
+            self.assertEqual(
+                unpack((target / "controller/profiles.b85").read_text())[
+                    "working-artifacts-settings.json"
+                ],
+                (target / "controller/working-artifacts-settings.json").read_text(),
             )
             entry = runpy.run_path(str(ROOT / "scripts/bundle_controller.py"))
             event = event_for("status", "ticket", root="root", profile="working-artifacts")
