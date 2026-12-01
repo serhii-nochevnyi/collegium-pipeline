@@ -77,6 +77,7 @@ The operator accepts those four payload fields through `--input`:
 
 ```sh
 python -m collegium_pipeline.operator review-findings --lane ticket \
+  --config config/dev/review-gates-service.json \
   --run-id ROOT --input selected-review.json --receipt review-repair.json
 ```
 
@@ -93,3 +94,10 @@ Local routing/state tests are implemented. Installed service acceptance is recor
 separately in `reports/dev-external-review-handoff.json`; do not infer a live pass
 from the local tests. No real pilot changes or additional pdf-review run are
 implied by installing this capability.
+
+An explicit `--config` selects the paused DEV project/controller and verifies its
+installed settings digest before submission. The receipt retains that controller.
+Default commands without `--config` keep their original main-project routing.
+If only external checks remain missing/pending at CI timeout, the task retains
+its external-action reason and may re-observe late success or accept selected
+findings on that same reviewed PR. A pending build remains a normal CI timeout.

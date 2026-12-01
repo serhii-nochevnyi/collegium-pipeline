@@ -874,9 +874,28 @@ class Delivery:
             if doc["state"] == "waiting_ci" and self.clock() - doc["ci_started_at"] > config.get(
                 "ci_timeout_seconds", 900
             ):
+                # A late owner/provider response must remain resumable on the
+                # reviewed PR; ordinary build timeouts still need inspection.
+                external_only = (
+                    ci.get("external_actions")
+                    and inspect_ci(
+                        checks,
+                        statuses,
+                        head=doc["head"],
+                        required=[
+                            name
+                            for name in config["required_checks"]
+                            if name not in config.get("external_action_checks", [])
+                        ],
+                    )["state"]
+                    == "green"
+                )
                 doc.update(
                     state="blocked",
-                    reason="CI deadline exceeded; pending/missing checks do not trigger fixes",
+                    reason="External CI action required: " + ", ".join(ci["external_actions"])
+                    if external_only
+                    else "CI deadline exceeded; pending/missing checks do not trigger fixes",
+                    feedback=ci,
                 )
         else:
             raise PolicyError("Unknown delivery state")

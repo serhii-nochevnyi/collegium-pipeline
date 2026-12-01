@@ -123,12 +123,31 @@ def save(path, value):
     path.write_text(json.dumps(value, indent=2) + "\n")
 
 
-def submit(http, path, lane, event):
+def submit(http, path, lane, event, *, config=None):
     # An existing receipt always means observe the original request. Never POST again.
     path.parent.mkdir(parents=True, exist_ok=True)
     owner = INVESTIGATE if lane == "investigate" else CONTROLLER
+    project = PROJECT
+    if config is not None:
+        from .config import config_digest
+        from .recovery import intended_execution
+
+        if lane not in {"ticket", "epic"} or config["server"] != DEV_SERVER:
+            raise PolicyError("Explicit delivery configuration must target DEV ticket/epic")
+        if config["execution_enabled"] or config["broker_enabled"]:
+            raise PolicyError("Remote operator needs a disabled installed profile")
+        owner, project = config["recovery_store"]["owner"], config["project_id"]
+        code, _ = http.request("GET", "/api/automations/" + owner + "/code")
+        settings = "controller/" + (
+            "working-settings.json" if event.get("profile") == "working" else "settings.json"
+        )
+        installed = json.loads(code["current"]["files"][settings])
+        if config_digest(intended_execution(installed)) != config_digest(
+            intended_execution(config)
+        ):
+            raise PolicyError("Explicit profile differs from installed controller settings")
     row, _ = http.request("GET", "/api/automations/" + owner)
-    if row["status"] != "paused" or row["project_id"] != PROJECT:
+    if row["status"] != "paused" or row["project_id"] != project:
         raise PolicyError("Manual operator requires its paused DEV project automation")
     if (
         lane == "ticket"
@@ -137,12 +156,12 @@ def submit(http, path, lane, event):
     ):
         mapping = Path(__file__).resolve().parents[2] / "config/dev/control-planes.json"
         bindings = json.loads(mapping.read_text()) if mapping.exists() else {}
-        binding = bindings.get(PROJECT)
+        binding = bindings.get(project)
         if not binding or binding["owner"] != owner:
             raise PolicyError("Running start needs an installed independent control channel")
         owner = binding["automation_id"]
         control, _ = http.request("GET", "/api/automations/" + owner)
-        if control["status"] != "paused" or control["project_id"] != PROJECT:
+        if control["status"] != "paused" or control["project_id"] != project:
             raise PolicyError("Independent control must remain paused in the same project")
         event = {
             "action": "delivery-control",
@@ -237,6 +256,7 @@ def main(argv=None):
     parser.add_argument("--profile", choices=["working"])
     parser.add_argument("--run-id")
     parser.add_argument("--source-id")
+    parser.add_argument("--config", type=Path, help="Pinned installed DEV delivery settings")
     parser.add_argument("--receipt", required=True, type=Path)
     parser.add_argument("--wait", type=int, choices=range(0, 46), default=0, metavar="0..45")
     args = parser.parse_args(argv)
@@ -254,7 +274,12 @@ def main(argv=None):
             profile=args.profile,
             source_id=args.source_id,
         )
-        record = submit(http, args.receipt, args.lane, event)
+        if args.config:
+            from .config import load_config
+
+            record = submit(http, args.receipt, args.lane, event, config=load_config(args.config))
+        else:
+            record = submit(http, args.receipt, args.lane, event)
     else:
         record = observe(http, args.receipt)
     end = time.monotonic() + args.wait

@@ -100,6 +100,42 @@ class ManualOperatorTests(unittest.TestCase):
             submit(http, receipt, "ticket", event)
         self.assertEqual(sum(c.args[0] == "POST" for c in http.request.call_args_list), 1)
 
+    def test_explicit_config_targets_pinned_service_controller_and_rejects_drift(self):
+        from collegium_pipeline.config import load_config
+
+        config = load_config("config/dev/review-gates-service.json")
+        owner = config["recovery_store"]["owner"]
+        http = Mock()
+        http.request.side_effect = [
+            ({"current": {"files": {"controller/settings.json": json.dumps(config)}}}, None),
+            ({"status": "paused", "project_id": config["project_id"]}, None),
+            ({"run": {"id": "run_service"}, "item": {"id": "item_service"}}, None),
+        ]
+        receipt = self.fixture.fixture.fixture.path / "service-receipt.json"
+        event = event_for(
+            "review-findings",
+            "ticket",
+            root="service-root",
+            payload={
+                "head": "a" * 40,
+                "check": "service-review",
+                "report": {},
+                "accepted_ids": ["r1"],
+            },
+        )
+        result = submit(http, receipt, "ticket", event, config=config)
+        self.assertEqual(result["automation_id"], owner)
+        self.assertEqual(http.request.call_args.args[1], "/api/automations/" + owner + "/run")
+        drift = {**config, "base_branch": "wrong"}
+        http.request.side_effect = None
+        http.request.return_value = (
+            {"current": {"files": {"controller/settings.json": json.dumps(drift)}}},
+            None,
+        )
+        with self.assertRaises(PolicyError):
+            submit(http, receipt.with_name("drift.json"), "ticket", event, config=config)
+        self.assertFalse(receipt.with_name("drift.json").exists())
+
     def test_start_dispatches_remote_loop_and_prepare_stays_admission_only(self):
         from collegium_pipeline.credentials import DEV_SERVER
 

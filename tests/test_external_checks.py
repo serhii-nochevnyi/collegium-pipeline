@@ -176,6 +176,99 @@ class ExternalCheckTests(unittest.TestCase):
         self.assertEqual(observations, ["failure", "failure", "success"])
         self.assertFalse(any(s["packet"]["stage"] == "fixing" for s in f.http.sessions.values()))
 
+    def test_late_external_checks_can_resume_or_accept_findings_after_ci_deadline(self):
+        from test_delivery import DeliveryTests
+
+        from collegium_pipeline.external_review import accept
+
+        for external_state, build_state, action in [
+            (None, "success", "resume"),
+            ("pending", "success", "repair"),
+            ("pending", "pending", "build_timeout"),
+        ]:
+            with self.subTest(external=external_state, build=build_state):
+                f = DeliveryTests()
+                f.setUp()
+                try:
+                    f.config.update(
+                        required_checks=["test", "service-review"],
+                        external_action_checks=["service-review"],
+                        ci_timeout_seconds=1,
+                        repair_pr_mode="keep_ready",
+                    )
+                    f.run = f.journal.admit(
+                        Task("text", "late-gate", "owner/repo", "Late review", "Same PR"),
+                        config_digest(f.config),
+                    )
+                    f.github.ci = "success"
+                    original = f.github.pr_evidence
+                    gate = {"state": external_state}
+
+                    def evidence(number, original=original, gate=gate):
+                        pr, checks, _ = original(number)
+                        statuses = (
+                            []
+                            if gate["state"] is None
+                            else [
+                                {
+                                    "context": "service-review",
+                                    "id": 1,
+                                    "sha": pr["head"]["sha"],
+                                    "state": gate["state"],
+                                }
+                            ]
+                        )
+                        return pr, checks, statuses
+
+                    f.github.pr_evidence = evidence
+                    before = f.until("waiting_ci")
+                    f.github.ci = build_state
+                    f.now += 2
+                    blocked = f.driver.step(f.run)
+                    self.assertEqual(blocked["state"], "blocked")
+                    if action == "build_timeout":
+                        self.assertTrue(blocked["reason"].startswith("CI deadline exceeded"))
+                        f.driver.retry_external_checks(f.run)
+                        self.assertEqual(f.driver._load(f.run)["state"], "blocked")
+                    elif action == "resume":
+                        self.assertEqual(
+                            blocked["feedback"]["external_actions"], ["service-review"]
+                        )
+                        writes, sessions = list(f.github.writes), len(f.http.sessions)
+                        gate["state"] = "success"
+                        with contextlib.redirect_stdout(io.StringIO()):
+                            result = drive(f.driver, f.journal, f.run, pause=lambda _: None)
+                        self.assertEqual(result["state"], "ready_for_acceptance")
+                        self.assertEqual(result["pr"], before["pr"])
+                        self.assertEqual(f.github.writes, writes)
+                        self.assertEqual(len(f.http.sessions), sessions)
+                    else:
+                        report = {
+                            "sources": {"expected": 1, "reported": 1, "degraded": []},
+                            "findings": [
+                                {
+                                    "id": "late-1",
+                                    "file": "src/app.py",
+                                    "title": "Fix",
+                                    "body": "Selected repair",
+                                    "fix": "Use existing API",
+                                }
+                            ],
+                        }
+                        self.assertTrue(
+                            accept(
+                                f.driver,
+                                f.run,
+                                head=before["head"],
+                                check="service-review",
+                                report=report,
+                                accepted_ids=["late-1"],
+                            )
+                        )
+                        self.assertEqual(f.driver._load(f.run)["state"], "fixing")
+                finally:
+                    f.tearDown()
+
     def test_external_gate_policy_cannot_omit_acceptance_or_duplicate_checks(self):
         root = Path(__file__).resolve().parents[1]
         config = json.loads((root / "config/pilot.json").read_text())
