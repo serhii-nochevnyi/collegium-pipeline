@@ -124,7 +124,7 @@ def build(output):
         "kind": "Bundle",
         "metadata": {
             "name": "collegium-pdf16414-dev",
-            "description": "DEV PDF-16414: Proposed ADR, one manual start to reviewed PR",
+            "description": "DEV PDF-16414: code-only metrics warning pilot",
         },
         "secrets": [{"name": "PIPELINE_CONTROL_KEY", "delivery": "env"}],
         "automations": automations,
