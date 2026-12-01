@@ -220,7 +220,7 @@ class WorkingArtifactsTests(unittest.TestCase):
             with zipfile.ZipFile(
                 io.BytesIO(
                     lzma.decompress(
-                        base64.b64decode((target / "controller/runtime.b64").read_bytes())
+                        base64.b85decode((target / "controller/runtime.b64").read_bytes())
                     )
                 )
             ) as archive:
