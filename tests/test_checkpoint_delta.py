@@ -255,3 +255,61 @@ class CheckpointDeltaTests(unittest.TestCase):
         self.assertLess(len(new), len(old) // 2)
         self.assertEqual(cc.unpack(old), value)
         self.assertEqual(cc.unpack(new), value)
+
+    def test_indexed_xz_store_reads_legacy_head_before_writing_xz(self):
+        self.client.scope()
+        self.client.optimized = False
+        self.client.high_compression = False
+        old = self.client.put(self.value, None)
+        self.assertEqual(old, cc.sha(cc.pack(self.value, legacy=True)))
+        upgraded = Checkpoints(self.rpc.config, self.rpc, self.rpc.key)
+        self.assertEqual(upgraded.get(), (old, self.value))
+        self.assertIn("read_delta", self.rpc.calls)
+        self.assertTrue(upgraded.high_compression)
+        changed = copy.deepcopy(self.value)
+        changed["identity"]["run_id"] = "after-xz-upgrade"
+        new = upgraded.put(changed, old)
+        self.assertEqual(new, cc.sha(cc.pack(changed)))
+        self.assertEqual(upgraded.head()["parent"], old)
+        self.assertEqual(upgraded.get(), (new, changed))
+
+    def test_exact_main_store_xz_upgrade_preserves_frozen_admission(self):
+        from collegium_pipeline.recovery import store_binding_matches
+
+        row = json.loads((ROOT / "tests/fixtures/dev-main-recovery-binding.json").read_text())
+        row["target"]["command"] = "cd main-recovery && python3 recovery_store.py"
+        owner = "aut_cd5c949c35584609b8b286ef01da9946"
+        approved = "078c52039c0eea66ebba21e977a5bc7be48a15c17da959125fdc86e517ae891d"
+        code = {
+            "current": {
+                "files": {
+                    "main-recovery/" + name: text
+                    for name, text in self.rpc.code["current"]["files"].items()
+                }
+            }
+        }
+        code["current"]["files"]["main-recovery/recovery_scope.json"] = json.dumps({"owner": owner})
+        self.assertEqual(
+            binding_digest(row, code),
+            "c6f861f00aaac0da1d47e755f461b6c6a07912bfaacff3c013e60948b37474c4",
+        )
+        self.assertTrue(store_binding_matches(row, code, approved))
+        self.rpc.row, self.rpc.code = row, code
+        config = {
+            "project_id": row["project_id"],
+            "recovery_store": {
+                "automation_id": "aut_b7822d7fa26b46c8b0a71468a457287c",
+                "owner": owner,
+                "approved_digest": approved,
+            },
+        }
+        client = Checkpoints(config, self.rpc, self.rpc.key)
+        client.scope()
+        self.assertTrue(client.optimized)
+        self.assertTrue(client.high_compression)
+        changed = copy.deepcopy(row)
+        changed["target"]["repositories"] = [{"url": "https://github.com/other/repo"}]
+        self.assertFalse(store_binding_matches(changed, code, approved))
+        changed_code = copy.deepcopy(code)
+        changed_code["current"]["files"]["main-recovery/checkpoint_codec.py"] += "\n# unreviewed\n"
+        self.assertFalse(store_binding_matches(row, changed_code, approved))
