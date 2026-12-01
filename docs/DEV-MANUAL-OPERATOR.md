@@ -41,6 +41,8 @@ reads the mapped Jira issue and follows the same loop. Use `--profile working` f
 the ordinary configured repository. Existing model, path, review, repair and token
 limits apply. No merge occurs. Native progress is `COLLEGIUM_DELIVERY_PROGRESS`;
 observe the original start receipt until `ready_for_acceptance` or a stop reason.
+Each observe stores the latest valid marker's `run_id`, `state`, `head`, `cycle` and
+PR `number`/`url` as a separate `progress` object in that same receipt.
 The local observer only reads; it never supplies a tick or resumes a schedule.
 
 `prepare` (with the same input/Jira flags) preserves admission-only behavior without
@@ -86,6 +88,12 @@ The summary lists `automation_id`, `remote_run`, `status`, the result's `run_id`
 `revision`, `session_id` and `current`. Task, event, acknowledgment, error and raw
 worker/CI payloads are omitted. A queued record or one without a result shows null
 fields and null quality stages.
+
+`--summary` also shows `progress` (null when none was observed). It is advisory only: a
+way to find the root and phase while the native run is active, not a result, quality
+receipt, CI verdict, acceptance or execution authority. It never fills result, quality
+or `current` fields, and malformed markers are ignored. Repeat `observe` on the same
+receipt rather than submitting another start; observing only reads.
 
 `current` is true only when the result's nonempty `head`, `base` and
 `admission_config_digest` equal the evidence revision's `head`, `base` and
