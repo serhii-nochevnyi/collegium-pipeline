@@ -390,11 +390,21 @@ class Delivery:
         if key not in doc["job_keys"]:
             if len(doc["job_keys"]) >= self.config.get("max_worker_jobs", 24):
                 raise PolicyError("Delivery worker-job budget exhausted")
-            if doc["tokens"] >= self.config.get("max_total_tokens", 100000):
+            amendments = [
+                e["data"] for e in self.journal.events(run_id) if e["kind"] == "manual_token_budget"
+            ]
+            budget = (
+                amendments[-1]["max_total_tokens"]
+                if amendments
+                else self.config.get("max_total_tokens", 100000)
+            )
+            if doc["tokens"] >= budget:
                 raise PolicyError("Delivery token admission budget exhausted")
             doc["job_keys"].append(key)
             self._save(run_id, doc)
         context = {k: doc[k] for k in ("plan", "candidate", "validation", "feedback")}
+        if doc.get("base_refresh"):
+            context["base_refresh"] = doc["base_refresh"]
         from .capacity import Capacity
 
         claim = Capacity(self.journal, self.config).get(run_id)
@@ -414,6 +424,65 @@ class Delivery:
             {"key": key, "artifact_digest": self.artifacts.put(result)},
         )
         return result
+
+    def retry_external_checks(self, run_id):
+        """Re-observe a permission-bound gate on the original reviewed candidate."""
+        from .shutdown import requested
+
+        if requested(self.journal, run_id):
+            return
+        if self.journal.get(run_id)["config_digest"] != config_digest(self.config):
+            raise PolicyError("External check retry configuration differs")
+        doc = self._load(run_id)
+        if not doc or doc["state"] != "blocked":
+            return
+        if not (doc.get("reason") or "").startswith("External CI action required: "):
+            return
+        external = (doc.get("feedback") or {}).get("external_actions", [])
+        if not external or set(external) - set(self.config.get("external_action_checks", [])):
+            return
+        if not doc.get("pr") or any(
+            not doc.get(stage) or doc[stage]["revision"]["head"] != doc["head"]
+            for stage in ("validation", "review")
+        ):
+            raise PolicyError("External check retry requires the original reviewed PR")
+        doc.update(state="waiting_ci", reason=None, ci_started_at=self.clock())
+        self.journal.record(run_id, "external_checks_reobserved", {"head": doc["head"]})
+        self._save(run_id, doc)
+
+    def retry_failed_execution(self, run_id):
+        """Owner resume may retry only a terminal, unpublished empty implementation."""
+        doc = self._load(run_id)
+        if not doc or doc["state"] != "failed":
+            return
+        feedback = doc.get("feedback") or {}
+        pending = self.journal.connection.execute(
+            "SELECT id FROM runs WHERE source_id LIKE ? AND pending_intent IS NOT NULL",
+            (run_id + ":%",),
+        ).fetchone()
+        if (
+            doc.get("candidate")
+            or doc.get("pr")
+            or doc["head"] != doc["base"]
+            or feedback.get("stage") not in {"implementing", "fixing"}
+            or feedback.get("verdict") != "fail"
+            or feedback.get("payload", {}).get("changes") != {}
+            or pending
+        ):
+            raise PolicyError("Failed pilot needs an explicit replan; cannot retry uncertain work")
+        self._repair(run_id, doc, feedback, digest({"kind": "empty_implementation"}))
+        if doc["state"] == "fixing":
+            doc["same_cause"] = max(1, doc["same_cause"])
+            doc["reason"] = None
+            self.journal.record(
+                run_id,
+                "manual_execution_retry",
+                {
+                    "session_id": feedback["session_id"],
+                    "stage": feedback["stage"],
+                },
+            )
+        self._save(run_id, doc)
 
     def _repair(self, run_id, doc, feedback, fingerprint):
         if getattr(self, "_evidence_only", False):
@@ -552,9 +621,17 @@ class Delivery:
                 reason="Base changed; explicit replan and fresh validation/review required",
             )
             return self._save(run_id, doc)
-        if not getattr(self, "_evidence_only", False) and self.clock() - doc[
-            "started_at"
-        ] > config.get("max_delivery_seconds", 3600):
+        deadlines = [
+            e["data"]["deadline"]
+            for e in self.journal.events(run_id)
+            if e["kind"] == "manual_delivery_deadline"
+        ]
+        deadline = (
+            deadlines[-1]
+            if deadlines
+            else doc["started_at"] + config.get("max_delivery_seconds", 3600)
+        )
+        if not getattr(self, "_evidence_only", False) and self.clock() > deadline:
             self.workers.stop_root(run_id)
             # Do not abandon an active native turn and silently launch a replacement.
             doc.update(
@@ -645,13 +722,20 @@ class Delivery:
                     doc.update(
                         state="planning", plan_attempt=doc["plan_attempt"] + 1, feedback=result
                     )
-                elif stage in {"validating", "reviewing"}:
+                elif stage in {"implementing", "fixing", "validating", "reviewing"}:
+                    empty = stage in {"implementing", "fixing"} and not result["payload"].get(
+                        "changes"
+                    )
                     self._repair(
                         run_id,
                         doc,
                         result,
-                        digest({"stage": stage, "findings": result["blocking_findings"]}),
+                        digest({"kind": "empty_implementation"})
+                        if empty
+                        else digest({"stage": stage, "findings": result["blocking_findings"]}),
                     )
+                    if empty and doc["state"] == "fixing":
+                        doc["same_cause"] = max(1, doc["same_cause"])
                 else:
                     doc.update(
                         state="failed",
@@ -680,7 +764,7 @@ class Delivery:
                     ci_started_at=self.clock(),
                 )
         elif stage == "publishing":
-            self.broker.branch(run_id, doc["base"])
+            self.broker.branch(run_id, doc.get("branch_base", doc["base"]))
             doc["head"] = self.broker.commit(
                 run_id,
                 doc["branch"],
@@ -698,7 +782,7 @@ class Delivery:
             doc.update(state="waiting_ci", ci_started_at=self.clock())
         elif stage == "readying_pr":
             pr = doc["pr"]
-            if config.get("repair_pr_mode", "draft") == "draft":
+            if config.get("repair_pr_mode", "draft") == "draft" and not config.get("pr_draft"):
                 self.broker.draft(
                     run_id, pr["number"], pr["node_id"], draft=False, cycle=doc["cycle"]
                 )
@@ -707,7 +791,15 @@ class Delivery:
             pr, checks, statuses = self.github.pr_evidence(doc["pr"]["number"])
             if pr["head"]["sha"] != doc["head"] or pr["base"]["sha"] != doc["base"]:
                 raise PolicyError("PR changed during CI observation")
-            ci = inspect_ci(checks, statuses, head=doc["head"], required=config["required_checks"])
+            ci = inspect_ci(
+                checks,
+                statuses,
+                head=doc["head"],
+                required=config["required_checks"],
+                external_action_checks=config.get("external_action_checks", []),
+                wait_external_actions=self.clock() - doc["ci_started_at"]
+                < config.get("external_action_wait_seconds", 0),
+            )
             self.journal.record(
                 run_id,
                 "ci_observed",
@@ -717,6 +809,11 @@ class Delivery:
                     ),
                     "state": ci["state"],
                     "head": doc["head"],
+                    **(
+                        {"external_actions": ci["external_actions"]}
+                        if ci.get("external_actions")
+                        else {}
+                    ),
                 },
             )
             if ci["state"] == "green":
@@ -736,7 +833,7 @@ class Delivery:
                     or doc["validation"]["revision"]["head"] != doc["head"]
                 ):
                     raise PolicyError("Current revision lacks validation and review")
-                if pr["draft"]:
+                if pr["draft"] and not config.get("pr_draft"):
                     if config.get("repair_pr_mode") == "keep_ready":
                         doc.update(
                             state="blocked",
@@ -751,7 +848,11 @@ class Delivery:
                     doc.update(state="blocked", reason="PR has merge conflicts")
                 elif pr.get("mergeable") is True:
                     verify_pr(
-                        pr, repository_id=config["repository_id"], head=doc["head"], base=base
+                        pr,
+                        repository_id=config["repository_id"],
+                        head=doc["head"],
+                        base=base,
+                        allow_draft=config.get("pr_draft", False),
                     )
                     doc.update(state="ready_for_acceptance", delivered=False, ci_green=True)
             elif ci["state"] == "red":
@@ -767,15 +868,32 @@ class Delivery:
             elif ci["state"] == "blocked":
                 doc.update(
                     state="blocked",
-                    reason="CI skipped, cancelled, stale or awaiting external action",
+                    reason="External CI action required: " + ", ".join(ci["external_actions"])
+                    if ci.get("external_actions")
+                    else "CI skipped, cancelled, stale or awaiting external action",
                     feedback=ci,
                 )
             if doc["state"] == "waiting_ci" and self.clock() - doc["ci_started_at"] > config.get(
                 "ci_timeout_seconds", 900
             ):
+                # A late owner/provider response must remain resumable on the
+                # reviewed PR; ordinary build timeouts still need inspection.
+                code_checks = [
+                    name
+                    for name in config["required_checks"]
+                    if name not in config.get("external_action_checks", [])
+                ]
+                external_only = ci.get("external_actions") and (
+                    not code_checks
+                    or inspect_ci(checks, statuses, head=doc["head"], required=code_checks)["state"]
+                    == "green"
+                )
                 doc.update(
                     state="blocked",
-                    reason="CI deadline exceeded; pending/missing checks do not trigger fixes",
+                    reason="External CI action required: " + ", ".join(ci["external_actions"])
+                    if external_only
+                    else "CI deadline exceeded; pending/missing checks do not trigger fixes",
+                    feedback=ci,
                 )
         else:
             raise PolicyError("Unknown delivery state")

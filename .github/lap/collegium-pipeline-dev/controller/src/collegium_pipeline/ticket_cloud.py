@@ -108,6 +108,7 @@ def dispatch(
             "report",
             "accepted_ids",
         },
+        "refresh-base": {"action", "operation", "run_id", "old_base", "head", "new_base"},
         "start-jira": {"action", "operation", "key"},
         "import-jira": {"action", "operation", "key"},
         "preview-jira": {"action", "operation", "key"},
@@ -186,7 +187,7 @@ def dispatch(
                         shutdown(journal, execution, http, state / "artifacts", root, operation)
                     if operation in {"pause", "resume"}:
                         journal.record(root, "manual_pause", {"paused": operation == "pause"})
-                if driving:
+                if driving or operation == "refresh-base":
                     from .control_plane import channel
                     from .credentials import DEV_SERVER
                     from .decision_handoff import person_run
@@ -204,7 +205,16 @@ def dispatch(
                     github = NativeGithubApp(execution, http, journal, root)
                     reconcile_existing(execution, journal, http, github, profiles=profiles)
                     driver = Delivery(execution, journal, github, http, state / "artifacts")
-                    if operation == "review-findings":
+                    if operation == "refresh-base":
+                        from .base_refresh import refresh
+
+                        refresh(
+                            driver,
+                            root,
+                            {k: event[k] for k in ("old_base", "head", "new_base")},
+                            identity,
+                        )
+                    elif operation == "review-findings":
                         from .external_review import accept
 
                         accept(
@@ -215,14 +225,15 @@ def dispatch(
                             report=event["report"],
                             accepted_ids=event["accepted_ids"],
                         )
-                    drive(
-                        driver,
-                        journal,
-                        root,
-                        control=channel(state_config_path, execution, http, key, identity)
-                        if state_config_path
-                        else None,
-                    )
+                    if driving:
+                        drive(
+                            driver,
+                            journal,
+                            root,
+                            control=channel(state_config_path, execution, http, key, identity)
+                            if state_config_path
+                            else None,
+                        )
                 if operation != "status":
                     journal.checkpoint({"kind": "tick", "run_id": root})
                 result = status(journal, root, execution)
