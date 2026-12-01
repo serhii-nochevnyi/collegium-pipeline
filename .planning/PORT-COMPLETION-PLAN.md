@@ -8,16 +8,16 @@ requirements remain open until evidenced; service acceptance does not erase them
 
 ## Current delivery boundary
 
-Observed locally after PR37: mainf60f31f, controller/investigatev38/controlv13
+Observed locally after PR38: main33dc1d0, controller/investigatev39/controlv14
 byte-match committed main; both DEV installations synced; all44paused. Source and
 main CI512tests/Ruff green. Known private worker model/effort pins unchanged.
-PR34 automatic PR descriptions and one native manual start→green PR35 are verified;
-PR35 added advisory observation. PR36 added read-only Jira projection preview;
-PR37 added exact-plan apply, signed intent and observation-only reconciliation.
-Native service SNTEST1-254 transitioned Backlog→Plan once and repeated without
-another transition or worker; preview-only253 remained unchanged. This establishes
-the explicit service adapter, not general product workflow/merge authority.
-Latest proof: reports/dev-jira-projection-apply-verification.json.
+PR34/35 automatic PR context and native one-start→green PR verified. PR36/37
+explicit Jira preview/apply and observation-only repeat verified on service254,
+without touching preview-only253. PR38 compacted transport to canonicalBase85:
+controller244623bytes saves9074, identical compressed archive/modules/checkpoints,
+legacy and QA supported; native preflight succeeded,0agents. No generic product
+epic profile is implemented yet; .planning/DEV-PRODUCT-EPIC-PLAN.md is next.
+Latest proof: reports/dev-runtime-base85-verification.json.
 
 ## Delivery queue
 

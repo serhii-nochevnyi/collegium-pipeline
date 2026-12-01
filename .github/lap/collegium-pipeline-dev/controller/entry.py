@@ -5,7 +5,7 @@ import os
 import sys
 from pathlib import Path
 
-_BUNDLE_RUNTIME_SHA256 = "24757b527cfc872338012d016040bf8fecf41d9c3e19041cb9e2a6ab7c0b777f"
+_BUNDLE_RUNTIME_SHA256 = "28999df78da004b05aba3308b30b4331b1c164003554441bd94919dc93ac9b48"
 _BUNDLE_RUNTIME = None
 _BUNDLE_RUNTIME_ENCODING = "xz-zip"
 _BUNDLE_RUNTIME_TEXT_ENCODING = "base85"
@@ -969,6 +969,8 @@ def main(event=None, *, root=None, environ=None, http=None):
     if "profile" in event and not (
         event["profile"] == "working"
         and action in {"ticket", "epic", "deliver", "reconcile"}
+        or event["profile"] == "epic-integration"
+        and action in {"epic", "reconcile"}
         or event["profile"] in ("service-quality", "working-quality", "working-artifacts")
         and action == "ticket"
     ):
@@ -1022,9 +1024,20 @@ def main(event=None, *, root=None, environ=None, http=None):
         )
         artifacts_path = root / "working-artifacts-settings.json"
         artifacts_config = load_config(artifacts_path) if artifacts_path.exists() else None
+        integration_path = root / "epic-delivery.json"
+        integration_config = None
+        if integration_path.exists():
+            from collegium_pipeline.epic_profile import settings as epic_profile_settings
+
+            if working_config is None:
+                raise PolicyError("Reusable epic profile needs its ordinary working parent")
+            integration_config = epic_profile_settings(
+                working_config, json.loads(integration_path.read_text())
+            )
         profiles = recovery_profiles(
             config,
             epic_config,
+            *([integration_config] if integration_config else []),
             *([working_config, working_service] if working_config else []),
             *([quality_config] if quality_config else []),
             *([working_quality] if working_quality else []),
@@ -1046,6 +1059,14 @@ def main(event=None, *, root=None, environ=None, http=None):
             if working_config is None:
                 raise PolicyError("Working profile is not installed")
             config_path, config, epic_config = working_path, working_config, working_config
+        if event.get("profile") == "epic-integration":
+            if integration_config is None:
+                raise PolicyError("Reusable epic profile is not installed")
+            config_path, config, epic_config = (
+                integration_path,
+                integration_config,
+                integration_config,
+            )
     if action == "shutdown-service":
         from collegium_pipeline.shutdown_service import run
         from collegium_pipeline.transport import JsonHttp
@@ -1234,7 +1255,7 @@ def main(event=None, *, root=None, environ=None, http=None):
     if action == "reconcile":
         if event != {
             "action": "reconcile",
-            **({"profile": "working"} if "profile" in event else {}),
+            **({"profile": event["profile"]} if "profile" in event else {}),
         }:
             raise PolicyError("Reconciliation accepts no event-selected identities or payloads")
         key = environ.get("PIPELINE_CONTROL_KEY")

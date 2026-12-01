@@ -134,7 +134,6 @@ def resolve_recovery_profile(config, admitted_digest, profiles=None):
         "recovery_store",
         "repository",
         "repository_id",
-        "base_branch",
         "github_connection_id",
         "broker_transport",
         "broker_reads",
@@ -143,6 +142,11 @@ def resolve_recovery_profile(config, admitted_digest, profiles=None):
     )
     if any(profile.get(key) != config.get(key) for key in scope):
         raise PolicyError("Frozen recovery profile has a different controller or broker scope")
+    if profile.get("base_branch") != config.get("base_branch"):
+        from .epic_profile import recovery_base_compatible
+
+        if profiles is None or not recovery_base_compatible(profile, config):
+            raise PolicyError("Frozen recovery profile has a different base scope")
     # Only exact installed profiles in the trusted registry may differ in path/broker
     # authority. Recovery uses the originating profile and remains observation-only.
     return profile
@@ -794,6 +798,13 @@ def reconcile_workers(config, journal, http, *, run_ids=None):
 def reconcile_broker(config, journal, github, operation):
     from .broker import PRBroker
 
+    if (
+        config.get("epic_delivery")
+        and journal.events(operation["run_id"])[0]["data"].get("purpose") == "epic"
+    ):
+        from .epic_profile import reconcile_publication
+
+        return reconcile_publication(config, journal, github, operation)
     broker = PRBroker(config, journal, github, observation_only=True)
     root, payload = operation["run_id"], operation["payload"]
     kind = operation["operation"]

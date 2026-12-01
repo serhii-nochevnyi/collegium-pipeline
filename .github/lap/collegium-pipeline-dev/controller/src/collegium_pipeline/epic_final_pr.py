@@ -12,6 +12,13 @@ def publish(engine, root, policy):
     doc = engine.load(root)
     if root != policy["epic_id"] or engine.config["repository"] != policy["repository"]:
         raise PolicyError("No installed final PR policy for this epic")
+    if doc["graph"]["epic"]["source"] == "jira" and (
+        engine.config.get("epic_delivery") or engine.config.get("epic", {}).get("jira")
+    ):
+        from .jira_epics import read_graph
+
+        if read_graph(doc["graph"]["epic"]["source_id"], engine.config) != doc["graph"]:
+            raise PolicyError("Jira acceptance/dependencies changed before final publication")
     head = doc["integration_head"]
     if (
         head != policy["head"]
@@ -21,6 +28,26 @@ def publish(engine, root, policy):
         or not all(n["merged"] and n["state"] == "merged" for n in doc["nodes"].values())
     ):
         raise PolicyError("Final PR requires the accepted integrated graph and distinct target")
+    if engine.config.get("epic_delivery"):
+        import json
+
+        from .config import config_digest
+        from .domain import Task
+        from .epic_profile import publication_policy
+
+        if publication_policy(engine.config, root, doc) != policy:
+            raise PolicyError("Final policy differs from its configured epic target")
+        task = Task(**json.loads(engine.journal.get(root)["task"]))
+        expected = {
+            "head": head,
+            "base": policy["target_head"],
+            "acceptance_digest": task.acceptance_digest,
+            "config_digest": config_digest(engine.config),
+        }
+        if any(
+            (doc.get(stage) or {}).get("revision") != expected for stage in ("validation", "review")
+        ):
+            raise PolicyError("Final epic lacks current-profile combined evidence")
     for stage in ("validation", "review"):
         receipt = doc.get(stage) or {}
         if receipt.get("verdict") != "pass" or receipt.get("revision", {}).get("head") != head:
@@ -37,7 +64,13 @@ def publish(engine, root, policy):
             raise PolicyError("Final PR child merge evidence is no longer satisfied")
     checks, statuses = commit_evidence(original, head)
     if (
-        inspect_ci(checks, statuses, head=head, required=engine.config["required_checks"])["state"]
+        inspect_ci(
+            checks,
+            statuses,
+            head=head,
+            required=engine.config["required_checks"],
+            external_action_checks=engine.config.get("external_action_checks", []),
+        )["state"]
         != "green"
     ):
         raise PolicyError("Combined head is not currently green")
@@ -131,6 +164,13 @@ def publish(engine, root, policy):
     if (
         current["head"]["sha"] != head
         or current["base"]["sha"] != base
+        or current["base"].get("ref") != policy["base_branch"]
+        or current["head"].get("ref") != branch
+        or any(
+            current[side].get("repo", {}).get("id") != config["repository_id"]
+            for side in ("head", "base")
+        )
+        or f"<!-- collegium-run:{root} -->" not in (current.get("body") or "")
         or current.get("state") != "open"
         or current.get("draft") is not False
     ):
@@ -144,14 +184,29 @@ def publish(engine, root, policy):
         and r.get("event") == "pull_request"
         and any(p.get("number") == pr["number"] for p in r.get("pull_requests", []))
     ]
-    checks, _ = commit_evidence(github, head)
+    checks, statuses = commit_evidence(github, head)
     suites = {r["check_suite_id"] for r in runs}
     selected = [c for c in checks if c.get("check_suite", {}).get("id") in suites]
-    ci = inspect_ci(selected, [], head=head, required=config["required_checks"])
+    external = config.get("external_action_checks", [])
+    statuses = [s for s in statuses if s["context"] in external]
+    ci = inspect_ci(
+        selected,
+        statuses,
+        head=head,
+        required=config["required_checks"],
+        external_action_checks=external,
+    )
     latest = github.read("/pulls/" + str(pr["number"]))
     if (
         latest["head"]["sha"] != head
         or latest["base"]["sha"] != base
+        or latest["base"].get("ref") != policy["base_branch"]
+        or latest["head"].get("ref") != branch
+        or any(
+            latest[side].get("repo", {}).get("id") != config["repository_id"]
+            for side in ("head", "base")
+        )
+        or f"<!-- collegium-run:{root} -->" not in (latest.get("body") or "")
         or latest.get("state") != "open"
         or latest.get("draft") is not False
         or github.ref(branch) != head
@@ -169,7 +224,10 @@ def publish(engine, root, policy):
         ci={
             "head": head,
             "state": ci["state"],
-            "evidence": engine.artifacts.put({"runs": runs, "checks": selected}),
+            **({"external_actions": ci["external_actions"]} if ci.get("external_actions") else {}),
+            "evidence": engine.artifacts.put(
+                {"runs": runs, "checks": selected, "statuses": statuses}
+            ),
         },
     )
     doc.update(

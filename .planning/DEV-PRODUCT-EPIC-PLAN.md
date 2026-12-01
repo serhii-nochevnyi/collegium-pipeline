@@ -61,3 +61,13 @@ checked own-source merge and reviewed DEV installation. All automations stay
 paused; PR895 and product branches are untouched. Full completion still includes
 external-event reconciliation, operations, budget honesty and deployment acceptance
 from PORT-COMPLETION-PLAN, not merely this profile's parser or service graph.
+
+## First implementation increment
+
+Implement the typed profile, common graph strategy, admission/frozen destination,
+branch ownership, trusted paired-base recovery and generic final PR policy/recovery.
+Package the policy overlay without duplicating working settings in code.files.
+Create one ordinary paused DEV integration broker (no merge endpoint), then verify
+native preflight and non-fixture graph admission/repeat/cancel after installation.
+This does not complete items5/6: automatic integration and native long epic start
+with current-head repair/control/recovery remain subsequent implementation.

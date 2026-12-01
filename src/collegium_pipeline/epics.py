@@ -33,6 +33,10 @@ def task_checked(value):
 
 
 def graph_checked(value, config):
+    if "epic_delivery" in config:
+        from .epic_profile import configured
+
+        configured(config)
     if not isinstance(value, dict) or set(value) != {
         "schema_version",
         "version",
@@ -45,9 +49,9 @@ def graph_checked(value, config):
         value["schema_version"] != "epic/v1"
         or type(value["version"]) is not int
         or value["version"] != 1
-        or value["strategy"] != "direct_to_base"
+        or value["strategy"] != config.get("epic_delivery", {}).get("strategy", "direct_to_base")
     ):
-        raise PolicyError("Only immutable version1 direct_to_base graphs are supported")
+        raise PolicyError("Graph strategy must match the installed immutable version1 profile")
     if len(json.dumps(value).encode()) > 1_000_000:
         raise PolicyError("Epic graph exceeds snapshot budget")
     epic = task_checked(value["epic"])
@@ -196,6 +200,10 @@ class Epics:
                 "nodes": {},
                 "delivered": False,
             }
+            if "epic_delivery" in self.config:
+                from .epic_profile import bind
+
+                doc["epic_publication"] = bind(self, root, graph)
             self.save(root, doc)
             self.capacity.register(root, resources=["repository:*"], epic=root, dormant=True)
             for node in graph["tickets"]:
@@ -416,7 +424,9 @@ class Epics:
         if not isinstance(base, str) or not re.fullmatch(r"[a-f0-9]{40}", base):
             raise PolicyError("Epic requires an exact configured base SHA")
         if doc["base"] is None:
-            doc["base"] = base
+            doc["base"] = (
+                doc["epic_publication"]["target_head"] if self.config.get("epic_delivery") else base
+            )
         if doc["integration_head"] not in {None, base}:
             doc.update(state="blocked", reason="Integration base changed; explicit replan required")
             self.settle(root, doc)
@@ -792,8 +802,13 @@ class Epics:
         # Finished native jobs need no work/queue claim while CI is observed.
         self.capacity.release(root)
         result = self.save(root, doc)
-        if ci["state"] == "green" and self.final_policy and root == self.final_policy["epic_id"]:
+        policy = self.final_policy
+        if "epic_delivery" in self.config:
+            from .epic_profile import publication_policy
+
+            policy = publication_policy(self.config, root, doc)
+        if ci["state"] == "green" and policy and root == policy["epic_id"]:
             from .epic_final_pr import publish
 
-            return publish(self, root, self.final_policy)
+            return publish(self, root, policy)
         return result

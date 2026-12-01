@@ -60,6 +60,7 @@ class WorkingProfileTests(unittest.TestCase):
             len(manifest["automations"]),
             (10 if (ROOT / "config/dev/working-epic-service.json").exists() else 8)
             + int((ROOT / "config/dev/epic-final-pr.json").exists())
+            + 2 * int((ROOT / "config/dev/epic-delivery.json").exists())
             + int((ROOT / "config/dev/control-planes.json").exists())
             + 3
             * int(
