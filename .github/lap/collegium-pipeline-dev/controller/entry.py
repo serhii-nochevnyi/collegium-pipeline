@@ -8,6 +8,7 @@ from pathlib import Path
 _BUNDLE_RUNTIME_SHA256 = "24757b527cfc872338012d016040bf8fecf41d9c3e19041cb9e2a6ab7c0b777f"
 _BUNDLE_RUNTIME = None
 _BUNDLE_RUNTIME_ENCODING = "xz-zip"
+_BUNDLE_RUNTIME_TEXT_ENCODING = "base85"
 
 
 def activate_runtime(root):
@@ -28,7 +29,14 @@ def activate_runtime(root):
         raise ValueError("Bundle runtime archive is required") from exc
     if len(encoded) > 2_000_000:
         raise ValueError("Oversized bundle runtime")
-    raw = base64.b64decode(encoded, validate=True)
+    if _BUNDLE_RUNTIME_TEXT_ENCODING == "base85":
+        raw = base64.b85decode(encoded)
+        if base64.b85encode(raw) != encoded:
+            raise ValueError("Noncanonical Base85 bundle runtime")
+    elif _BUNDLE_RUNTIME_TEXT_ENCODING == "base64":
+        raw = base64.b64decode(encoded, validate=True)
+    else:
+        raise ValueError("Unknown bundle runtime text codec")
     if hashlib.sha256(raw).hexdigest() != _BUNDLE_RUNTIME_SHA256:
         raise ValueError("Bundle runtime hash differs")
     if _BUNDLE_RUNTIME_ENCODING == "xz-zip":
