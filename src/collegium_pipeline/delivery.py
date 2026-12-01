@@ -795,6 +795,8 @@ class Delivery:
                 head=doc["head"],
                 required=config["required_checks"],
                 external_action_checks=config.get("external_action_checks", []),
+                wait_external_actions=self.clock() - doc["ci_started_at"]
+                < config.get("external_action_wait_seconds", 0),
             )
             self.journal.record(
                 run_id,

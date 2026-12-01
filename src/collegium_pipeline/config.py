@@ -21,6 +21,7 @@ FIELDS = {
     "base_branch",
     "required_checks",
     "external_action_checks",
+    "external_action_wait_seconds",
     "workers",
     "execution_enabled",
     "max_cost_usd",
@@ -40,6 +41,7 @@ FIELDS = {
     "recovery_store",
     "repair_pr_mode",
     "pr_draft",
+    "pr_description",
     "validation_timeout_seconds",
     "model_policy",
     "model_connection",
@@ -58,6 +60,11 @@ FIELDS = {
 
 def load_config(path: str | Path) -> dict:
     config = json.loads(Path(path).read_text())
+    if "pr_description" in config and (
+        not isinstance(config["pr_description"], str)
+        or not 1 <= len(config["pr_description"].strip()) <= 8000
+    ):
+        raise PolicyError("PR description must be bounded nonempty text")
     if not isinstance(config, dict) or set(config) - FIELDS:
         raise PolicyError("Unknown pilot configuration fields")
     if "epic_service_test" in config:
@@ -93,6 +100,9 @@ def load_config(path: str | Path) -> dict:
             raise PolicyError("Investigation requires the configured private Claude policy")
     if config.get("schema_version") != "pilot/v1" or config.get("mode") != "local_serial_prototype":
         raise PolicyError("Only the explicit local serial prototype is supported")
+    wait = config.get("external_action_wait_seconds", 0)
+    if type(wait) is not int or not 0 <= wait <= config.get("ci_timeout_seconds", 900):
+        raise PolicyError("External action wait must fit the CI deadline")
     if config.get("execution_profile", "delivery") not in {"delivery", "readiness"}:
         raise PolicyError("Unknown execution profile")
     if config.get("model_policy", "codex") not in {"codex", "claude"}:

@@ -366,8 +366,11 @@ class PRBroker:
                 + (
                     description
                     if description is not None
-                    else "Validation and independent review receipts "
-                    "are retained by the coordinator."
+                    else self.config.get(
+                        "pr_description",
+                        "Validation and independent review receipts "
+                        "are retained by the coordinator.",
+                    )
                 ),
                 "head": branch,
                 "base": self.config["base_branch"],

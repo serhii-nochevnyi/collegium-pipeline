@@ -488,7 +488,8 @@ class NativeJobs:
                 selection=selection,
                 prompt=json.dumps(packet),
                 size="large"
-                if self.config.get("repository") == "pdffiller/qa-pdffiller-tests"
+                if self.config.get("repository")
+                in {"pdffiller/qa-pdffiller-tests", "pdffiller/pdffiller-ai-assistant"}
                 and stage in {"implementing", "fixing", "validating"}
                 else None,
                 execution_enabled=True,

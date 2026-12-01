@@ -6,7 +6,9 @@ from .domain import digest
 from .quality import verify_checks
 
 
-def inspect_ci(checks, statuses, *, head, required, external_action_checks=()):
+def inspect_ci(
+    checks, statuses, *, head, required, external_action_checks=(), wait_external_actions=False
+):
     try:
         verify_checks(checks, statuses, head=head, required=required)
         return {"state": "green", "failures": [], "fingerprint": None}
@@ -35,7 +37,8 @@ def inspect_ci(checks, statuses, *, head, required, external_action_checks=()):
                 external_blocked = external_blocked or any(
                     row.get("head_sha", row.get("sha")) != head
                     or (
-                        ("context" in row or row.get("status") == "completed")
+                        not wait_external_actions
+                        and ("context" in row or row.get("status") == "completed")
                         and row.get("state", row.get("conclusion")) not in {"success", "pending"}
                     )
                     for row in matching
