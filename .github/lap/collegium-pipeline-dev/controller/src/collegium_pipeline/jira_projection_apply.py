@@ -176,7 +176,6 @@ def terminal_target(journal, run, config, http=None, github=None):
         raise PolicyError("Terminal Jira status requires an accepted configured delivery target")
     task = Task(**json.loads(journal.get(run["run_id"])["task"]))
     revision = {
-        "repository_id": config["repository_id"],
         "head": run["head"],
         "base": run["base"],
         "acceptance_digest": task.acceptance_digest,

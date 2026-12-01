@@ -226,7 +226,7 @@ def read_graph(key, config, connection=None):
         {
             "schema_version": "epic/v1",
             "version": 1,
-            "strategy": "direct_to_base",
+            "strategy": config.get("epic_delivery", {}).get("strategy", "direct_to_base"),
             "epic": asdict(epic_task),
             "tickets": tickets,
         },
