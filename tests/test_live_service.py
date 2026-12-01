@@ -1,6 +1,5 @@
 """Controlled DEV validation service candidate."""
 
-import math
 import unittest
 
 
@@ -10,4 +9,4 @@ def normalize_words(value):
 
 class ServiceQualityTests(unittest.TestCase):
     def test_normalizes_spacing(self):
-        self.assertEqual(normalize_words( "  validation   first  " ), "validation first")
+        self.assertEqual(normalize_words("  validation   first  "), "validation first")
