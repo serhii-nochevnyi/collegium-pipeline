@@ -120,6 +120,45 @@ class ManualOperatorTests(unittest.TestCase):
         self.assertEqual(event_for("prepare", "ticket", payload=self.task)["operation"], "prepare")
         self.assertEqual(event_for("start", "ticket", jira="PDF-1")["operation"], "start-jira")
 
+    def test_review_findings_operator_dispatches_existing_root_without_new_admission(self):
+        from collegium_pipeline.credentials import DEV_SERVER
+
+        self.config["server"] = DEV_SERVER
+        root = self.call("prepare", task=self.task)["run_id"]
+        payload = {
+            "head": "a" * 40,
+            "check": "service-review",
+            "report": {"findings": []},
+            "accepted_ids": ["service-1"],
+        }
+        event = event_for("review-findings", "ticket", root=root, payload=payload)
+        self.assertEqual(
+            event, {"action": "ticket", "operation": "review-findings", "run_id": root, **payload}
+        )
+        for lane in ("epic", "investigate"):
+            with self.assertRaises(PolicyError):
+                event_for("review-findings", lane, root=root, payload=payload)
+        with self.assertRaises(PolicyError):
+            event_for(
+                "review-findings", "ticket", root=root, payload={**payload, "accepted_ids": []}
+            )
+        self.fixture.http.request.return_value = ({"status": "paused"}, None)
+        with (
+            patch("collegium_pipeline.decision_handoff.person_run") as person,
+            patch("collegium_pipeline.recovery.reconcile_existing"),
+            patch("collegium_pipeline.native_broker.NativeGithubApp"),
+            patch("collegium_pipeline.external_review.accept") as accept,
+            patch("collegium_pipeline.manual_delivery.drive") as drive,
+        ):
+            result = self.call("review-findings", run_id=root, **payload)
+        person.assert_called_once()
+        accept.assert_called_once()
+        self.assertEqual(accept.call_args.args[1], root)
+        self.assertEqual(accept.call_args.kwargs, payload)
+        self.assertEqual(drive.call_args.args[2], root)
+        self.assertEqual(result["run_id"], root)
+        self.assertEqual(self.call("prepare", task=self.task)["run_id"], root)
+
     def test_blocked_start_emits_reason_and_fails_native_run(self):
         from collegium_pipeline.credentials import DEV_SERVER
 

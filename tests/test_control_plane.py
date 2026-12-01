@@ -27,7 +27,7 @@ class ControlPlaneTests(unittest.TestCase):
                 "id": "run_parent",
                 "status": "running",
                 "attempts": [{"id": "att_parent"}],
-                "item": {"event": {"data": {"action": "ticket", "operation": "start"}}},
+                "item": {"event": {"data": {"action": "ticket", "operation": "review-findings"}}},
             }
 
             def request(method, path):

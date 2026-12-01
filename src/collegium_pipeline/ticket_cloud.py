@@ -99,6 +99,15 @@ def dispatch(
     fields = {
         "prepare": {"action", "operation", "task"},
         "start": {"action", "operation", "task"},
+        "review-findings": {
+            "action",
+            "operation",
+            "run_id",
+            "head",
+            "check",
+            "report",
+            "accepted_ids",
+        },
         "start-jira": {"action", "operation", "key"},
         "import-jira": {"action", "operation", "key"},
         "preview-jira": {"action", "operation", "key"},
@@ -126,21 +135,18 @@ def dispatch(
         raise PolicyError("Ticket control requires the project Vault key")
     execution = intended_execution(config)
     state.mkdir(mode=0o700, parents=True, exist_ok=True)
-    if operation in {"start", "start-jira"}:
+    driving = operation in {"start", "start-jira", "review-findings"}
+    if driving:
         from .automatic_recovery import prepare
 
         prepare(event, state, execution, environ, http, hooks, profiles=profiles)
     fence = receipt = None
     try:
         try:
-            fence, receipt = hooks["cloud_fence"](
-                event, state, environ, http, recoverable=operation in {"start", "start-jira"}
-            )
+            fence, receipt = hooks["cloud_fence"](event, state, environ, http, recoverable=driving)
         except ExternalRecoveryRequired:
             hooks["reconcile_controller"](execution, state, http, key, profiles=profiles)
-            fence, receipt = hooks["cloud_fence"](
-                event, state, environ, http, recoverable=operation in {"start", "start-jira"}
-            )
+            fence, receipt = hooks["cloud_fence"](event, state, environ, http, recoverable=driving)
         with serial_lock(state / "journal.sqlite3"):
             journal = Journal(state / "journal.sqlite3")
             try:
@@ -177,7 +183,7 @@ def dispatch(
                         shutdown(journal, execution, http, state / "artifacts", root, operation)
                     if operation in {"pause", "resume"}:
                         journal.record(root, "manual_pause", {"paused": operation == "pause"})
-                if operation in {"start", "start-jira"}:
+                if driving:
                     from .control_plane import channel
                     from .credentials import DEV_SERVER
                     from .decision_handoff import person_run
@@ -194,8 +200,20 @@ def dispatch(
                         raise PolicyError("Manual start requires its paused DEV automation")
                     github = NativeGithubApp(execution, http, journal, root)
                     reconcile_existing(execution, journal, http, github, profiles=profiles)
+                    driver = Delivery(execution, journal, github, http, state / "artifacts")
+                    if operation == "review-findings":
+                        from .external_review import accept
+
+                        accept(
+                            driver,
+                            root,
+                            head=event["head"],
+                            check=event["check"],
+                            report=event["report"],
+                            accepted_ids=event["accepted_ids"],
+                        )
                     drive(
-                        Delivery(execution, journal, github, http, state / "artifacts"),
+                        driver,
                         journal,
                         root,
                         control=channel(state_config_path, execution, http, key, identity)
@@ -206,7 +224,7 @@ def dispatch(
                     journal.checkpoint({"kind": "tick", "run_id": root})
                 result = status(journal, root, execution)
                 print("COLLEGIUM_TICKET_RESULT=" + json.dumps(result))
-                if operation in {"start", "start-jira"} and result["state"] in {
+                if driving and result["state"] in {
                     "blocked",
                     "failed",
                 }:

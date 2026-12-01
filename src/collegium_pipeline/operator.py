@@ -18,7 +18,22 @@ def event_for(command, lane, *, payload=None, root=None, jira=None, profile=None
         raise PolicyError("Choose a ticket, epic or investigate lane")
     if profile is not None and (profile != "working" or lane == "investigate"):
         raise PolicyError("The working profile applies only to ticket/epic")
-    if command in {"decision-preview", "approve-decision"}:
+    if command == "review-findings":
+        if (
+            lane != "ticket"
+            or not root
+            or jira
+            or source_id
+            or not isinstance(payload, dict)
+            or set(payload) != {"head", "check", "report", "accepted_ids"}
+            or not isinstance(payload["accepted_ids"], list)
+            or not payload["accepted_ids"]
+        ):
+            raise PolicyError(
+                "Review repair needs a ticket root, exact head, report and selected IDs"
+            )
+        event = {"action": lane, "operation": command, "run_id": root, **payload}
+    elif command in {"decision-preview", "approve-decision"}:
         if lane != "investigate" or not root or jira or source_id:
             raise PolicyError("Decision control requires an investigate run")
         if (command == "decision-preview" and payload is not None) or (
@@ -213,6 +228,7 @@ def main(argv=None):
             "export-preview",
             "export-jira",
             "reconcile-jira",
+            "review-findings",
         ],
     )
     parser.add_argument("--lane", choices=["ticket", "epic", "investigate"])

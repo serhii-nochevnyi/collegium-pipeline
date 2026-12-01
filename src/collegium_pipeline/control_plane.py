@@ -111,7 +111,7 @@ def handle(event, directory, scope, key, http, identity):
             len(attempts) not in {1, 2}
             or data.get("action") not in {"ticket", "mcp-pilot"}
             or not (
-                data.get("operation") in {"start", "start-jira"}
+                data.get("operation") in {"start", "start-jira", "review-findings"}
                 or data.get("action") == "mcp-pilot"
                 and data.get("operation")
                 in {

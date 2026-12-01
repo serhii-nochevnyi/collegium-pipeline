@@ -8,15 +8,17 @@ import shutil
 import signal
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 
-def main(entry, environ=None, launch=None):
+def main(entry, environ=None, launch=None, pause=None):
     environ = dict(os.environ if environ is None else environ)
     event = json.loads(Path("/job/event.json").read_text())["data"]
     automatic = event.get("action") in {"ticket", "mcp-pilot"} and event.get("operation") in {
         "start",
         "start-jira",
+        "review-findings",
     }
     state = Path(environ.get("ARANARIUM_STATE_DIR", "/state")) / (
         "mcp-pilot" if event.get("action") == "mcp-pilot" else "collegium-pipeline"
@@ -72,16 +74,19 @@ def main(entry, environ=None, launch=None):
                 loss.unlink()
                 cache_lost = True
         environ["PIPELINE_AUTOMATIC_RECOVERY"] = str(path)
+        delay = (5, 15, 30)[generation]
         print(
             "COLLEGIUM_AUTOMATIC_RESTART="
             + json.dumps(
                 {
                     **{k: witness[k] for k in ["generation", "exit_code", "run_id", "attempt_id"]},
                     "service_cache_lost": cache_lost,
+                    "retry_delay_seconds": delay,
                 }
             ),
             flush=True,
         )
+        (pause or time.sleep)(delay)
     return 75
 
 

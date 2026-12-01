@@ -18,6 +18,7 @@ def main(entry, environ=None, launch=None, pause=None):
     automatic = event.get("action") in {"ticket", "mcp-pilot"} and event.get("operation") in {
         "start",
         "start-jira",
+        "review-findings",
     }
     state = Path(environ.get("ARANARIUM_STATE_DIR", "/state")) / (
         "mcp-pilot" if event.get("action") == "mcp-pilot" else "collegium-pipeline"

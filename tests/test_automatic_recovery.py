@@ -20,7 +20,9 @@ class AutomaticRecoveryTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             base = Path(directory)
             job = base / "event.json"
-            job.write_text(json.dumps({"data": {"action": "ticket", "operation": "start"}}))
+            job.write_text(
+                json.dumps({"data": {"action": "ticket", "operation": "review-findings"}})
+            )
             state = base / "collegium-pipeline"
             state.mkdir()
             (state / "journal.sqlite3").write_text("lost cache")
