@@ -1,0 +1,1 @@
+{"allowed_paths": ["packages/ai-assistant-utils/src/abTower/sendExperimentAbMetrics.ts", "packages/ai-assistant-utils/src/abTower/__test__/sendExperimentAbMetrics.spec.ts"], "base_branch": "main", "repository": "pdffiller/pdffiller-ai-assistant"}

@@ -1,0 +1,266 @@
+{
+  "allowed_paths": [
+    "packages/ai-assistant-utils/src/abTower/sendExperimentAbMetrics.ts",
+    "packages/ai-assistant-utils/src/abTower/__test__/sendExperimentAbMetrics.spec.ts"
+  ],
+  "base_branch": "main",
+  "broker_allow_paused_triggers": true,
+  "broker_compress_requests": true,
+  "broker_enabled": false,
+  "broker_reads": "native_script",
+  "broker_transport": "collegium_script",
+  "ci_timeout_seconds": 1800,
+  "execution_enabled": false,
+  "execution_profile": "delivery",
+  "github_connection_id": "ghc_platform_app",
+  "max_cost_usd": 5,
+  "max_delivery_seconds": 5400,
+  "max_repair_attempts": 2,
+  "max_stage_attempts": 8,
+  "max_stage_seconds": 900,
+  "max_total_tokens": 10000000,
+  "max_worker_jobs": 18,
+  "mcp_endpoint": "https://agentic-platform-mcp.infrateam-dev.xyz/mcp",
+  "mode": "local_serial_prototype",
+  "model_connection": "platform/litellm",
+  "model_connection_id": "mcn_1301c959e446480ba2590f72da4713ed",
+  "model_policy": "claude",
+  "project_id": "prj_caa62a66bdaa4d0c83361be6be6bc7b1",
+  "repair_pr_mode": "keep_ready",
+  "repair_validation_commands": [
+    [
+      "bash",
+      "-lc",
+      "set -euo pipefail\nexport NVM_DIR=\"${NVM_DIR:-$HOME/.nvm}\"\nif [ ! -s \"$NVM_DIR/nvm.sh\" ]; then\n git clone --quiet --depth=1 --branch v0.40.3 https://github.com/nvm-sh/nvm.git \"$NVM_DIR\"\n test \"$(git -C \"$NVM_DIR\" rev-parse HEAD)\" = 977563e97ddc66facf3a8e31c6cff01d236f09bd\nfi\nsource \"$NVM_DIR/nvm.sh\" --no-use\nnvm install\nnvm use\nnpm install --global pnpm@12.9.1 --registry=https://registry.npmjs.org/\nai_npm_config=$(mktemp)\ntrap 'rm -f \"$ai_npm_config\"' EXIT\nchmod 600 \"$ai_npm_config\"\ncat > \"$ai_npm_config\" <<'NPMRC'\nregistry=https://artifactory.infrateam.xyz:443/artifactory/api/npm/npm/\n//artifactory.infrateam.xyz:443/artifactory/api/npm/npm/:_authToken=${NPM_TOKEN}\n//artifactory.infrateam.xyz/artifactory/api/npm/npm/:_authToken=${NPM_TOKEN}\nNPMRC\nexport NPM_CONFIG_USERCONFIG=\"$ai_npm_config\"\nexport npm_config_userconfig=\"$ai_npm_config\"\npnpm install --frozen-lockfile --network-concurrency=4\n"
+    ],
+    [
+      "node",
+      "node_modules/jest/bin/jest.js",
+      "--selectProjects",
+      "packages",
+      "--runInBand",
+      "--runTestsByPath",
+      "packages/ai-assistant-utils/src/abTower/__test__/sendExperimentAbMetrics.spec.ts"
+    ],
+    [
+      "pnpm",
+      "check"
+    ],
+    [
+      "pnpm",
+      "exec",
+      "prettier",
+      "--check",
+      "packages/ai-assistant-utils/src/abTower/sendExperimentAbMetrics.ts",
+      "packages/ai-assistant-utils/src/abTower/__test__/sendExperimentAbMetrics.spec.ts"
+    ],
+    [
+      "git",
+      "diff",
+      "--check",
+      "04704a7ca416120074178b515b16a0f2a2e3fa83",
+      "--",
+      "packages/ai-assistant-utils/src/abTower/sendExperimentAbMetrics.ts",
+      "packages/ai-assistant-utils/src/abTower/__test__/sendExperimentAbMetrics.spec.ts"
+    ]
+  ],
+  "repository": "pdffiller/pdffiller-ai-assistant",
+  "repository_id": 1034364869,
+  "required_checks": [
+    "checks-required",
+    "Lint & Format Check",
+    "Build",
+    "Tests",
+    "pdf-review"
+  ],
+  "scheduling": {
+    "epic": 2,
+    "project": 2,
+    "repository": 2
+  },
+  "schema_version": "pilot/v1",
+  "server": "https://agentic-platform.infrateam-dev.xyz",
+  "space_id": "spc_152d5baac1ea40bab272796096b6d593",
+  "validation_commands": [
+    [
+      "bash",
+      "-lc",
+      "set -euo pipefail\nexport NVM_DIR=\"${NVM_DIR:-$HOME/.nvm}\"\nif [ ! -s \"$NVM_DIR/nvm.sh\" ]; then\n git clone --quiet --depth=1 --branch v0.40.3 https://github.com/nvm-sh/nvm.git \"$NVM_DIR\"\n test \"$(git -C \"$NVM_DIR\" rev-parse HEAD)\" = 977563e97ddc66facf3a8e31c6cff01d236f09bd\nfi\nsource \"$NVM_DIR/nvm.sh\" --no-use\nnvm install\nnvm use\nnpm install --global pnpm@12.9.1 --registry=https://registry.npmjs.org/\nai_npm_config=$(mktemp)\ntrap 'rm -f \"$ai_npm_config\"' EXIT\nchmod 600 \"$ai_npm_config\"\ncat > \"$ai_npm_config\" <<'NPMRC'\nregistry=https://artifactory.infrateam.xyz:443/artifactory/api/npm/npm/\n//artifactory.infrateam.xyz:443/artifactory/api/npm/npm/:_authToken=${NPM_TOKEN}\n//artifactory.infrateam.xyz/artifactory/api/npm/npm/:_authToken=${NPM_TOKEN}\nNPMRC\nexport NPM_CONFIG_USERCONFIG=\"$ai_npm_config\"\nexport npm_config_userconfig=\"$ai_npm_config\"\npnpm install --frozen-lockfile --network-concurrency=4\n"
+    ],
+    [
+      "node",
+      "node_modules/jest/bin/jest.js",
+      "--selectProjects",
+      "packages",
+      "--runInBand",
+      "--runTestsByPath",
+      "packages/ai-assistant-utils/src/abTower/__test__/sendExperimentAbMetrics.spec.ts"
+    ],
+    [
+      "pnpm",
+      "check"
+    ],
+    [
+      "pnpm",
+      "exec",
+      "prettier",
+      "--check",
+      "packages/ai-assistant-utils/src/abTower/sendExperimentAbMetrics.ts",
+      "packages/ai-assistant-utils/src/abTower/__test__/sendExperimentAbMetrics.spec.ts"
+    ],
+    [
+      "git",
+      "diff",
+      "--check",
+      "04704a7ca416120074178b515b16a0f2a2e3fa83",
+      "--",
+      "packages/ai-assistant-utils/src/abTower/sendExperimentAbMetrics.ts",
+      "packages/ai-assistant-utils/src/abTower/__test__/sendExperimentAbMetrics.spec.ts"
+    ]
+  ],
+  "workers": {
+    "planner": {
+      "agent_id": "agent_412b93a343a64af9a3fd4b4b140761eb",
+      "project_id": "prj_caa62a66bdaa4d0c83361be6be6bc7b1",
+      "runtime": "aranarium-aws",
+      "environment_id": "base",
+      "api_model": "anthropic/claude-opus-5-5",
+      "selection": {
+        "role": "planner",
+        "model": "opus",
+        "effort": "high",
+        "reason": "base"
+      },
+      "approved_agent_digest": "e1984a7ebc0dde353bff96afb06abc002d2f29b706d22ee7129b30d9f9574f8b",
+      "harness": "claude-code",
+      "model_connection_id": "mcn_1301c959e446480ba2590f72da4713ed"
+    },
+    "plan_reviewer": {
+      "agent_id": "agent_4e4e8fe734fb4489aeffa034a69251f3",
+      "project_id": "prj_caa62a66bdaa4d0c83361be6be6bc7b1",
+      "runtime": "aranarium-aws",
+      "environment_id": "base",
+      "api_model": "anthropic/claude-opus-5-5",
+      "selection": {
+        "role": "plan_reviewer",
+        "model": "opus",
+        "effort": "high",
+        "reason": "base"
+      },
+      "approved_agent_digest": "b5bc71ded3ed4ed38503608fe642462f03f8f2ef258c6a7e38653bb5e23c714f",
+      "harness": "claude-code",
+      "model_connection_id": "mcn_1301c959e446480ba2590f72da4713ed"
+    },
+    "executor": {
+      "agent_id": "agent_5e5ae3fc83c240b59b5b5a276b24855e",
+      "project_id": "prj_caa62a66bdaa4d0c83361be6be6bc7b1",
+      "runtime": "aranarium-aws",
+      "environment_id": "base",
+      "api_model": "anthropic/claude-sonnet-5-5",
+      "selection": {
+        "role": "executor",
+        "model": "sonnet",
+        "effort": "low",
+        "reason": "base"
+      },
+      "approved_agent_digest": "8f6ea1ff7fe84514eeffad760162cd94bbe4fa889e9fd5899c90b77eb02a2093",
+      "harness": "claude-code",
+      "model_connection_id": "mcn_1301c959e446480ba2590f72da4713ed"
+    },
+    "code_reviewer": {
+      "agent_id": "agent_4cac1a8ac8064bc7ab5f7e54ea49f896",
+      "project_id": "prj_caa62a66bdaa4d0c83361be6be6bc7b1",
+      "runtime": "aranarium-aws",
+      "environment_id": "base",
+      "api_model": "anthropic/claude-opus-5-5",
+      "selection": {
+        "role": "code_reviewer",
+        "model": "opus",
+        "effort": "high",
+        "reason": "base"
+      },
+      "approved_agent_digest": "d9c872f4c4aad365787c75084685c839749ccdded951a96bbf3503d33a790bf3",
+      "harness": "claude-code",
+      "model_connection_id": "mcn_1301c959e446480ba2590f72da4713ed"
+    },
+    "fixer": {
+      "agent_id": "agent_a2fb78ad7acd44f19e2fab93437bfad5",
+      "project_id": "prj_caa62a66bdaa4d0c83361be6be6bc7b1",
+      "runtime": "aranarium-aws",
+      "environment_id": "base",
+      "api_model": "anthropic/claude-sonnet-5-5",
+      "selection": {
+        "role": "fixer",
+        "model": "sonnet",
+        "effort": "low",
+        "reason": "base"
+      },
+      "approved_agent_digest": "679620ff2d43f5661dde21dd071c82af01eeda71d199b40789d16fde2becfbc4",
+      "harness": "claude-code",
+      "model_connection_id": "mcn_1301c959e446480ba2590f72da4713ed"
+    },
+    "sentinel": {
+      "agent_id": "agent_782279dc1d024afd80a661d999006fdc",
+      "project_id": "prj_caa62a66bdaa4d0c83361be6be6bc7b1",
+      "runtime": "aranarium-aws",
+      "environment_id": "base",
+      "api_model": "anthropic/claude-sonnet-5-5",
+      "selection": {
+        "role": "sentinel",
+        "model": "sonnet",
+        "effort": "medium",
+        "reason": "base"
+      },
+      "approved_agent_digest": "1c2c1b00991c42ba70d022dd70e7374e7bd62745274bf5ed51c95072a7f926ed",
+      "harness": "claude-code",
+      "model_connection_id": "mcn_1301c959e446480ba2590f72da4713ed"
+    },
+    "fixer:high": {
+      "agent_id": "agent_3edbd993ff8840a8aebd9524b7c803fa",
+      "project_id": "prj_caa62a66bdaa4d0c83361be6be6bc7b1",
+      "runtime": "aranarium-aws",
+      "environment_id": "base",
+      "api_model": "anthropic/claude-sonnet-5-5",
+      "selection": {
+        "role": "fixer",
+        "model": "sonnet",
+        "effort": "high",
+        "reason": "same_cause_repeat"
+      },
+      "approved_agent_digest": "e8b56b880a5d5609325b7cd99b0bdb956c4154960925d52094c1e822ecf922d4",
+      "harness": "claude-code",
+      "model_connection_id": "mcn_1301c959e446480ba2590f72da4713ed"
+    },
+    "fixer:max": {
+      "agent_id": "agent_e8c45335e4d94aeda55374381753c9f5",
+      "project_id": "prj_caa62a66bdaa4d0c83361be6be6bc7b1",
+      "runtime": "aranarium-aws",
+      "environment_id": "base",
+      "api_model": "anthropic/claude-opus-5-5",
+      "selection": {
+        "role": "fixer",
+        "model": "opus",
+        "effort": "max",
+        "reason": "repeat_tier_exhausted"
+      },
+      "approved_agent_digest": "3eb134b66f299b5d61954a1b0534beccc340838c734becbbad0c3dc3e379e99a",
+      "harness": "claude-code",
+      "model_connection_id": "mcn_1301c959e446480ba2590f72da4713ed"
+    }
+  },
+  "external_action_checks": [
+    "pdf-review"
+  ],
+  "external_action_wait_seconds": 1800,
+  "validation_timeout_seconds": 900,
+  "pr_description": "Failed best-effort AB metrics delivery is handled as warning-only for regular and unload requests. Delivery failures remain contained; payloads, chunking and keepalive behavior are preserved. Regression tests cover both delivery paths.\n\nThe installed Collegium DEV controller retains validation and independent review receipts. Exact-head GitHub checks remain required. Live UI verification with the endpoint blocked is pending with Serhii, per the explicitly code-only pilot scope. No merge or deployment is authorized.\n\nDevkit-Assist: testing, code-style, ci, monorepo, contributing, quality-gates\n",
+  "native_broker": {
+    "automation_id": "aut_fd12e10e4c5543f5bcc3740092dee176",
+    "approved_digest": "79e04fa284a461270c3435e4f000061581f70487948ea3d1dce87a214ddcd4bc"
+  },
+  "recovery_store": {
+    "automation_id": "aut_a1771c58e1a24254970bd4177e625699",
+    "approved_digest": "889b1170ee0347f135dcf53d5d0c69bbe9c4eaca6b8ba995f18c740c8913a9d4",
+    "owner": "aut_140e768691504630acb42ab3247b38e0"
+  }
+}

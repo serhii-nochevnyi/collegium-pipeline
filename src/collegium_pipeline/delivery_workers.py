@@ -355,7 +355,9 @@ class NativeJobs:
                 "invent additional validation commands. Code review evaluates the diff "
                 "and observed validation, without requiring future PR/CI evidence. "
                 "Failed requirements within the current stage mean "
-                "verdict fail. Preserve every envelope field. "
+                "verdict fail. All stages can read coordinator_contract.validation_commands; "
+                "implementation/fixing can reuse its configured dependency setup before "
+                "running the targeted regression red/green. Preserve every envelope field. "
             ),
             "schema_version": "delivery-packet/v1",
             "run_id": root,
@@ -368,6 +370,7 @@ class NativeJobs:
                 "version": "local-delivery/v2",
                 "source": "admitted local controller; remote baseline may predate this contract",
                 "publication_order": "candidate commit, validation, independent review, PR/CI",
+                "validation_commands": validation_commands(self.config, repaired=repaired),
                 "service_test": self.config.get("service_test"),
                 "service_phase": "repaired_green" if repaired else "initial",
                 "validation_scope": {
