@@ -98,11 +98,14 @@ class EpicCloudTests(unittest.TestCase):
         self.assertTrue((self.state / "no-dispatch/run_test-att_test.json").is_file())
         self.assertFalse((self.state / "journal.sqlite3").exists())
 
-    def test_preflight_uses_only_readonly_mcp_and_creates_no_admission(self):
+    def test_configured_preflight_uses_the_granted_jira_read_operation(self):
+        self.config["epic"]["jira"] = {"cloud_id": "site", "epic_type_id": "10000"}
         module = types.ModuleType("lap_mcp")
         module.connection = Mock()
+        module.connection.return_value.call.return_value = {"issues": []}
         with (
             patch.dict(sys.modules, {"lap_mcp": module}),
+            patch("collegium_pipeline.native_broker.ScriptTransport") as transport,
             contextlib.redirect_stdout(io.StringIO()) as output,
         ):
             self.assertEqual(
@@ -116,12 +119,39 @@ class EpicCloudTests(unittest.TestCase):
                 ),
                 0,
             )
-        module.connection.assert_called_once_with("atlassian-rovo")
         module.connection.return_value.call.assert_called_once_with(
-            "getAccessibleAtlassianResources"
+            "searchJiraIssuesUsingJql",
+            cloudId="site",
+            jql="issuetype = 10000",
+            fields=["issuetype"],
+            maxResults=1,
+            view="full",
+            responseContentFormat="html",
         )
+        transport.return_value.scope.assert_called_once_with()
         result = json.loads(output.getvalue().split("COLLEGIUM_EPIC_PREFLIGHT=")[1])
         self.assertTrue(result["jira_connection_read_verified"])
+        self.assertFalse(result["agent_started"])
+        self.assertFalse((self.state / "journal.sqlite3").exists())
+
+    def test_preflight_without_jira_requires_no_mcp_and_creates_no_admission(self):
+        with (
+            patch.dict(sys.modules, {"lap_mcp": None}),
+            contextlib.redirect_stdout(io.StringIO()) as output,
+        ):
+            self.assertEqual(
+                dispatch(
+                    {"action": "epic", "operation": "preflight"},
+                    self.state,
+                    self.config,
+                    self.environ,
+                    self.http,
+                    self.hooks,
+                ),
+                0,
+            )
+        result = json.loads(output.getvalue().split("COLLEGIUM_EPIC_PREFLIGHT=")[1])
+        self.assertFalse(result["jira_connection_read_verified"])
         self.assertFalse(result["agent_started"])
         self.assertFalse(result["execution_enabled"])
         self.assertFalse((self.state / "journal.sqlite3").exists())

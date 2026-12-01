@@ -202,16 +202,33 @@ def _dispatch(
         print("COLLEGIUM_EPIC_RESULT=" + json.dumps(preview(event["key"], config, epic=True)))
         return 0
     if operation == "preflight":
-        from lap_mcp import connection
-
-        resources = connection("atlassian-rovo").call("getAccessibleAtlassianResources")
         jira = config["epic"]["jira"]
         if jira is not None:
-            from .jira_epics import resource_ids
+            from lap_mcp import connection
+
+            from .jira_epics import result_object
             from .native_broker import ScriptTransport
 
-            if jira["cloud_id"] not in resource_ids(resources):
-                raise PolicyError("Configured Jira cloud is not accessible through the pinned MCP")
+            response = result_object(
+                connection("atlassian-rovo").call(
+                    "searchJiraIssuesUsingJql",
+                    cloudId=jira["cloud_id"],
+                    jql="issuetype = " + jira["epic_type_id"],
+                    fields=["issuetype"],
+                    maxResults=1,
+                    view="full",
+                    responseContentFormat="html",
+                )
+            )
+            rows = response.get("issues")
+            if isinstance(rows, dict):
+                rows = rows.get("nodes")
+            if (
+                not isinstance(rows, list)
+                or len(rows) > 1
+                or not all(isinstance(row, dict) for row in rows)
+            ):
+                raise PolicyError("Configured Jira reader returned no bounded issue page")
             if http is None:
                 raise PolicyError("Working broker preflight requires the controller Vault key")
             ScriptTransport(config, http, None, None).scope()
@@ -225,7 +242,7 @@ def _dispatch(
             + json.dumps(
                 {
                     "epic_scheduler_packaged": True,
-                    "jira_connection_read_verified": True,
+                    "jira_connection_read_verified": jira is not None,
                     "jira_site_configured": config["epic"]["jira"] is not None,
                     "jira_mapping": jira,
                     "working_broker_scope_verified": jira is not None or bool(route),
