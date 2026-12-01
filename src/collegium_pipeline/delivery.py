@@ -876,18 +876,14 @@ class Delivery:
             ):
                 # A late owner/provider response must remain resumable on the
                 # reviewed PR; ordinary build timeouts still need inspection.
-                external_only = (
-                    ci.get("external_actions")
-                    and inspect_ci(
-                        checks,
-                        statuses,
-                        head=doc["head"],
-                        required=[
-                            name
-                            for name in config["required_checks"]
-                            if name not in config.get("external_action_checks", [])
-                        ],
-                    )["state"]
+                code_checks = [
+                    name
+                    for name in config["required_checks"]
+                    if name not in config.get("external_action_checks", [])
+                ]
+                external_only = ci.get("external_actions") and (
+                    not code_checks
+                    or inspect_ci(checks, statuses, head=doc["head"], required=code_checks)["state"]
                     == "green"
                 )
                 doc.update(

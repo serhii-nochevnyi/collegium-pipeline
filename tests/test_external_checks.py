@@ -183,6 +183,7 @@ class ExternalCheckTests(unittest.TestCase):
 
         for external_state, build_state, action in [
             (None, "success", "resume"),
+            (None, "external_only", "resume"),
             ("pending", "success", "repair"),
             ("pending", "pending", "build_timeout"),
         ]:
@@ -191,7 +192,9 @@ class ExternalCheckTests(unittest.TestCase):
                 f.setUp()
                 try:
                     f.config.update(
-                        required_checks=["test", "service-review"],
+                        required_checks=["service-review"]
+                        if build_state == "external_only"
+                        else ["test", "service-review"],
                         external_action_checks=["service-review"],
                         ci_timeout_seconds=1,
                         repair_pr_mode="keep_ready",
@@ -222,7 +225,7 @@ class ExternalCheckTests(unittest.TestCase):
 
                     f.github.pr_evidence = evidence
                     before = f.until("waiting_ci")
-                    f.github.ci = build_state
+                    f.github.ci = "success" if build_state == "external_only" else build_state
                     f.now += 2
                     blocked = f.driver.step(f.run)
                     self.assertEqual(blocked["state"], "blocked")

@@ -99,5 +99,6 @@ An explicit `--config` selects the paused DEV project/controller and verifies it
 installed settings digest before submission. The receipt retains that controller.
 Default commands without `--config` keep their original main-project routing.
 If only external checks remain missing/pending at CI timeout, the task retains
-its external-action reason and may re-observe late success or accept selected
+its external-action reason and may re-observe late success within the admitted
+overall delivery deadline, or accept selected
 findings on that same reviewed PR. A pending build remains a normal CI timeout.
