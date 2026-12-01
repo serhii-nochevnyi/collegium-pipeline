@@ -177,6 +177,12 @@ def standalone(root, profiles, base_bundle, output, *, namespace="mcp"):
         write(path, (base_bundle / path).read_text())
     if namespace == "qa":
         old = base64.b64decode((output / "controller/runtime.b64").read_text())
+        entry = (output / "controller/entry.py").read_text()
+        unpacked = (
+            lzma.decompress(old)
+            if '_BUNDLE_RUNTIME_ENCODING = "xz-zip"' in entry
+            else zlib.decompress(old)
+        )
         archive = io.BytesIO()
         modules = {
             "candidate_artifacts.py",
@@ -187,7 +193,7 @@ def standalone(root, profiles, base_bundle, output, *, namespace="mcp"):
             "existing_pr.py",
         }
         with (
-            zipfile.ZipFile(io.BytesIO(zlib.decompress(old))) as source,
+            zipfile.ZipFile(io.BytesIO(unpacked)) as source,
             zipfile.ZipFile(archive, "w") as target,
         ):
             for info in source.infolist():

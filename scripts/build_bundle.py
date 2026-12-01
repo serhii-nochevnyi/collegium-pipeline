@@ -6,8 +6,8 @@ import copy
 import hashlib
 import io
 import json
+import lzma
 import zipfile
-import zlib
 from pathlib import Path
 
 from collegium_pipeline.config import load_config
@@ -164,7 +164,7 @@ def build(config_path, integrations_path, output=None, *, profiles_dir=None):
             member.compress_type = zipfile.ZIP_STORED
             member.external_attr = 0o100600 << 16
             archive.writestr(member, source.read_bytes())
-    runtime_bytes = zlib.compress(runtime.getvalue(), 9)
+    runtime_bytes = lzma.compress(runtime.getvalue(), preset=6)
     write("controller/runtime.b64", base64.b64encode(runtime_bytes).decode())
     write(
         "controller/entry.py",
@@ -175,7 +175,7 @@ def build(config_path, integrations_path, output=None, *, profiles_dir=None):
             '_BUNDLE_RUNTIME_SHA256 = "' + hashlib.sha256(runtime_bytes).hexdigest() + '"',
             1,
         )
-        .replace('_BUNDLE_RUNTIME_ENCODING = "zip"', '_BUNDLE_RUNTIME_ENCODING = "zlib-zip"', 1),
+        .replace('_BUNDLE_RUNTIME_ENCODING = "zip"', '_BUNDLE_RUNTIME_ENCODING = "xz-zip"', 1),
     )
     settings = {
         **config,

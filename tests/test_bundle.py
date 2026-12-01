@@ -6,6 +6,7 @@ import copy
 import hashlib
 import io
 import json
+import lzma
 import os
 import runpy
 import subprocess
@@ -147,7 +148,7 @@ class BundleTests(unittest.TestCase):
         self.assertFalse((job / "controller/src").exists())
         archive = job / "controller/runtime.b64"
         with zipfile.ZipFile(
-            io.BytesIO(__import__("zlib").decompress(base64.b64decode(archive.read_bytes())))
+            io.BytesIO(lzma.decompress(base64.b64decode(archive.read_bytes())))
         ) as zipped:
             self.assertEqual(
                 zipped.read("collegium_pipeline/epics.py"),
