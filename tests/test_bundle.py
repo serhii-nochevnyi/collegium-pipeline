@@ -30,6 +30,30 @@ SAVE = ENTRY_MODULE["save_receipt"]
 
 
 class PackedRuntimeTests(unittest.TestCase):
+    def test_main_store_codec_namespace_does_not_change_legacy_epic_entries(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            BUILD(
+                ROOT / "config/dev/claude-service.json", ROOT / "config/dev/integrations.json", root
+            )
+            manifest = json.loads((root / "lap.yaml").read_text())
+            stores = {a["name"]: a["script"] for a in manifest["automations"] if "script" in a}
+            names = ["recovery_store.py", "checkpoint_codec.py", "recovery_scope.json"]
+            main = stores["pipeline-recovery-store-v1"]
+            self.assertEqual(main["files"], ["main-recovery/" + n for n in names])
+            self.assertEqual(main["command"], "cd main-recovery && python3 recovery_store.py")
+            for name in ("pipeline-epic-service-recovery-v1", "pipeline-working-epic-recovery-v1"):
+                self.assertEqual(stores[name]["files"], names)
+                self.assertEqual(stores[name]["command"], "python3 recovery_store.py")
+            self.assertEqual(
+                (root / "main-recovery/checkpoint_codec.py").read_text(),
+                (ROOT / "src/collegium_pipeline/checkpoint_codec.py").read_text(),
+            )
+            self.assertEqual(
+                hashlib.sha256((root / "checkpoint_codec.py").read_bytes()).hexdigest(),
+                "0bce41c6eb1ddf52712b49b764a83a86a090221275b267def488a93dcfbad826",
+            )
+
     def test_pinned_entry_requires_archive_and_ignores_conflicting_source(self):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)

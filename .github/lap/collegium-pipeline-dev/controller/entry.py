@@ -5,7 +5,7 @@ import os
 import sys
 from pathlib import Path
 
-_BUNDLE_RUNTIME_SHA256 = "e1ae4509da4b4fbcd1b13dcaed289fee61fa2239d36fd3e33beb9590aae8a7ab"
+_BUNDLE_RUNTIME_SHA256 = "e1c79a91a95677838df984677acaf0e71131af762b512af3b7ce95c0993f289f"
 _BUNDLE_RUNTIME = None
 _BUNDLE_RUNTIME_ENCODING = "xz-zip"
 
