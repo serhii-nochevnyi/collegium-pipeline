@@ -15,4 +15,3 @@ class ReviewGatesServiceTests(unittest.TestCase):
 
     def test_preserves_words(self):
         self.assertEqual(normalize_words("review gates"), "review gates")
-
