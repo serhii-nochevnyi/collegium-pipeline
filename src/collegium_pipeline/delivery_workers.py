@@ -78,8 +78,16 @@ def _shutdown_service_permitted(config):
     return permitted(config)
 
 
+def configured_setup(config, stage):
+    if not config.get("prepare_dependencies") or stage not in {"implementing", "fixing"}:
+        return False
+    if validation_commands(config)[0][:2] != ["bash", "-lc"]:
+        raise PolicyError("Dependency preparation requires the admitted shell setup command")
+    return True
+
+
 def checkout_command(
-    config, head, *, validate=False, repaired=False, hold_seconds=0, extra_files=None
+    config, head, *, validate=False, prepare=False, repaired=False, hold_seconds=0, extra_files=None
 ):
     # Inputs are JSON data, never interpolated as shell syntax. Runs only remotely.
     data = base64.b64encode(
@@ -88,7 +96,11 @@ def checkout_command(
                 "timeout": config.get("validation_timeout_seconds", 120),
                 "repository": config["repository"],
                 "head": head,
-                "commands": validation_commands(config, repaired=repaired) if validate else [],
+                "commands": validation_commands(config, repaired=repaired)
+                if validate
+                else validation_commands(config, repaired=repaired)[:1]
+                if prepare
+                else [],
                 **({"extra": extra_files} if extra_files else {}),
             }
         ).encode()
@@ -127,7 +139,7 @@ print("COLLEGIUM_CHECKOUT="+json.dumps(out,sort_keys=True))
         script = script.replace(
             'print("COLLEGIUM_CHECKOUT="', extra_script + 'print("COLLEGIUM_CHECKOUT="', 1
         )
-    if validate:
+    if validate or prepare:
         # Keep the signed receipt visible in the tool result. Claude persists large
         # stdout as a file and exposes only a preview; that is not acceptance evidence.
         script = script.replace(
@@ -172,7 +184,8 @@ print("COLLEGIUM_CHECKOUT="+json.dumps(out,sort_keys=True))
         )
         script = script.replace(
             'out={"head":actual,"directory":d,"results":results}',
-            'out={"head":actual,"directory":d,"results":results,"dependency_setup":setup}',
+            'out={"head":actual,"directory":d,"results":results,"dependency_setup":setup,'
+            '"execution_path":run_env["PATH"]}',
         )
     if hold_seconds:
         if (
@@ -295,6 +308,7 @@ class NativeJobs:
             self.config,
             head,
             validate=stage == "validating",
+            prepare=configured_setup(self.config, stage),
             extra_files=extra_files,
             repaired=repaired,
             hold_seconds=(
@@ -356,8 +370,10 @@ class NativeJobs:
                 "and observed validation, without requiring future PR/CI evidence. "
                 "Failed requirements within the current stage mean "
                 "verdict fail. All stages can read coordinator_contract.validation_commands; "
-                "implementation/fixing can reuse its configured dependency setup before "
-                "running the targeted regression red/green. Preserve every envelope field. "
+                "When prepare_dependencies is enabled, implementation/fixing checkout already "
+                "runs the first admitted setup command. Use its execution_path as PATH for "
+                "subsequent commands and run targeted regression red/green before reporting "
+                "completion. Preserve every envelope field. "
             ),
             "schema_version": "delivery-packet/v1",
             "run_id": root,
@@ -660,6 +676,16 @@ class NativeJobs:
             if actual_pass != (result["verdict"] == "pass"):
                 raise PolicyError("Validation verdict contradicts actual command results")
             result["commands"] = rows
+        elif configured_setup(self.config, stage):
+            rows = checkout_result.get("results")
+            if (
+                not isinstance(rows, list)
+                or [r.get("argv") for r in rows] != validation_commands(self.config)[:1]
+                or any(type(r.get("exit_code")) is not int for r in rows)
+                or (result["verdict"] == "pass" and any(r["exit_code"] != 0 for r in rows))
+            ):
+                raise PolicyError("Implementation dependency setup evidence differs")
+            result["dependency_setup_commands"] = rows
         if result["verdict"] == "pass" and result["blocking_findings"]:
             raise PolicyError("Passing result still contains blockers")
         if (

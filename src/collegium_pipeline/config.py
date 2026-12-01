@@ -42,6 +42,7 @@ FIELDS = {
     "repair_pr_mode",
     "pr_draft",
     "pr_description",
+    "prepare_dependencies",
     "validation_timeout_seconds",
     "model_policy",
     "model_connection",
@@ -60,6 +61,8 @@ FIELDS = {
 
 def load_config(path: str | Path) -> dict:
     config = json.loads(Path(path).read_text())
+    if "prepare_dependencies" in config and type(config["prepare_dependencies"]) is not bool:
+        raise PolicyError("Dependency preparation must be an explicit boolean")
     if "pr_description" in config and (
         not isinstance(config["pr_description"], str)
         or not 1 <= len(config["pr_description"].strip()) <= 8000

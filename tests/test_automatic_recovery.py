@@ -59,7 +59,11 @@ class AutomaticRecoveryTests(unittest.TestCase):
                 ),
                 patch("signal.signal"),
             ):
-                self.assertEqual(module["main"]("controller/entry.py", environ, launch), 0)
+                delays = []
+                self.assertEqual(
+                    module["main"]("controller/entry.py", environ, launch, delays.append), 0
+                )
+                self.assertEqual(delays, [5])
             self.assertEqual(len(launches), 2)
             witness = json.loads((state / "automatic-restart.json").read_text())
             signature = witness.pop("mac")
