@@ -20,6 +20,8 @@ FIELDS = {
     "repository_id",
     "base_branch",
     "required_checks",
+    "external_action_checks",
+    "external_action_wait_seconds",
     "workers",
     "execution_enabled",
     "max_cost_usd",
@@ -38,6 +40,10 @@ FIELDS = {
     "native_broker",
     "recovery_store",
     "repair_pr_mode",
+    "pr_draft",
+    "pr_description",
+    "prepare_dependencies",
+    "validation_timeout_seconds",
     "model_policy",
     "model_connection",
     "model_connection_id",
@@ -50,13 +56,31 @@ FIELDS = {
     "epic",
     "epic_service_test",
     "investigation",
+    "candidate_export",
 }
 
 
 def load_config(path: str | Path) -> dict:
     config = json.loads(Path(path).read_text())
+    if "prepare_dependencies" in config and type(config["prepare_dependencies"]) is not bool:
+        raise PolicyError("Dependency preparation must be an explicit boolean")
+    if "pr_description" in config and (
+        not isinstance(config["pr_description"], str)
+        or not 1 <= len(config["pr_description"].strip()) <= 8000
+    ):
+        raise PolicyError("PR description must be bounded nonempty text")
     if not isinstance(config, dict) or set(config) - FIELDS:
         raise PolicyError("Unknown pilot configuration fields")
+    if "candidate_export" in config:
+        if type(config["candidate_export"]) is not bool:
+            raise PolicyError("Candidate export must be an explicit boolean")
+        if config["candidate_export"] and (
+            config.get("server") != DEV_SERVER
+            or config.get("repository") != "serhii-nochevnyi/collegium-pipeline"
+            or config.get("model_policy") != "claude"
+            or any(b.get("harness") != "claude-code" for b in config.get("workers", {}).values())
+        ):
+            raise PolicyError("Candidate export requires the DEV pipeline Claude bindings")
     if "epic_service_test" in config:
         spec = config["epic_service_test"]
         if (
@@ -90,6 +114,9 @@ def load_config(path: str | Path) -> dict:
             raise PolicyError("Investigation requires the configured private Claude policy")
     if config.get("schema_version") != "pilot/v1" or config.get("mode") != "local_serial_prototype":
         raise PolicyError("Only the explicit local serial prototype is supported")
+    wait = config.get("external_action_wait_seconds", 0)
+    if type(wait) is not int or not 0 <= wait <= config.get("ci_timeout_seconds", 900):
+        raise PolicyError("External action wait must fit the CI deadline")
     if config.get("execution_profile", "delivery") not in {"delivery", "readiness"}:
         raise PolicyError("Unknown execution profile")
     if config.get("model_policy", "codex") not in {"codex", "claude"}:
@@ -127,6 +154,13 @@ def load_config(path: str | Path) -> dict:
         or any(not isinstance(c, str) or not c for c in checks)
     ):
         raise PolicyError("An explicit nonempty CI check list is required")
+    external = config.get("external_action_checks", [])
+    if (
+        not isinstance(external, list)
+        or any(not isinstance(c, str) or c not in checks for c in external)
+        or len(external) != len(set(external))
+    ):
+        raise PolicyError("External action checks must be unique required CI checks")
     if type(config.get("max_repair_attempts")) is not int or config["max_repair_attempts"] < 0:
         raise PolicyError("Invalid repair limit")
     limit = config.get("max_cost_usd")
@@ -138,6 +172,7 @@ def load_config(path: str | Path) -> dict:
         raise PolicyError("Execution requires workers and an explicit cost ceiling")
     for field in (
         "max_stage_seconds",
+        "validation_timeout_seconds",
         "max_stage_attempts",
         "max_total_tokens",
         "ci_timeout_seconds",
@@ -202,6 +237,8 @@ def load_config(path: str | Path) -> dict:
         raise PolicyError("broker_allow_paused_triggers must be boolean")
     if type(config.get("broker_compress_requests", False)) is not bool:
         raise PolicyError("broker_compress_requests must be boolean")
+    if type(config.get("pr_draft", False)) is not bool:
+        raise PolicyError("pr_draft must be boolean")
     if config.get("repair_pr_mode", "draft") not in {"draft", "keep_ready"}:
         raise PolicyError("Unknown repair PR mode")
     if transport == "collegium_script":
