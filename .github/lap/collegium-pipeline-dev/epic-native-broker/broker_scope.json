@@ -1,0 +1,1 @@
+{"allowed_paths": ["src/collegium_pipeline/", "tests/", "docs/", "README.md", "pyproject.toml", "uv.lock"], "base_branch": "collegium-integration/98532969-3fff-40eb-9058-139252bf07b5", "repository": "serhii-nochevnyi/collegium-pipeline"}

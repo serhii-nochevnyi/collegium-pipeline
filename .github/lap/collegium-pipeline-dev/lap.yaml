@@ -437,6 +437,7 @@
           "controller/jira-projection-write.json",
           "controller/epic-delivery.json",
           "controller/epic-execution.json",
+          "controller/epic-native.json",
           "controller/working-epic-service.json",
           "controller/epic-final-pr.json",
           "controller/jira-export.json",
@@ -786,6 +787,41 @@
         ],
         "secrets": [
           "PIPELINE_CONTROL_KEY"
+        ]
+      }
+    },
+    {
+      "name": "pipeline-epic-integration-actions-1474663859-v2",
+      "start": "paused",
+      "schedule": "0 0 1 1 *",
+      "notify": "none",
+      "limits": {
+        "attempt_seconds": 300
+      },
+      "script": {
+        "executor": "aranarium",
+        "environment_ref": "custom",
+        "environment": "base",
+        "size": "small",
+        "command": "cd epic-native-broker && python3 epic_integration_broker.py",
+        "files": [
+          "epic-native-broker/native_github_broker.py",
+          "epic-native-broker/epic_integration_broker.py",
+          "epic-native-broker/collegium_pipeline/__init__.py",
+          "epic-native-broker/collegium_pipeline/epic_integration_contract.py",
+          "epic-native-broker/collegium_pipeline/transport.py",
+          "epic-native-broker/broker_scope.json",
+          "epic-native-broker/integration_scope.json"
+        ],
+        "secrets": [
+          "PIPELINE_CONTROL_KEY"
+        ],
+        "repositories": [
+          {
+            "url": "https://github.com/serhii-nochevnyi/collegium-pipeline",
+            "connection": "ghc_platform_app",
+            "access": "contributor"
+          }
         ]
       }
     }
