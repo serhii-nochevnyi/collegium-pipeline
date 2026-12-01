@@ -48,14 +48,28 @@ def snapshot(engine, root):
     }
 
 
+def terminal(engine, doc):
+    if (
+        doc["state"] == "ready_for_acceptance"
+        and engine.config.get("epic_delivery", {}).get("child_merges") == "signed_integration"
+    ):
+        return (
+            doc.get("final_pr", {}).get("ci", {}).get("state") == "green"
+            and doc.get("ci_probe", {}).get("state") == "closed"
+        )
+    return doc["state"] in TERMINAL
+
+
 def boundary(engine, root):
     doc = engine.load(root)
-    if doc["state"] in TERMINAL or doc["paused"]:
+    if terminal(engine, doc) or doc["paused"]:
         return True
     states = {n["state"] for n in doc["nodes"].values()}
     active = snapshot(engine, root)["workers"]
     if doc["state"] == "blocked_children" and not active:
         return True
+    if engine.config.get("epic_delivery", {}).get("child_merges") == "signed_integration":
+        return False
     if (
         "awaiting_merge" in states
         and not active
@@ -115,7 +129,7 @@ def drive(engine, root, *, control, native_run, pause=time.sleep, clock=time.mon
                     continue
                 return {"run_id": root, **engine.load(root)}
         elif (
-            engine.load(root)["state"] in TERMINAL
+            terminal(engine, engine.load(root))
             or engine.load(root)["paused"]
             or visited
             and boundary(engine, root)

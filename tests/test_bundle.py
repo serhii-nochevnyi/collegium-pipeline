@@ -946,6 +946,12 @@ class BundleTests(unittest.TestCase):
             settings = json.loads(path.read_text())
             settings["recovery_store"]["owner"] = env["LAP_AUTOMATION_ID"]
             path.write_text(json.dumps(settings))
+        from collegium_pipeline.profile_bundle import pack, unpack
+
+        packed = root / "profiles.b85"
+        profiles = unpack(packed.read_text())
+        profiles["epic-settings.json"] = (root / "epic-settings.json").read_text()
+        packed.write_text(pack(profiles))
         env.update(ARANARIUM_STATE_DIR=str(self.path / "state"), PIPELINE_CONTROL_KEY="fixture-key")
         checkpoint = self.path / "state/collegium-pipeline/cloud-fence.json"
         # Disabled delivery is rejected AFTER the fence; its harmless failure is accounted for.

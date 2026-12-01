@@ -225,6 +225,134 @@ class IntegrationBrokerTests(unittest.TestCase):
             }
         )
 
+    def native_body(self, action):
+        if self.policy["schema_version"] != "epic-integration-policy/v2":
+            self.policy.update(
+                schema_version="epic-integration-policy/v2",
+                server="https://agentic-platform.infrateam-dev.xyz",
+                project_id="prj_" + "a" * 32,
+                child_refresh=True,
+                ci_probe=True,
+            )
+            self.native_bootstrap = self.ensure()["action"]
+        body = self.body(action)
+        body.update(
+            schema_version="epic-integration-action/v2",
+            purpose="write",
+            bootstrap=self.native_bootstrap,
+            native_identity={
+                "automation_id": self.owner,
+                "run_id": "run_fixture",
+                "attempt_id": "att_fixture",
+            },
+        )
+        body["action_id"] = contract.identity(
+            {
+                k: body[k]
+                for k in (
+                    "epic_id",
+                    "graph_digest",
+                    "config_digest",
+                    "policy_digest",
+                    "action",
+                    "bootstrap",
+                )
+            }
+        )
+        return body
+
+    def test_native_sibling_refresh_preserves_candidate_and_replays_its_existing_commit(self):
+        self.apply(self.native_body(self.ensure()["action"]))
+        self.child("catalogue")
+        old = self.child("guide")
+        a = self.apply(self.native_body(self.merge("catalogue", self.seed)["action"]))["sha"]
+        old_action = self.merge("guide", self.seed)["action"]
+        refresh = {k: v for k, v in old_action.items() if k != "expected_head"}
+        refresh.update(kind="refresh", old_base=self.seed, integration_head=a)
+        self.prs[2]["base"]["sha"] = a
+        proof = self.native_body(refresh)
+        refreshed = self.apply(proof)
+        self.heads["guide"] = refreshed["sha"]
+        self.prs[2]["head"]["sha"] = refreshed["sha"]
+        b = self.apply(self.native_body(self.merge("guide", a)["action"]))["sha"]
+        self.child("smoke", b)
+        c = self.apply(
+            self.native_body(self.merge("smoke", b, {"catalogue": a, "guide": b})["action"])
+        )["sha"]
+        repeat = self.apply(proof)
+        self.assertEqual(repeat["sha"], refreshed["sha"])
+        self.assertTrue(repeat["already_observed"])
+        self.git("fetch", "origin")
+        self.assertEqual(self.git("show", "-s", "--format=%P", refreshed["sha"]).split(), [old, a])
+        self.assertEqual(self.git("show", c + ":tests/guide.py"), "VALUE = 'guide'")
+        self.assertEqual(self.git("show", c + ":tests/smoke.py"), "VALUE = 'smoke'")
+        self.assertEqual(
+            self.read("/repos/owner/repo/git/ref/heads/main")["object"]["sha"], self.seed
+        )
+
+    def test_seed_observation_without_ownership_holds_without_a_new_push_or_lease(self):
+        import os
+        from unittest.mock import patch
+
+        proof_body = self.native_body(self.ensure()["action"])
+        self.apply(proof_body)
+        proof_body["purpose"] = "observe"
+        executor = self.root / "executor"
+        executor.mkdir()
+        (executor / "integration_scope.json").write_text(json.dumps(self.policy))
+        state = self.root / "executor-state"
+        original = broker.repository
+        original_run = subprocess.run
+        prior_cwd = Path.cwd()
+        try:
+            os.chdir(executor)
+            with (
+                patch.dict(
+                    os.environ,
+                    {"ARANARIUM_STATE_DIR": str(state), "PIPELINE_CONTROL_KEY": self.key},
+                ),
+                patch.object(
+                    broker,
+                    "repository",
+                    side_effect=lambda policy, body, remote=None: original(
+                        policy, body, str(self.remote)
+                    ),
+                ),
+                patch.object(broker, "parent_checked") as parent,
+                patch.object(
+                    broker.native,
+                    "http_request",
+                    side_effect=lambda method, path: (200, self.read(path)),
+                ),
+                patch.object(broker.subprocess, "run", wraps=original_run) as commands,
+            ):
+                status, result = broker.execute(
+                    self.scope,
+                    {
+                        "method": "GET",
+                        "path": "/repos/owner/repo/epic-integration/observe",
+                        "payload": contract.signed(proof_body, self.key),
+                    },
+                )
+                self.assertEqual(status, 200)
+                self.assertFalse(result["observed"])
+                parent.assert_not_called()
+                self.assertFalse(
+                    any(call.args[0][:2] == ["git", "push"] for call in commands.call_args_list)
+                )
+                self.assertFalse((state / "epic-integration/lease.json").exists())
+                with self.assertRaisesRegex(ValueError, "cannot be promoted"):
+                    broker.execute(
+                        self.scope,
+                        {
+                            "method": "EPIC_ACTION",
+                            "path": "/repos/owner/repo/epic-integration",
+                            "payload": contract.signed(proof_body, self.key),
+                        },
+                    )
+        finally:
+            os.chdir(prior_cwd)
+
     def test_seed_merge_and_unknown_push_readback_preserve_exact_history_without_duplicates(self):
         ensure = self.ensure()
         first = self.apply(ensure)

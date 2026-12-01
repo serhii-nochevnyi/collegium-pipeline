@@ -123,7 +123,17 @@ def graph_checked(value, config):
 
 class Epics:
     def __init__(
-        self, config, journal, github_factory, http, artifacts, *, clock=None, final_policy=None
+        self,
+        config,
+        journal,
+        github_factory,
+        http,
+        artifacts,
+        *,
+        clock=None,
+        final_policy=None,
+        native_identity=None,
+        control_key=None,
     ):
         self.config, self.journal, self.github_factory, self.http = (
             config,
@@ -134,6 +144,8 @@ class Epics:
         self.artifacts = Artifacts(artifacts)
         self.clock = clock
         self.final_policy = final_policy
+        self.native_actions = None
+        self.native_identity, self.control_key = native_identity, control_key
         self.capacity = Capacity(journal, config)
         journal.connection.execute(
             "CREATE TABLE IF NOT EXISTS epics "
@@ -411,14 +423,44 @@ class Epics:
             raise PolicyError("Epic execution and broker are disabled")
         doc = self.load(root)
         github = self.github_factory(root)
+        if self.config.get("epic_delivery", {}).get("schema_version") == "epic-delivery/v2":
+            from .epic_integration import Actions
+
+            self.native_actions = Actions(
+                self.config,
+                self.journal,
+                self.http,
+                root,
+                self.control_key,
+                self.native_identity or {},
+            )
+            if doc["paused"]:
+                return self.save(root, doc)
         if doc["state"] in {"failed", "blocked"}:
             self.settle(root, doc)
             for status in doc["nodes"].values():
                 self.driver(status["run_id"]).workers.drain(status["run_id"])
                 self.capacity.release(status["run_id"])
             return self.save(root, doc)
+        if self.native_actions:
+            doc = self.native_actions.synchronize(self)
+        if (
+            self.native_actions
+            and doc["state"] == "ready_for_acceptance"
+            and doc.get("final_pr", {}).get("ci", {}).get("state") == "green"
+            and doc.get("ci_probe", {}).get("state") == "closed"
+        ):
+            return {"run_id": root, **doc}
+        if self.native_actions and doc["epic_publication"]["bootstrap"]["state"] != "ready":
+            self.native_actions.ensure(self)
+            doc = self.load(root)
         github.scope()
         base = github.ref(self.config["base_branch"])
+        if self.native_actions and base != doc.get("native_head"):
+            raise PolicyError("Integration ref differs from its accepted native history")
+        if self.native_actions and any(n.get("native_merge") for n in doc["nodes"].values()):
+            self.native_actions.probe(self)
+            doc = self.load(root)
         if expected_base is not None and base != expected_base:
             raise PolicyError("Base changed after service verification; no dispatch")
         if not isinstance(base, str) or not re.fullmatch(r"[a-f0-9]{40}", base):
@@ -432,6 +474,41 @@ class Epics:
             self.settle(root, doc)
             self.defer_waiters(root, doc)
             return self.save(root, doc)
+        if self.native_actions:
+            deliveries = {
+                k: self.driver(n["run_id"])._load(n["run_id"]) for k, n in doc["nodes"].items()
+            }
+            active = [
+                d
+                for k, d in deliveries.items()
+                if self.capacity.get(doc["nodes"][k]["run_id"])["state"] == "active"
+                or d
+                and d["state"] not in {"ready_for_acceptance", "failed", "blocked"}
+                and not doc["nodes"][k].get("native_merge")
+            ]
+            pending = any(
+                self.journal.connection.execute(
+                    "SELECT 1 FROM runs WHERE source_id LIKE ? AND pending_intent IS NOT NULL",
+                    (n["run_id"] + ":%",),
+                ).fetchone()
+                for n in doc["nodes"].values()
+            )
+            if not pending and all(
+                d and d["state"] in {"ready_for_acceptance", "failed", "blocked"} for d in active
+            ):
+                for key, delivery in deliveries.items():
+                    node = doc["nodes"][key]
+                    if (
+                        delivery
+                        and delivery["state"] == "ready_for_acceptance"
+                        and not node.get("native_merge")
+                    ):
+                        if delivery["base"] != base:
+                            self.native_actions.refresh(self, key, base)
+                            return {"run_id": root, **self.load(root)}
+                        node["native_merge"] = self.native_actions.merge(key)
+                        doc["native_head"] = node["native_merge"]["sha"]
+                        return self.save(root, doc)
         documents, failures = {}, {}
         # Refresh ALL prerequisite proofs against ONE head before any admission.
         for key, status in doc["nodes"].items():
@@ -768,7 +845,11 @@ class Epics:
         # Existing ready evidence is rechecked without entering the dispatch queue.
         if doc["review"]["session_id"] == doc["validation"]["session_id"]:
             raise PolicyError("Epic integration review is not independent")
-        checks, statuses = commit_evidence(github, head)
+        checks, statuses = (
+            self.native_actions.combined_evidence(self, head)
+            if self.native_actions
+            else commit_evidence(github, head)
+        )
         ci = inspect_ci(
             checks,
             statuses,
@@ -810,5 +891,9 @@ class Epics:
         if ci["state"] == "green" and policy and root == policy["epic_id"]:
             from .epic_final_pr import publish
 
-            return publish(self, root, policy)
+            result = publish(self, root, policy)
+            if self.native_actions and result["state"] == "ready_for_acceptance":
+                self.native_actions.probe(self, close=True)
+                result = {"run_id": root, **self.load(root)}
+            return result
         return result

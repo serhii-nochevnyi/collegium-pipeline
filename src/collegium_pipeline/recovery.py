@@ -798,6 +798,11 @@ def reconcile_workers(config, journal, http, *, run_ids=None):
 def reconcile_broker(config, journal, github, operation):
     from .broker import PRBroker
 
+    if operation.get("operation") == "epic_integration":
+        from .epic_integration import reconcile
+
+        return reconcile(config, journal, github, operation)
+
     if (
         config.get("epic_delivery")
         and journal.events(operation["run_id"])[0]["data"].get("purpose") == "epic"

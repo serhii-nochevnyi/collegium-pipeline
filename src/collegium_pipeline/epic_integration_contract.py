@@ -48,21 +48,31 @@ def paths_checked(paths, allowed):
 
 
 def policy_checked(policy, scope):
-    if (
-        set(policy)
-        != {
-            "schema_version",
-            "owner",
-            "repository",
-            "repository_id",
-            "integration_branch",
-            "final_branch",
-            "allowed_paths",
-            "required_checks",
-        }
-        or policy["schema_version"] != "epic-integration-policy/v1"
-    ):
+    native = policy.get("schema_version") == "epic-integration-policy/v2"
+    fields = {
+        "schema_version",
+        "owner",
+        "repository",
+        "repository_id",
+        "integration_branch",
+        "final_branch",
+        "allowed_paths",
+        "required_checks",
+    }
+    if native:
+        fields |= {"server", "project_id", "child_refresh", "ci_probe"}
+    if set(policy) != fields or policy["schema_version"] not in {
+        "epic-integration-policy/v1",
+        "epic-integration-policy/v2",
+    }:
         raise ValueError("Explicit integration-only policy required")
+    if native and (
+        policy["server"] != "https://agentic-platform.infrateam-dev.xyz"
+        or not re.fullmatch(r"prj_[a-f0-9]{32}", policy["project_id"])
+        or policy["child_refresh"] is not True
+        or policy["ci_probe"] is not True
+    ):
+        raise ValueError("Native integration policy requires its exact DEV project")
     branch = "collegium-integration/" + uuid(
         policy["integration_branch"].removeprefix("collegium-integration/")
     )
@@ -100,6 +110,26 @@ def policy_checked(policy, scope):
     return policy
 
 
+def normalized_graph(graph, allowed):
+    return {
+        **graph,
+        "tickets": sorted(
+            [
+                {
+                    **row,
+                    "paths": sorted(set(row["paths"] or allowed)),
+                    "depends_on": sorted(row["depends_on"]),
+                    "resources": None
+                    if row["resources"] is None
+                    else sorted(set(row["resources"])),
+                }
+                for row in graph["tickets"]
+            ],
+            key=lambda row: row["key"],
+        ),
+    }
+
+
 def graph_checked(graph, children, policy):
     if (
         not isinstance(graph, dict)
@@ -118,7 +148,7 @@ def graph_checked(graph, children, policy):
             not isinstance(row, dict)
             or set(row) != {"key", "task", "depends_on", "paths", "resources"}
             or not isinstance(row["key"], str)
-            or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,99}", row["key"])
+            or not re.fullmatch(r"[A-Za-z0-9_.-]{1,100}", row["key"])
             or row["key"] in rows
             or not isinstance(row["depends_on"], list)
             or any(not isinstance(d, str) for d in row["depends_on"])
@@ -156,29 +186,58 @@ def verified(proof, policy, key):
     body = proof["body"]
     if not hmac.compare_digest(str(proof["mac"]), signed(body, key)["mac"]):
         raise ValueError("Integration proof authentication failed")
+    native = policy["schema_version"] == "epic-integration-policy/v2"
+    fields = {
+        "schema_version",
+        "owner",
+        "epic_id",
+        "graph",
+        "children",
+        "graph_digest",
+        "config_digest",
+        "policy_digest",
+        "action",
+        "action_id",
+        "issued_at",
+        "expires_at",
+    }
+    if native:
+        fields |= {"native_identity", "bootstrap", "purpose"}
     if (
-        set(body)
-        != {
-            "schema_version",
-            "owner",
-            "epic_id",
-            "graph",
-            "children",
-            "graph_digest",
-            "config_digest",
-            "policy_digest",
-            "action",
-            "action_id",
-            "issued_at",
-            "expires_at",
-        }
-        or body["schema_version"] != "epic-integration-action/v1"
+        set(body) != fields
+        or body["schema_version"]
+        != ("epic-integration-action/v2" if native else "epic-integration-action/v1")
         or body["owner"] != policy["owner"]
         or type(body["issued_at"]) is not int
         or type(body["expires_at"]) is not int
         or not 0 < body["expires_at"] - body["issued_at"] <= 7200
     ):
         raise ValueError("Integration proof authority differs")
+    if native:
+        if body["purpose"] not in {"observe", "write"}:
+            raise ValueError("Native proof must declare read or write authority")
+        caller = body["native_identity"]
+        if (
+            not isinstance(caller, dict)
+            or set(caller) != {"automation_id", "run_id", "attempt_id"}
+            or caller["automation_id"] != policy["owner"]
+            or not re.fullmatch(r"run_[A-Za-z0-9]+", caller.get("run_id", ""))
+            or not re.fullmatch(r"att_[A-Za-z0-9]+", caller.get("attempt_id", ""))
+        ):
+            raise ValueError("Native integration caller identity differs")
+        bootstrap = body["bootstrap"]
+        if (
+            not isinstance(bootstrap, dict)
+            or set(bootstrap) != {"kind", "expected_head", "target_head", "previous_closed"}
+            or bootstrap["kind"] != "ensure"
+            or bootstrap["target_head"] != body["action"].get("target_head")
+        ):
+            raise ValueError("Native integration requires its frozen bootstrap")
+        sha(bootstrap["target_head"])
+        if bootstrap["expected_head"] is not None:
+            sha(bootstrap["expected_head"])
+        if body["action"].get("kind") == "ensure" and body["action"] != bootstrap:
+            raise ValueError("Native seed action changed after admission")
     if body["policy_digest"] != identity(policy):
         raise ValueError("Integration proof belongs to another installed policy")
     uuid(body["epic_id"])
@@ -186,11 +245,32 @@ def verified(proof, policy, key):
     if body["graph_digest"] != identity(body["graph"]):
         raise ValueError("Integration graph digest differs")
     graph_checked(body["graph"], body["children"], policy)
-    if body["action_id"] != identity(
-        {
-            k: body[k]
-            for k in ("epic_id", "graph_digest", "config_digest", "policy_digest", "action")
-        }
-    ):
+    keys = ["epic_id", "graph_digest", "config_digest", "policy_digest", "action"]
+    if native:
+        keys.append("bootstrap")
+    if body["action_id"] != identity({k: body[k] for k in keys}):
         raise ValueError("Integration action identity differs")
     return body
+
+
+def workflow_evidence(read, prefix, head, number):
+    """Select this PR's suites, never an earlier child's green checks on the SHA."""
+    runs = read(prefix + "/actions/runs?event=pull_request&head_sha=" + head + "&per_page=100")
+    checks = read(prefix + "/commits/" + head + "/check-runs?per_page=100&filter=all")
+    statuses = read(prefix + "/commits/" + head + "/statuses?per_page=100")
+    if (
+        runs.get("total_count", 101) > 100
+        or checks.get("total_count", 101) > 100
+        or len(statuses) >= 100
+    ):
+        raise ValueError("PR workflow evidence is incomplete")
+    runs = [
+        r
+        for r in runs["workflow_runs"]
+        if r.get("head_sha") == head
+        and r.get("event") == "pull_request"
+        and any(p.get("number") == number for p in r.get("pull_requests", []))
+    ]
+    suites = {r["check_suite_id"] for r in runs}
+    selected = [c for c in checks["check_runs"] if c.get("check_suite", {}).get("id") in suites]
+    return runs, selected, statuses

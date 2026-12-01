@@ -25,7 +25,7 @@ def event_for(command, lane, *, payload=None, root=None, jira=None, profile=None
     if profile is not None and not (
         profile == "working"
         and lane in {"ticket", "epic"}
-        or profile in {"epic-integration", "epic-execution"}
+        or profile in {"epic-integration", "epic-execution", "epic-native"}
         and lane == "epic"
         or profile in ("service-quality", "working-quality", "working-artifacts")
         and lane == "ticket"
@@ -83,7 +83,7 @@ def event_for(command, lane, *, payload=None, root=None, jira=None, profile=None
     elif command == "final-pr":
         if (
             lane != "epic"
-            or profile not in {"working", "epic-integration"}
+            or profile not in {"working", "epic-integration", "epic-native"}
             or not root
             or payload
             or jira
@@ -137,7 +137,8 @@ def event_for(command, lane, *, payload=None, root=None, jira=None, profile=None
             event = {
                 "action": lane,
                 "operation": "start-jira"
-                if command == "start" and (lane == "ticket" or profile == "epic-execution")
+                if command == "start"
+                and (lane == "ticket" or profile in {"epic-execution", "epic-native"})
                 else "import-jira",
                 "key": jira,
             }
@@ -147,7 +148,8 @@ def event_for(command, lane, *, payload=None, root=None, jira=None, profile=None
             event = {
                 "action": lane,
                 "operation": "start"
-                if command == "start" and (lane == "ticket" or profile == "epic-execution")
+                if command == "start"
+                and (lane == "ticket" or profile in {"epic-execution", "epic-native"})
                 else "prepare",
                 {"ticket": "task", "epic": "graph", "investigate": "intake"}[lane]: payload,
             }
@@ -242,6 +244,8 @@ def submit(http, path, lane, event, *, config=None):
             raise PolicyError("Remote operator needs a disabled installed profile")
         owner, project = config["recovery_store"]["owner"], config["project_id"]
         code, _ = http.request("GET", "/api/automations/" + owner + "/code")
+        from .profile_bundle import installed_file
+
         settings = "controller/" + {
             "working": "working-settings.json",
             "epic-integration": "epic-integration-settings.json",
@@ -249,23 +253,35 @@ def submit(http, path, lane, event, *, config=None):
             "working-quality": "working-quality-settings.json",
             "working-artifacts": "working-artifacts-settings.json",
         }.get(event.get("profile"), "settings.json")
-        if event.get("profile") == "epic-execution":
+        if event.get("profile") in {"epic-execution", "epic-native"}:
             from .epic_drive import settings as execution_settings
 
             installed = execution_settings(
-                json.loads(code["current"]["files"]["controller/working-artifacts-settings.json"]),
-                json.loads(code["current"]["files"]["controller/epic-delivery.json"]),
+                json.loads(
+                    installed_file(
+                        code["current"]["files"], "controller/working-artifacts-settings.json"
+                    )
+                ),
+                json.loads(
+                    code["current"]["files"][
+                        "controller/epic-native.json"
+                        if event.get("profile") == "epic-native"
+                        else "controller/epic-delivery.json"
+                    ]
+                ),
                 json.loads(code["current"]["files"]["controller/epic-execution.json"]),
             )
         elif event.get("profile") == "epic-integration":
             from .epic_profile import settings as epic_profile_settings
 
             installed = epic_profile_settings(
-                json.loads(code["current"]["files"]["controller/working-settings.json"]),
+                json.loads(
+                    installed_file(code["current"]["files"], "controller/working-settings.json")
+                ),
                 json.loads(code["current"]["files"]["controller/epic-delivery.json"]),
             )
         else:
-            installed = json.loads(code["current"]["files"][settings])
+            installed = json.loads(installed_file(code["current"]["files"], settings))
         if config_digest(intended_execution(installed)) != config_digest(
             intended_execution(config)
         ):
@@ -274,7 +290,11 @@ def submit(http, path, lane, event, *, config=None):
     if row["status"] != "paused" or row["project_id"] != project:
         raise PolicyError("Manual operator requires its paused DEV project automation")
     if (
-        (lane == "ticket" or lane == "epic" and event.get("profile") == "epic-execution")
+        (
+            lane == "ticket"
+            or lane == "epic"
+            and event.get("profile") in {"epic-execution", "epic-native"}
+        )
         and event.get("operation") in {"status", "cancel", "drain"}
         and row.get("running_run_id")
     ):
@@ -395,6 +415,7 @@ def main(argv=None):
             "working",
             "epic-integration",
             "epic-execution",
+            "epic-native",
             "service-quality",
             "working-quality",
             "working-artifacts",
