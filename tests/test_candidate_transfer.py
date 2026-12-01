@@ -35,9 +35,9 @@ class CandidateTransferTests(unittest.TestCase):
                 return "a" * 40
             if argv[1:] == ["remote", "get-url", "origin"]:
                 return "https://github.com/" + config["repository"] + ".git"
-            if argv[1:] == ["diff", "--name-only"]:
-                return diff
-            if argv[1:] == ["ls-files", "--others", "--exclude-standard"]:
+            if argv[1:] == ["diff", "--no-renames", "--name-only", "-z", "HEAD"]:
+                return "\0".join(diff.splitlines()) + "\0"
+            if argv[1:] == ["ls-files", "--others", "--exclude-standard", "-z"]:
                 return ""
             raise AssertionError(argv)
 

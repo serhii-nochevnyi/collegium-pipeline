@@ -28,3 +28,14 @@ def profile(config):
     # The historical CI-fault fixture must remain in its own unchanged profile.
     result.pop("service_test", None)
     return result
+
+
+def artifact_profile(config):
+    """New admissions only; historical working-quality settings remain identical."""
+    result = profile(config)
+    if config.get("model_policy") != "claude" or any(
+        b.get("harness") != "claude-code" for b in config["workers"].values()
+    ):
+        raise PolicyError("Working artifacts require the pinned Claude Bash/Read harness")
+    result["candidate_export"] = True
+    return result

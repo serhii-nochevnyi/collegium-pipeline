@@ -297,10 +297,12 @@ class NativeJobs:
 
         extra_files, transfer = None, None
         if (
-            self.config.get("repository") == "pdffiller/qa-pdffiller-tests"
+            self.config.get("candidate_export") is True
+            or self.config.get("repository") == "pdffiller/qa-pdffiller-tests"
             and "tsconfig.json" in self.config["allowed_paths"]
-            and stage in {"implementing", "fixing"}
-        ):
+        ) and stage in {"implementing", "fixing"}:
+            if binding.harness != "claude-code":
+                raise PolicyError("Candidate export requires the Claude Bash/Read harness")
             from .candidate_transfer import prepare
 
             extra_files, transfer = prepare(self.config, task, root, job_key, head)
@@ -465,7 +467,10 @@ class NativeJobs:
     ):
         """Shared immutable launch/observation contract; caller constructs the stage packet."""
         task = Task(**json.loads(self.journal.get(root)["task"]))
-        if self.config.get("repository") == "pdffiller/qa-pdffiller-tests":
+        if (
+            self.config.get("repository") == "pdffiller/qa-pdffiller-tests"
+            or self.config.get("candidate_export") is True
+        ):
             from .candidate_transfer import replay
 
             packet, checkout = replay(self.journal, root, job_key, task, packet, checkout)

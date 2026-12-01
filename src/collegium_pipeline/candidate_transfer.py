@@ -21,8 +21,9 @@ meta=json.loads(Path(p['record']).read_text())
 d=Path(meta['directory']).resolve()
 assert d.name.startswith('collegium-source-') and d.is_dir()
 def git(*args):
- return subprocess.check_output(
-  ['git',*args],cwd=d,text=True,stderr=subprocess.DEVNULL,timeout=60).strip()
+ value=subprocess.check_output(
+  ['git',*args],cwd=d,text=True,stderr=subprocess.DEVNULL,timeout=60)
+ return value if '-z' in args else value.strip()
 assert git('rev-parse','HEAD')==p['head']
 assert git('remote','get-url','origin')=='https://github.com/'+p['repository']+'.git'
 def admitted(n):
@@ -30,7 +31,8 @@ def admitted(n):
   and all(ord(c)>=32 for c in n)
   and any(n==a or (a.endswith('/') and n.startswith(a)) for a in p['allowed_paths']))
 def changes():
- paths=set(git('diff','--name-only').splitlines())|set(git('ls-files','--others','--exclude-standard').splitlines())
+ paths={n for n in (git('diff','--no-renames','--name-only','-z','HEAD')+
+  git('ls-files','--others','--exclude-standard','-z')).split('\0') if n}
  assert paths and all(admitted(x) for x in paths), 'Candidate changed outside its admitted paths'
  files={}
  for name in sorted(paths):
@@ -193,7 +195,7 @@ def resolve(observed, contract, reference, commands):
 
 
 def describe(packet, transfer):
-    """Keep the QA-only producer contract out of the generic runtime."""
+    """Describe the pinned producer contract without model copying of file bodies."""
     packet["candidate_export"] = transfer
     packet["instructions"] = packet["instructions"].replace(
         "for implementing/fixing return payload.changes mapping regular text paths to "
@@ -271,7 +273,7 @@ COLLEGIUM_INPUT""".replace("EXPECTED", repr(expected))
 
 
 def replay(journal, root, job_key, task, packet, checkout):
-    """Keep the persisted input of an existing QA worker across bundle updates."""
+    """Keep the persisted artifact-worker input across bundle updates."""
     existing = journal.connection.execute(
         "SELECT id,config_digest FROM runs WHERE repository=? AND source='text' AND source_id=?",
         (task.repository, f"{root}:{job_key}"),
