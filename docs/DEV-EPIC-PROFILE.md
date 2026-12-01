@@ -39,3 +39,8 @@ The final merge remains an owner decision.
 The DEV instance uses only `serhii-nochevnyi/collegium-pipeline` with the existing
 working path ceiling. It selects no product Jira pilot and does not change PR895.
 All automations, including the dedicated child and final-publication brokers, stay paused.
+
+Preflight uses only the granted `searchJiraIssuesUsingJql` reader for a configured
+Jira cloud: one result, issuetype field only. It does not require the ungranted
+accessible-resources tool. No Jira mapping reports no Jira read verification and
+requires no MCP connection. No grant or filter expansion is needed.
