@@ -174,7 +174,6 @@ class JiraProjectionApplyTests(unittest.TestCase):
             delivery_target="reviewed_pr",
         )
         revision = {
-            "repository_id": 123,
             "head": head,
             "base": base,
             "acceptance_digest": self.task.acceptance_digest,

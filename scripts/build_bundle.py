@@ -325,6 +325,25 @@ def build(config_path, integrations_path, output=None, *, profiles_dir=None):
                 load_config(output / "controller/working-artifacts-settings.json")
                 script_files.append("controller/working-artifacts-settings.json")
             load_config(output / "controller/working-quality-settings.json")
+    epic_profile_spec = None
+    epic_profile_path = profiles / "epic-delivery.json"
+    if epic_profile_path.exists():
+        from collegium_pipeline.epic_profile import settings as epic_profile_settings
+
+        if working_settings is None:
+            raise PolicyError("Reusable epic profile requires ordinary working settings")
+        epic_profile_spec = json.loads(epic_profile_path.read_text())
+        compiled = epic_profile_settings(working_settings, epic_profile_spec)
+        write(
+            "controller/epic-integration-settings.json",
+            json.dumps(compiled, sort_keys=True, separators=(",", ":")),
+        )
+        load_config(output / "controller/epic-integration-settings.json")
+        write(
+            "controller/epic-delivery.json",
+            json.dumps(epic_profile_spec, sort_keys=True, separators=(",", ":")),
+        )
+        script_files.append("controller/epic-delivery.json")
     working_epic_path = profiles / "working-epic-service.json"
     working_epic_spec = (
         json.loads(working_epic_path.read_text()) if working_epic_path.exists() else None
@@ -577,6 +596,87 @@ def build(config_path, integrations_path, output=None, *, profiles_dir=None):
                         prefix + "broker_scope.json",
                     ],
                     "command": "cd " + prefix.rstrip("/") + " && python3 native_github_broker.py",
+                    "executor": "aranarium",
+                    "environment_ref": "custom",
+                    "environment": "base",
+                    "size": "small",
+                    "repositories": [
+                        {
+                            "url": "https://github.com/" + config["repository"],
+                            "connection": config["github_connection_id"],
+                            "access": "contributor",
+                        }
+                    ],
+                },
+            }
+        )
+    if epic_profile_spec:
+        prefix = "epic-integration-broker/"
+        name = f"pipeline-epic-integration-broker-{config['repository_id']}-v1"
+        write(
+            prefix + "native_github_broker.py",
+            (ROOT / "scripts/native_github_broker.py").read_text(),
+        )
+        write(
+            prefix + "broker_scope.json",
+            json.dumps(
+                {k: compiled[k] for k in ("repository", "base_branch", "allowed_paths")},
+                sort_keys=True,
+            ),
+        )
+        claims["automation/" + name] = epic_profile_spec["native_broker"]["automation_id"]
+        manifest["automations"].append(
+            {
+                "name": name,
+                "start": "paused",
+                "schedule": "0 0 1 1 *",
+                "notify": "none",
+                "script": {
+                    "files": [prefix + "native_github_broker.py", prefix + "broker_scope.json"],
+                    "command": "cd epic-integration-broker && python3 native_github_broker.py",
+                    "executor": "aranarium",
+                    "environment_ref": "custom",
+                    "environment": "base",
+                    "size": "small",
+                    "repositories": [
+                        {
+                            "url": "https://github.com/" + config["repository"],
+                            "connection": config["github_connection_id"],
+                            "access": "contributor",
+                        }
+                    ],
+                },
+            }
+        )
+        prefix = "epic-publication-broker/"
+        name = f"pipeline-epic-publication-broker-{config['repository_id']}-v1"
+        for filename in ("native_github_broker.py", "epic_profile_broker.py"):
+            write(prefix + filename, (ROOT / "scripts" / filename).read_text())
+        write(
+            prefix + "broker_scope.json",
+            json.dumps(
+                {
+                    "repository": compiled["repository"],
+                    "base_branch": epic_profile_spec["final_branch"],
+                    "allowed_paths": compiled["allowed_paths"],
+                },
+                sort_keys=True,
+            ),
+        )
+        claims["automation/" + name] = epic_profile_spec["final_broker"]["automation_id"]
+        manifest["automations"].append(
+            {
+                "name": name,
+                "start": "paused",
+                "schedule": "0 0 1 1 *",
+                "notify": "none",
+                "script": {
+                    "files": [
+                        prefix + "native_github_broker.py",
+                        prefix + "epic_profile_broker.py",
+                        prefix + "broker_scope.json",
+                    ],
+                    "command": "cd epic-publication-broker && python3 epic_profile_broker.py",
                     "executor": "aranarium",
                     "environment_ref": "custom",
                     "environment": "base",

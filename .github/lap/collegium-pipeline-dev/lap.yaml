@@ -439,6 +439,7 @@
           "controller/working-settings.json",
           "controller/working-quality-settings.json",
           "controller/working-artifacts-settings.json",
+          "controller/epic-delivery.json",
           "controller/working-epic-service.json",
           "controller/epic-service-settings.json",
           "controller/epic-final-pr.json",
@@ -500,6 +501,55 @@
           "working-broker/broker_scope.json"
         ],
         "command": "cd working-broker && python3 native_github_broker.py",
+        "executor": "aranarium",
+        "environment_ref": "custom",
+        "environment": "base",
+        "size": "small",
+        "repositories": [
+          {
+            "url": "https://github.com/serhii-nochevnyi/collegium-pipeline",
+            "connection": "ghc_platform_app",
+            "access": "contributor"
+          }
+        ]
+      }
+    },
+    {
+      "name": "pipeline-epic-integration-broker-1474663859-v1",
+      "start": "paused",
+      "schedule": "0 0 1 1 *",
+      "notify": "none",
+      "script": {
+        "files": [
+          "epic-integration-broker/native_github_broker.py",
+          "epic-integration-broker/broker_scope.json"
+        ],
+        "command": "cd epic-integration-broker && python3 native_github_broker.py",
+        "executor": "aranarium",
+        "environment_ref": "custom",
+        "environment": "base",
+        "size": "small",
+        "repositories": [
+          {
+            "url": "https://github.com/serhii-nochevnyi/collegium-pipeline",
+            "connection": "ghc_platform_app",
+            "access": "contributor"
+          }
+        ]
+      }
+    },
+    {
+      "name": "pipeline-epic-publication-broker-1474663859-v1",
+      "start": "paused",
+      "schedule": "0 0 1 1 *",
+      "notify": "none",
+      "script": {
+        "files": [
+          "epic-publication-broker/native_github_broker.py",
+          "epic-publication-broker/epic_profile_broker.py",
+          "epic-publication-broker/broker_scope.json"
+        ],
+        "command": "cd epic-publication-broker && python3 epic_profile_broker.py",
         "executor": "aranarium",
         "environment_ref": "custom",
         "environment": "base",

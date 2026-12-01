@@ -55,6 +55,7 @@ FIELDS = {
     "scheduling",
     "epic",
     "epic_service_test",
+    "epic_delivery",
     "investigation",
     "candidate_export",
 }
@@ -357,6 +358,10 @@ def load_config(path: str | Path) -> dict:
                 )
             ):
                 raise PolicyError("Jira dependencies need explicit link IDs and directions")
+    if "epic_delivery" in config:
+        from .epic_profile import configured
+
+        configured(config)
     return config
 
 

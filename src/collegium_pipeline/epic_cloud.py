@@ -166,7 +166,7 @@ def _dispatch(
     if (
         operation not in fields
         or set(event) != (fields[operation] | ({"profile"} if "profile" in event else set()))
-        or ("profile" in event and event["profile"] != "working")
+        or ("profile" in event and event["profile"] not in {"working", "epic-integration"})
     ):
         raise PolicyError("Unknown epic operation or event fields")
     if operation == "catalog-jira":
@@ -215,6 +215,11 @@ def _dispatch(
             if http is None:
                 raise PolicyError("Working broker preflight requires the controller Vault key")
             ScriptTransport(config, http, None, None).scope()
+        route = {}
+        if config.get("epic_delivery"):
+            from .epic_profile import verify_scopes
+
+            route = verify_scopes(config, http)
         print(
             "COLLEGIUM_EPIC_PREFLIGHT="
             + json.dumps(
@@ -223,14 +228,15 @@ def _dispatch(
                     "jira_connection_read_verified": True,
                     "jira_site_configured": config["epic"]["jira"] is not None,
                     "jira_mapping": jira,
-                    "working_broker_scope_verified": jira is not None,
+                    "working_broker_scope_verified": jira is not None or bool(route),
                     "allowed_paths": config["allowed_paths"],
-                    "strategy": "direct_to_base",
+                    "strategy": config.get("epic_delivery", {}).get("strategy", "direct_to_base"),
                     "scheduling": config["scheduling"],
                     "execution_enabled": config["execution_enabled"],
                     "broker_enabled": config["broker_enabled"],
                     "agent_started": False,
                     "pilot_selected": False,
+                    **route,
                 }
             )
         )
@@ -302,10 +308,17 @@ def _dispatch(
                     from .decision_handoff import person_run
                     from .epic_final_pr import publish
 
-                    if not final_policy or event.get("profile") != "working":
+                    policy = final_policy
+                    if config.get("epic_delivery"):
+                        from .epic_profile import publication_policy
+
+                        policy = publication_policy(
+                            execution, event["run_id"], engine.load(event["run_id"])
+                        )
+                    if not policy or event.get("profile") not in {"working", "epic-integration"}:
                         raise PolicyError("Final PR requires its installed working policy")
                     person_run(http, identity, event)
-                    result = publish(engine, event["run_id"], final_policy)
+                    result = publish(engine, event["run_id"], policy)
                     print("COLLEGIUM_EPIC_RESULT=" + json.dumps(summary(result)))
                     return 0
                 if operation in {"export-preview", "export-jira", "reconcile-jira"}:

@@ -25,6 +25,8 @@ def event_for(command, lane, *, payload=None, root=None, jira=None, profile=None
     if profile is not None and not (
         profile == "working"
         and lane in {"ticket", "epic"}
+        or profile == "epic-integration"
+        and lane == "epic"
         or profile in ("service-quality", "working-quality", "working-artifacts")
         and lane == "ticket"
     ):
@@ -79,7 +81,14 @@ def event_for(command, lane, *, payload=None, root=None, jira=None, profile=None
         elif payload is not None:
             raise PolicyError("Export preview accepts no payload")
     elif command == "final-pr":
-        if lane != "epic" or profile != "working" or not root or payload or jira or source_id:
+        if (
+            lane != "epic"
+            or profile not in {"working", "epic-integration"}
+            or not root
+            or payload
+            or jira
+            or source_id
+        ):
             raise PolicyError("Final PR needs only an integrated working epic root")
         event = {"action": lane, "operation": command, "run_id": root}
     elif command == "handoff":
@@ -233,11 +242,20 @@ def submit(http, path, lane, event, *, config=None):
         code, _ = http.request("GET", "/api/automations/" + owner + "/code")
         settings = "controller/" + {
             "working": "working-settings.json",
+            "epic-integration": "epic-integration-settings.json",
             "service-quality": "service-quality-settings.json",
             "working-quality": "working-quality-settings.json",
             "working-artifacts": "working-artifacts-settings.json",
         }.get(event.get("profile"), "settings.json")
-        installed = json.loads(code["current"]["files"][settings])
+        if event.get("profile") == "epic-integration":
+            from .epic_profile import settings as epic_profile_settings
+
+            installed = epic_profile_settings(
+                json.loads(code["current"]["files"]["controller/working-settings.json"]),
+                json.loads(code["current"]["files"]["controller/epic-delivery.json"]),
+            )
+        else:
+            installed = json.loads(code["current"]["files"][settings])
         if config_digest(intended_execution(installed)) != config_digest(
             intended_execution(config)
         ):
@@ -362,7 +380,14 @@ def main(argv=None):
     parser.add_argument("--input", type=Path)
     parser.add_argument("--jira")
     parser.add_argument(
-        "--profile", choices=["working", "service-quality", "working-quality", "working-artifacts"]
+        "--profile",
+        choices=[
+            "working",
+            "epic-integration",
+            "service-quality",
+            "working-quality",
+            "working-artifacts",
+        ],
     )
     parser.add_argument("--run-id")
     parser.add_argument("--source-id")
