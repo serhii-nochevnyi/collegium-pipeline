@@ -573,6 +573,13 @@ class Delivery:
             return self._step(run_id)
         if self.journal.get(run_id)["config_digest"] != config_digest(self.config):
             raise PolicyError("Run configuration differs before capacity admission")
+        from .jira_projection_apply import not_started
+        from .jira_projection_apply import pending as pending_projection
+
+        if any(
+            not not_started(self.journal, op) for op in pending_projection(self.journal, run_id)
+        ):
+            raise PolicyError("Reconcile the unknown Jira projection before delivery dispatch")
         capacity = Capacity(self.journal, self.config)
         doc = self._load(run_id)
         claim = capacity.get(run_id)

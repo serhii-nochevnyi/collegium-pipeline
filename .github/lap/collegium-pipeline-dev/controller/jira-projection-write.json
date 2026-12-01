@@ -1,0 +1,7 @@
+{
+  "schema_version": "jira-projection-write/v1",
+  "enabled": true,
+  "issue_ids": [
+    "798330"
+  ]
+}

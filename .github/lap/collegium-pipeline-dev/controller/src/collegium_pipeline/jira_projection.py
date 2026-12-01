@@ -91,7 +91,11 @@ def preview(task, run, policy, issue):
         return {**plan, "status": "needs_mapping"}
     plan["target_status_id"] = target["status_id"]
     if current == target["status_id"]:
-        return {**plan, "status": "already_at_target"}
+        return {
+            **plan,
+            "status": "already_at_target",
+            "target_status_category": status.get("statusCategory", {}).get("key"),
+        }
     if status.get("statusCategory", {}).get("key") == "done":
         return {**plan, "status": "blocked", "reason": "human_completion_conflict"}
     if current not in target["from_status_ids"]:
@@ -110,6 +114,10 @@ def preview(task, run, policy, issue):
     if len(matches) != 1:
         return {**plan, "status": "blocked", "reason": "transition_not_available"}
     transition = matches[0]
+    category = transition.get("to", {}).get("statusCategory", {}).get("key")
+    if category not in {"new", "indeterminate", "done"}:
+        return {**plan, "status": "needs_transition_discovery"}
+    plan["target_status_category"] = category
     screen = transition.get("fields")
     if (
         transition.get("hasScreen") is not False
