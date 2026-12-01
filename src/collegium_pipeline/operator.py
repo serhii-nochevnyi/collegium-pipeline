@@ -16,7 +16,12 @@ INVESTIGATE = "aut_3195601070a74fa087f40cb1177c322f"
 def event_for(command, lane, *, payload=None, root=None, jira=None, profile=None, source_id=None):
     if lane not in {"ticket", "epic", "investigate"}:
         raise PolicyError("Choose a ticket, epic or investigate lane")
-    if profile is not None and (profile != "working" or lane == "investigate"):
+    if profile is not None and not (
+        profile == "working"
+        and lane in {"ticket", "epic"}
+        or profile == "service-quality"
+        and lane == "ticket"
+    ):
         raise PolicyError("The working profile applies only to ticket/epic")
     if command == "review-findings":
         if (
@@ -138,9 +143,10 @@ def submit(http, path, lane, event, *, config=None):
             raise PolicyError("Remote operator needs a disabled installed profile")
         owner, project = config["recovery_store"]["owner"], config["project_id"]
         code, _ = http.request("GET", "/api/automations/" + owner + "/code")
-        settings = "controller/" + (
-            "working-settings.json" if event.get("profile") == "working" else "settings.json"
-        )
+        settings = "controller/" + {
+            "working": "working-settings.json",
+            "service-quality": "service-quality-settings.json",
+        }.get(event.get("profile"), "settings.json")
         installed = json.loads(code["current"]["files"][settings])
         if config_digest(intended_execution(installed)) != config_digest(
             intended_execution(config)
@@ -253,7 +259,7 @@ def main(argv=None):
     parser.add_argument("--lane", choices=["ticket", "epic", "investigate"])
     parser.add_argument("--input", type=Path)
     parser.add_argument("--jira")
-    parser.add_argument("--profile", choices=["working"])
+    parser.add_argument("--profile", choices=["working", "service-quality"])
     parser.add_argument("--run-id")
     parser.add_argument("--source-id")
     parser.add_argument("--config", type=Path, help="Pinned installed DEV delivery settings")

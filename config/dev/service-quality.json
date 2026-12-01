@@ -1,0 +1,4 @@
+{
+  "profile": "service-quality",
+  "purpose": "Opt-in lint, read-only formatting check and tests for new DEV service tickets"
+}

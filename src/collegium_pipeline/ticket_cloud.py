@@ -120,7 +120,7 @@ def dispatch(
         event.get("action") != "ticket"
         or operation not in fields
         or set(event) != (fields[operation] | ({"profile"} if "profile" in event else set()))
-        or ("profile" in event and event["profile"] != "working")
+        or ("profile" in event and event["profile"] not in {"working", "service-quality"})
     ):
         raise PolicyError("Unknown ticket operation or event fields")
     if operation == "preview-jira":

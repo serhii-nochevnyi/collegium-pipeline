@@ -957,8 +957,11 @@ def main(event=None, *, root=None, environ=None, http=None):
     if not isinstance(event, dict):
         raise PolicyError("Controller event data must be an object")
     action = event.get("action", "preflight")
-    if "profile" in event and (
-        event["profile"] != "working" or action not in {"ticket", "epic", "deliver", "reconcile"}
+    if "profile" in event and not (
+        event["profile"] == "working"
+        and action in {"ticket", "epic", "deliver", "reconcile"}
+        or event["profile"] == "service-quality"
+        and action == "ticket"
     ):
         raise PolicyError("Only an explicitly installed working profile may be selected")
     state = Path(environ.get("ARANARIUM_STATE_DIR", "/state")) / "collegium-pipeline"
@@ -1002,9 +1005,18 @@ def main(event=None, *, root=None, environ=None, http=None):
         from collegium_pipeline.working_service import service_config
 
         working_service = service_config(working_config) if working_config else None
+        quality_path = root / "service-quality-settings.json"
+        quality_config = load_config(quality_path) if quality_path.exists() else None
         profiles = recovery_profiles(
-            config, epic_config, *([working_config, working_service] if working_config else [])
+            config,
+            epic_config,
+            *([working_config, working_service] if working_config else []),
+            *([quality_config] if quality_config else []),
         )
+        if event.get("profile") == "service-quality":
+            if quality_config is None:
+                raise PolicyError("Service quality profile is not installed")
+            config_path, config, epic_config = quality_path, quality_config, quality_config
         if event.get("profile") == "working" or action == "working-preflight":
             if working_config is None:
                 raise PolicyError("Working profile is not installed")

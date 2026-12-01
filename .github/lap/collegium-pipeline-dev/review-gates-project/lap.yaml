@@ -24,7 +24,8 @@
           "controller/supervisor.py",
           "controller/settings.json",
           "controller/epic-settings.json",
-          "controller/integrations.json"
+          "controller/integrations.json",
+          "controller/service-quality-settings.json"
         ],
         "command": "python3 controller/supervisor.py controller/entry.py",
         "executor": "aranarium",
