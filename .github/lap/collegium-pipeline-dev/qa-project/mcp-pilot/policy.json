@@ -53,6 +53,38 @@
     "job_key": "4:validating:4",
     "head": "002929c7aed8bc2ee788f0d673e602d41eb2468b"
   },
+  "existing_prs": {
+    "PDF-16317": {
+      "repository": "pdffiller/qa-pdffiller-tests",
+      "jira_issue_id": "797630",
+      "number": 1607,
+      "head": "4686540b7518edfd9d2090bd3467c11dcd60a1b7",
+      "branch": "feat/PDF-16317-build-the-pinned-qa-sdk-catalogue-tracer",
+      "base_branch": "feat/PDF-16314-continuous-external-mcp-testing",
+      "implementation_base": "9325c7104a356b8cf8acd3dec83520480d2f47c2",
+      "merge_parent": "6a08a2d037d6a46d776be419431249998a57c4f2",
+      "merge_commit": "cc0b95a2c1e9a254a082a7e44b842056a1094156",
+      "allowed_paths": [
+        "package.json",
+        "yarn.lock",
+        "tests/fixtures/mcp-client.mjs",
+        "tests/fixtures/mcp-client.test.mjs"
+      ],
+      "required_checks": [
+        "build",
+        "pdf-review"
+      ],
+      "dependencies": [
+        {
+          "number": 1604,
+          "head": "9325c7104a356b8cf8acd3dec83520480d2f47c2",
+          "merge_commit": "6a08a2d037d6a46d776be419431249998a57c4f2"
+        }
+      ],
+      "mode": "observe_external_merge",
+      "writes_allowed": false
+    }
+  },
   "candidate_checker": {
     "automation_id": "aut_e4f0fe1bad1a43cf8d837e8fcb9659da",
     "files_digest": "e57add2f25a6f584c4a43feaff7b32ff71456cb71afc8e199ec82e6d562fd408"

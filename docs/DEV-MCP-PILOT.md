@@ -27,3 +27,32 @@ Machine evidence: `reports/dev-mcp-pilot-verification.json`; native receipts, in
 ## Remaining acceptance boundary
 
 No merge, deployment, Jira transition or downstream unblock was performed. Target `main` remains `a475554e4084ad613eaf8466fc3fb537344f7186`. Default-branch publication and fresh-main verification remain pending a separately authorized human merge; PDF-16315 is not asserted Done. All three new project automations and all 17 original DEV project automations remain paused; all five worker sessions are idle.
+
+
+## Existing QA PR observations
+
+The QA controller admits the versioned `existing_prs` allowlist in
+`config/dev/qa-pilot-ci/mcp-pilot-policy.json`. `adopt-pr` imports the exact
+existing Jira/PR identity; `adopted-status` refreshes its observations. Both are
+manually invoked while the automation remains paused:
+
+```json
+{"action":"mcp-pilot","operation":"adopt-pr","ticket":"PDF-16317"}
+{"action":"mcp-pilot","operation":"adopted-status","ticket":"PDF-16317"}
+```
+
+This mode observes externally merged work. It checks the original implementation
+commit and paths, equality of those files in the squash merge, presence in the
+integration branch, dependency merge identities, and required build/pdf-review
+statuses. It records `externally_merged_pr_observed`, not a newly delivered PR.
+No executor, fixer, branch creation, commit, PR creation or merge is invoked.
+The admission and binding persist in the existing checkpoint journal, and repeat
+requests retain the same run identity. This is separate from the historical
+PDF-16316 implementation admission; its frozen settings and broker pins remain.
+
+PDF-16316 PR1604 and PDF-16317 PR1607 were merged by an external process at
+07:34:17 and07:35:03 UTC on 1 December2026. Their canonical integration is
+`feat/PDF-16314-continuous-external-mcp-testing`. PR1611 remains an alternative
+draft with additional approval/provenance/locator safeguards; it is not asserted
+redundant solely because the broad feature is integrated. Neither a merge nor a
+pdf-review invocation is performed by this observation mode.

@@ -39,6 +39,8 @@ def run(event, root, environ, hooks, http=None):
     policy = json.loads((root / "policy.json").read_text())
     operation = event.get("operation")
     expected = {"action", "operation", "task" if operation in {"prepare", "start"} else "run_id"}
+    if operation in {"adopt-pr", "adopted-status"}:
+        expected = {"action", "operation", "ticket"}
     if operation in {
         "resume",
         "recover-candidate",
@@ -66,6 +68,8 @@ def run(event, root, environ, hooks, http=None):
             "tick",
             "cancel",
             "drain",
+            "adopt-pr",
+            "adopted-status",
         }
         or set(event) != expected
         or (
@@ -123,6 +127,21 @@ def run(event, root, environ, hooks, http=None):
                     identity,
                     profiles=profiles,
                 ).save
+                if operation in {"adopt-pr", "adopted-status"}:
+                    if not policy.get("existing_prs"):
+                        raise PolicyError("No existing PR observation is installed")
+                    from .existing_pr import observe
+
+                    result = observe(
+                        scoped,
+                        journal,
+                        lambda run_id: NativeGithubApp(scoped, http, journal, run_id),
+                        policy,
+                        event["ticket"],
+                        adopt=operation == "adopt-pr",
+                    )
+                    print("COLLEGIUM_MCP_PILOT_RESULT=" + json.dumps(result), flush=True)
+                    return 0
                 if operation in {"prepare", "start"}:
                     task = Task(**event["task"])
                     check_task(task, policy, scoped)

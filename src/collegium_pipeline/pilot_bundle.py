@@ -184,6 +184,7 @@ def standalone(root, profiles, base_bundle, output, *, namespace="mcp"):
             "pilot_replan.py",
             "candidate_transfer.py",
             "input_recovery.py",
+            "existing_pr.py",
         }
         with (
             zipfile.ZipFile(io.BytesIO(zlib.decompress(old))) as source,

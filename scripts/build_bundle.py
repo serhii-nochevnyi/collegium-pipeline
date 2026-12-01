@@ -145,6 +145,7 @@ def build(config_path, integrations_path, output=None, *, profiles_dir=None):
         "pilot_replan.py",
         "candidate_transfer.py",
         "input_recovery.py",
+        "existing_pr.py",
     }
     if not (profiles / "mcp-pilot.json").exists():
         local_only.add("pilot_cloud.py")

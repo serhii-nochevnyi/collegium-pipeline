@@ -113,6 +113,7 @@ class Journal:
             "delivery_worker",
             "epic",
             "investigation",
+            "existing_pr_observation",
         }:
             raise PolicyError("Unknown run purpose")
         with self.transaction():
