@@ -209,7 +209,7 @@ def _dispatch(
             from .jira_epics import result_object
             from .native_broker import ScriptTransport
 
-            result_object(
+            response = result_object(
                 connection("atlassian-rovo").call(
                     "searchJiraIssuesUsingJql",
                     cloudId=jira["cloud_id"],
@@ -220,6 +220,15 @@ def _dispatch(
                     responseContentFormat="html",
                 )
             )
+            rows = response.get("issues")
+            if isinstance(rows, dict):
+                rows = rows.get("nodes")
+            if (
+                not isinstance(rows, list)
+                or len(rows) > 1
+                or not all(isinstance(row, dict) for row in rows)
+            ):
+                raise PolicyError("Configured Jira reader returned no bounded issue page")
             if http is None:
                 raise PolicyError("Working broker preflight requires the controller Vault key")
             ScriptTransport(config, http, None, None).scope()

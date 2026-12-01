@@ -33,10 +33,11 @@ class EpicMappingTests(unittest.TestCase):
         f.config["native_broker"] = {"automation_id": "aut_working", "approved_digest": "a" * 64}
         module = types.ModuleType("lap_mcp")
         module.connection = Mock()
-        for cloud, succeeds in [(jira["cloud_id"], True), ("other-site", False)]:
-            module.connection.return_value.call.return_value = [
-                {"type": "text", "text": json.dumps({"data": {"resources": [{"cloudId": cloud}]}})}
-            ]
+        for succeeds in (True, False):
+            module.connection.reset_mock()
+            module.connection.return_value.call.return_value = (
+                {"issues": []} if succeeds else {"isError": True, "content": []}
+            )
             with (
                 patch.dict(sys.modules, {"lap_mcp": module}),
                 patch("collegium_pipeline.native_broker.ScriptTransport.scope") as scope,
@@ -57,7 +58,7 @@ class EpicMappingTests(unittest.TestCase):
                     self.assertEqual(result["jira_mapping"], jira)
                     self.assertFalse(result["pilot_selected"])
                 else:
-                    with self.assertRaisesRegex(PolicyError, "not accessible"):
+                    with self.assertRaisesRegex(PolicyError, "MCP returned an error"):
                         dispatch(
                             {"action": "epic", "operation": "preflight"},
                             f.state,
@@ -67,6 +68,15 @@ class EpicMappingTests(unittest.TestCase):
                             f.hooks,
                         )
                     scope.assert_not_called()
+            module.connection.return_value.call.assert_called_once_with(
+                "searchJiraIssuesUsingJql",
+                cloudId=jira["cloud_id"],
+                jql="issuetype = " + jira["epic_type_id"],
+                fields=["issuetype"],
+                maxResults=1,
+                view="full",
+                responseContentFormat="html",
+            )
             f.http.request.assert_not_called()
             self.assertFalse((f.state / "journal.sqlite3").exists())
 
