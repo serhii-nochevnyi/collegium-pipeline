@@ -35,8 +35,8 @@ class ExistingPrTests(unittest.TestCase):
         repo = {"id": self.config["repository_id"]}
         self.pr = {
             "state": "closed",
+            "merged": True,
             "merged_at": "2026-12-01T07:35:03Z",
-            "merge_commit_sha": "d" * 40,
             "head": {"repo": repo, "sha": "a" * 40, "ref": "sdk"},
             "base": {"repo": repo, "sha": "c" * 40, "ref": "epic"},
             "html_url": "https://github.com/x/y/pull/1607",
@@ -45,9 +45,9 @@ class ExistingPrTests(unittest.TestCase):
             1607: self.pr,
             1604: {
                 "state": "closed",
+                "merged": True,
                 "merged_at": "date",
                 "head": {"sha": "e" * 40},
-                "merge_commit_sha": "c" * 40,
             },
         }
         self.trees = {"a": "new", "b": "old", "c": "old", "d": "new"}
@@ -79,7 +79,10 @@ class ExistingPrTests(unittest.TestCase):
                     return {"object": {"sha": "d" * 40}}
                 sha = path.split("/")[-1].split("?")[0]
                 if "/git/commits/" in path:
-                    return {"tree": {"sha": sha}, "parents": [{"sha": "b" * 40}]}
+                    return {
+                        "tree": {"sha": sha},
+                        "parents": [{"sha": ("c" if sha == "d" * 40 else "b") * 40}],
+                    }
                 if "/git/trees/" in path:
                     return {
                         "truncated": False,

@@ -64,8 +64,12 @@ def observe(config, journal, github_factory, policy, ticket, *, adopt):
     pr, checks, statuses = github.pr_evidence(binding["number"])
     if (
         pr["state"] != "closed"
+        or pr.get("merged") is not True
         or not pr.get("merged_at")
-        or pr.get("merge_commit_sha") != binding["merge_commit"]
+        or (
+            pr.get("merge_commit_sha") is not None
+            and pr["merge_commit_sha"] != binding["merge_commit"]
+        )
         or pr["head"]["repo"]["id"] != config["repository_id"]
         or pr["base"]["repo"]["id"] != config["repository_id"]
         or pr["head"]["sha"] != binding["head"]
@@ -101,11 +105,17 @@ def observe(config, journal, github_factory, policy, ticket, *, adopt):
         dep, dep_checks, dep_statuses = github.pr_evidence(dependency["number"])
         if (
             dep["state"] != "closed"
+            or dep.get("merged") is not True
             or not dep.get("merged_at")
             or dep["head"]["sha"] != dependency["head"]
-            or dep.get("merge_commit_sha") != dependency["merge_commit"]
+            or (
+                dep.get("merge_commit_sha") is not None
+                and dep["merge_commit_sha"] != dependency["merge_commit"]
+            )
         ):
             raise PolicyError("Pinned dependency PR changed")
+        if not contains(github, binding["merge_commit"], dependency["merge_commit"]):
+            raise PolicyError("Dependency merge is not in the adopted implementation history")
         if (
             inspect_ci(
                 dep_checks,
