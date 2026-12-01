@@ -62,10 +62,15 @@ class Channel(Checkpoints):
         self.checked = True
 
     def exchange(self, journal, root):
-        snapshot = {
-            **status(journal, root, self.config_for_status),
-            "workers": workers(journal, root),
-        }
+        snapshotter = getattr(self, "snapshotter", None)
+        snapshot = (
+            snapshotter()
+            if snapshotter
+            else {
+                **status(journal, root, self.config_for_status),
+                "workers": workers(journal, root),
+            }
+        )
         return self.call(
             "publish", run_id=root, native_run=self.identity["run_id"], snapshot=snapshot
         ).get("mode")
@@ -109,8 +114,22 @@ def handle(event, directory, scope, key, http, identity):
         data = native.get("item", {}).get("event", {}).get("data", {})
         if (
             len(attempts) not in {1, 2}
-            or data.get("action") not in {"ticket", "mcp-pilot"}
-            or data.get("operation") not in {"start", "start-jira"}
+            or data.get("action") not in {"ticket", "mcp-pilot", "epic"}
+            or not (
+                data.get("operation") in {"start", "start-jira", "review-findings"}
+                or data.get("action") == "epic"
+                and data.get("profile") == "epic-execution"
+                and data.get("operation") == "resume"
+                or data.get("action") == "mcp-pilot"
+                and data.get("operation")
+                in {
+                    "resume",
+                    "recover-candidate",
+                    "replan",
+                    "recover-input",
+                    "recover-checked-export",
+                }
+            )
         ):
             raise PolicyError("Control publication requires a manual start")
         person_run(
