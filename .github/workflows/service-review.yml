@@ -1,0 +1,29 @@
+name: service external review
+on:
+  pull_request:
+    branches: [collegium/service-review-gates-v1]
+    types: [opened, synchronize, reopened]
+permissions:
+  contents: read
+jobs:
+  service-review:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - name: Evaluate synthetic external review contract on the exact candidate
+        run: |
+          python3 - <<'PYTHON'
+          import runpy
+          import unittest
+          target = "tests/test_review_gates_service.py"
+          candidate = runpy.run_path(target)
+          suite = unittest.defaultTestLoader.loadTestsFromTestCase(candidate["ReviewGatesServiceTests"])
+          result = unittest.TextTestRunner(verbosity=2).run(suite)
+          assert result.wasSuccessful(), "Service candidate behavior failed"
+          assert candidate["REVIEW_STATE"] == "approved", "Synthetic external review is withheld"
+          print("Synthetic review contract accepted; not a human or pdf-review approval")
+          PYTHON
