@@ -866,13 +866,59 @@ class DeliveryTests(unittest.TestCase):
         self.assertEqual(app.ref(branch), BASE)
         self.assertEqual(calls, [("GET", "/repos/owner/repo/git/ref/heads/" + branch)])
 
+    def test_new_delivery_publishes_task_context_without_raw_requirements(self):
+        reviewed = self.until("opening_pr")
+        self.driver.step(self.run)
+        body = self.github.pr["body"]
+        self.assertIn("<!-- collegium-run:" + self.run + " -->", body)
+        self.assertIn("Fixture task", body)
+        self.assertIn("src/app.py", body)
+        self.assertIn(reviewed["head"], body)
+        self.assertIn("Independent validation and review passed", body)
+        self.assertIn("python3 -m unittest", body)
+        self.assertIn("PR CI is evaluated after creation", body)
+        self.assertNotIn("Implement a value", body)
+        self.assertNotIn("value = 1", body)
+
+    def test_legacy_delivery_preserves_original_pr_body(self):
+        doc = self.until("opening_pr")
+        doc.pop("pr_description_version")
+        self.driver._save(self.run, doc)
+        self.driver.step(self.run)
+        self.assertEqual(
+            self.github.pr["body"],
+            "<!-- collegium-run:" + self.run + " -->\n\n"
+            "Validation and independent review receipts are retained by the coordinator.",
+        )
+
+    def test_unsent_pr_context_tracks_reviewed_candidate_after_repair(self):
+        original = self.until("opening_pr")
+        with patch.object(self.driver.broker, "open_pr", side_effect=RemoteError("read failed")):
+            with self.assertRaises(RemoteError):
+                self.driver.step(self.run)
+        doc = self.driver._load(self.run)
+        self.assertIn(original["head"], doc["pr_description"])
+        self.driver._repair(self.run, doc, {"reason": "review update"}, digest("review"))
+        self.driver._save(self.run, doc)
+        reviewed = self.until("opening_pr")
+        self.assertNotEqual(reviewed["head"], original["head"])
+        self.driver.step(self.run)
+        self.assertIn(reviewed["head"], self.github.pr["body"])
+        self.assertNotIn(original["head"], self.github.pr["body"])
+        self.assertEqual(sum(op == "pr" for op, _ in self.github.writes), 1)
+
     def test_lost_pr_response_reconciles_without_second_pr(self):
         self.until("opening_pr")
         self.github.lose = "pr"
         with self.assertRaises(RemoteError):
             self.driver.step(self.run)
+        frozen = self.driver._load(self.run)["pr_description"]
         self.restart_controller()
-        self.driver.step(self.run)
+        with patch("collegium_pipeline.delivery.task_pr_description") as renderer:
+            self.driver.step(self.run)
+        renderer.assert_not_called()
+        self.assertEqual(self.driver._load(self.run)["pr_description"], frozen)
+        self.assertTrue(self.github.pr["body"].endswith(frozen))
         self.assertEqual(sum(op == "pr" for op, _ in self.github.writes), 1)
 
     def test_lost_commit_response_reconciles_without_second_commit(self):

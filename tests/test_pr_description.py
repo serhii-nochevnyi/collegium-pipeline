@@ -6,10 +6,36 @@ from unittest.mock import Mock
 
 from collegium_pipeline.broker import PRBroker
 from collegium_pipeline.config import load_config
-from collegium_pipeline.domain import PolicyError
+from collegium_pipeline.delivery import task_pr_description
+from collegium_pipeline.domain import PolicyError, Task
 
 
 class PRDescriptionTests(unittest.TestCase):
+    def test_generated_context_is_bounded_and_preserves_profile_notes(self):
+        task = Task("text", "fixture", "owner/repo", "<title>", "private requirement")
+        doc = {
+            "head": "a" * 40,
+            "candidate": {
+                "payload": {"changes": {"src/" + str(i): "private body" for i in range(25)}}
+            },
+        }
+        config = {
+            "validation_commands": [["python3", "-m", "unittest"]],
+            "pr_description": "Owner UI verification pending",
+        }
+        body = task_pr_description(task, doc, config)
+        self.assertIn("&lt;title&gt;", body)
+        self.assertIn("5 additional paths", body)
+        self.assertIn(config["pr_description"], body)
+        self.assertNotIn(task.requirements, body)
+        self.assertNotIn("private body", body)
+        doc["candidate"]["payload"]["changes"] = {
+            "src/" + str(i) + '"' * 200: "private body" for i in range(20)
+        }
+        config["validation_commands"] = [["printf", '"' * 500] for _ in range(20)]
+        config["pr_description"] = " " * 10000 + "n" * 8000 + " " * 10000
+        self.assertLess(len(task_pr_description(task, doc, config)), 65536)
+
     def test_profile_notes_preserve_ownership_marker_and_explicit_description(self):
         broker = object.__new__(PRBroker)
         broker.config = {

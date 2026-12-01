@@ -1,8 +1,10 @@
 """Resumable single-task delivery and bounded CI repair; never merges."""
 
 import fcntl
+import html
 import json
 import os
+import shlex
 import time
 from contextlib import contextmanager
 from pathlib import Path
@@ -16,6 +18,44 @@ from .domain import PolicyError, Task, digest, select_model
 from .effort import runtime_evidence, tool_result
 from .quality import verify_pr
 from .service_test import candidate_gate, failure_evidence
+
+
+def task_pr_description(task, doc, config):
+    """Creation-time evidence only; never publish requirements or worker logs."""
+
+    def code(value, limit=160):
+        text = str(value)
+        if len(text) > limit:
+            text = text[:limit] + "…"
+        return "<code>" + html.escape(text) + "</code>"
+
+    paths = sorted(doc["candidate"]["payload"]["changes"])
+    lines = [
+        "## Task",
+        code(task.title),
+        "Source: " + code(task.source) + " / " + code(task.source_id),
+        "",
+        "## At PR creation",
+        "Candidate head: " + code(doc["head"]),
+        "Latest candidate paths:",
+        *["- " + code(path) for path in paths[:20]],
+    ]
+    if len(paths) > 20:
+        lines.append(f"- {len(paths) - 20} additional paths; see Files changed.")
+    lines += [
+        "",
+        "Independent validation and review passed this creation-time head.",
+        "Validation commands:",
+        *["- " + code(shlex.join(argv)) for argv in validation_commands(config)[:20]],
+        "Full validation receipts are retained by the coordinator.",
+        "",
+        "PR CI is evaluated after creation. See Checks for the current head; "
+        "these creation-time receipts do not certify later revisions. "
+        "This description grants no merge authority.",
+    ]
+    if config.get("pr_description"):
+        lines += ["", "## Profile notes", config["pr_description"].strip()]
+    return "\n".join(lines)
 
 
 @contextmanager
@@ -613,6 +653,7 @@ class Delivery:
                 "pr": None,
                 "branch": "collegium/" + run_id,
                 "delivered": False,
+                "pr_description_version": 1,
             }
             self._save(run_id, doc)
         if base != doc["base"]:
@@ -776,8 +817,37 @@ class Delivery:
                 doc["service_initial_head"] = doc["head"]
             doc.update(state="validating")
         elif stage == "opening_pr":
+            description = {}
+            if doc.get("pr_description_version") == 1:
+                context = digest(
+                    {
+                        "task": run["task"],
+                        "head": doc["head"],
+                        "paths": sorted(doc["candidate"]["payload"]["changes"]),
+                        "commands": validation_commands(config),
+                        "notes": config.get("pr_description"),
+                    }
+                )
+                intended = any(
+                    e["kind"] == "broker_intent" and e["data"]["key"] == "pr"
+                    for e in self.journal.events(run_id)
+                )
+                if intended and doc.get("pr_description_context") != context:
+                    raise PolicyError("Frozen PR context changed; reconcile the original PR action")
+                if not intended and doc.get("pr_description_context") != context:
+                    doc["pr_description"] = task_pr_description(
+                        Task(**json.loads(run["task"])), doc, config
+                    )
+                    doc["pr_description_context"] = context
+                    self._save(run_id, doc)
+                description["description"] = doc["pr_description"]
             doc["pr"] = self.broker.open_pr(
-                run_id, doc["branch"], doc["head"], base, Task(**json.loads(run["task"])).title
+                run_id,
+                doc["branch"],
+                doc["head"],
+                base,
+                Task(**json.loads(run["task"])).title,
+                **description,
             )
             doc.update(state="waiting_ci", ci_started_at=self.clock())
         elif stage == "readying_pr":
