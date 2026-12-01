@@ -2,7 +2,7 @@
 
 import unittest
 
-REVIEW_STATE = "withheld"
+REVIEW_STATE = "approved"
 
 
 def normalize_words(value):
