@@ -176,8 +176,11 @@ def standalone(root, profiles, base_bundle, output, *, namespace="mcp"):
     for path in ["controller/entry.py", "controller/runtime.b64", "rules/quality.md"]:
         write(path, (base_bundle / path).read_text())
     if namespace == "qa":
-        old = base64.b64decode((output / "controller/runtime.b64").read_text())
         entry = (output / "controller/entry.py").read_text()
+        base85 = '_BUNDLE_RUNTIME_TEXT_ENCODING = "base85"' in entry
+        decode = base64.b85decode if base85 else base64.b64decode
+        encode = base64.b85encode if base85 else base64.b64encode
+        old = decode((output / "controller/runtime.b64").read_text())
         unpacked = (
             lzma.decompress(old)
             if '_BUNDLE_RUNTIME_ENCODING = "xz-zip"' in entry
@@ -206,7 +209,7 @@ def standalone(root, profiles, base_bundle, output, *, namespace="mcp"):
                 info.external_attr = 0o100600 << 16
                 target.writestr(info, (root / "src/collegium_pipeline" / name).read_bytes())
         packed = lzma.compress(archive.getvalue(), preset=6)
-        write("controller/runtime.b64", base64.b64encode(packed).decode())
+        write("controller/runtime.b64", encode(packed).decode())
         entry = (output / "controller/entry.py").read_text()
         original = hashlib.sha256(old).hexdigest()
         if entry.count(original) != 1:

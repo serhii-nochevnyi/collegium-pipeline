@@ -85,11 +85,22 @@ class PackedRuntimeTests(unittest.TestCase):
                 'assert "src" not in sys.path'
             )
             archive_path = root / "runtime.b64"
-            for encoded, expected_error in (
-                (None, "Bundle runtime archive is required"),
-                (base64.b64encode(b"corrupted ZIP"), "Bundle runtime hash differs"),
-                (base64.b64encode(raw), None),
+            original_entry = entry.read_text()
+            for codec, encoded, expected_error in (
+                ("base64", None, "Bundle runtime archive is required"),
+                ("base64", base64.b64encode(b"corrupted ZIP"), "Bundle runtime hash differs"),
+                ("base64", base64.b64encode(raw), None),
+                ("base85", base64.b85encode(raw), None),
+                ("base85", b"0", "Noncanonical Base85 bundle runtime"),
+                ("unknown", base64.b85encode(raw), "Unknown bundle runtime text codec"),
             ):
+                entry.write_text(
+                    original_entry.replace(
+                        '_BUNDLE_RUNTIME_TEXT_ENCODING = "base64"',
+                        '_BUNDLE_RUNTIME_TEXT_ENCODING = "' + codec + '"',
+                        1,
+                    )
+                )
                 with self.subTest(expected_error=expected_error):
                     if encoded is not None:
                         archive_path.write_bytes(encoded)
@@ -172,7 +183,7 @@ class BundleTests(unittest.TestCase):
         self.assertFalse((job / "controller/src").exists())
         archive = job / "controller/runtime.b64"
         with zipfile.ZipFile(
-            io.BytesIO(lzma.decompress(base64.b64decode(archive.read_bytes())))
+            io.BytesIO(lzma.decompress(base64.b85decode(archive.read_bytes())))
         ) as zipped:
             self.assertEqual(
                 zipped.read("collegium_pipeline/epics.py"),
@@ -194,7 +205,7 @@ class BundleTests(unittest.TestCase):
         )
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(json.loads(result.stdout)["worker_count"], 8)
-        archive.write_text(base64.b64encode(b"corrupt archive").decode())
+        archive.write_text(base64.b85encode(b"corrupt archive").decode())
         failed = subprocess.run(
             [sys.executable, "-I", "-c", program],
             cwd=job,

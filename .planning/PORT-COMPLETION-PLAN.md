@@ -8,30 +8,32 @@ requirements remain open until evidenced; service acceptance does not erase them
 
 ## Current delivery boundary
 
-Merged own source through PR34, main607a824. Both DEV installations follow main;
-actual controller/investigatev36 and independent controlv11 match committed code.
-All44DEV automations paused. Source CI483 tests/Ruff green. Known private Claude
-pins/effort are accepted, unchanged and not subject to another calibration campaign.
-Ticket PR-only delivery, bounded CI repair, investigate/MCP/evidence, decision and
-Jira graph export, service epic integration/final PR, active cancel/drain and native
-checkpoint recovery have retained proofs. Product pilots have reached reviewed
-PRs, but no broad product merge or Jira-transition authority is inferred.
+Observed locally after PR37: mainf60f31f, controller/investigatev38/controlv13
+byte-match committed main; both DEV installations synced; all44paused. Source and
+main CI512tests/Ruff green. Known private worker model/effort pins unchanged.
+PR34 automatic PR descriptions and one native manual start→green PR35 are verified;
+PR35 added advisory observation. PR36 added read-only Jira projection preview;
+PR37 added exact-plan apply, signed intent and observation-only reconciliation.
+Native service SNTEST1-254 transitioned Backlog→Plan once and repeated without
+another transition or worker; preview-only253 remained unchanged. This establishes
+the explicit service adapter, not general product workflow/merge authority.
+Latest proof: reports/dev-jira-projection-apply-verification.json.
 
 ## Delivery queue
 
-1. **Installed PR context + useful long-start observation.** Complete the original
+1. **Installed PR context + useful long-start observation — completed PR34/35.** Complete the original
    single manual start at .local/pr-context-live/start.json. Verify untouched auto
    PR body against the installed renderer, current-head CI and authenticated artifact
    bytes. The same task implements advisory progress in the remote-only operator.
    Do not submit a replacement start, repair its candidate or edit its PR description.
-2. **Jira workflow projection.** Add a configured, project-scoped snapshot/preview
+2. **Jira workflow projection — explicit manual adapter completed PR36/37; product policy still explicit.** Add a configured, project-scoped snapshot/preview
    contract and explicit run-state-to-transition policy. Discover permitted transitions
    before a write; preview missing mappings instead of guessing status names. Bind
    immutable issue ID, current update/status and policy revision. Then connect a
    separately authorized write adapter with durable identity/readback, so a failed
    projection never reruns implementation. A service issue/policy is required for
    live transition proof. No automatic Done merely because a PR is green.
-3. **Reusable product epic configuration.** Separate fixed service fixtures from
+3. **Reusable product epic configuration — NEXT.** Separate fixed service fixtures from
    normal bounded repository graph/integration configuration, explicit child/final
    targets and review policy. Preserve path capacity, dependency evidence and
    serialized merge reconciliation. Product merge authority remains explicit; do

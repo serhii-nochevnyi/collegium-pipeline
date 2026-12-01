@@ -172,7 +172,7 @@ def build(config_path, integrations_path, output=None, *, profiles_dir=None):
             member.external_attr = 0o100600 << 16
             archive.writestr(member, source.read_bytes())
     runtime_bytes = lzma.compress(runtime.getvalue(), preset=6)
-    write("controller/runtime.b64", base64.b64encode(runtime_bytes).decode())
+    write("controller/runtime.b64", base64.b85encode(runtime_bytes).decode())
     write(
         "controller/entry.py",
         (ROOT / "scripts/bundle_controller.py")
@@ -182,7 +182,12 @@ def build(config_path, integrations_path, output=None, *, profiles_dir=None):
             '_BUNDLE_RUNTIME_SHA256 = "' + hashlib.sha256(runtime_bytes).hexdigest() + '"',
             1,
         )
-        .replace('_BUNDLE_RUNTIME_ENCODING = "zip"', '_BUNDLE_RUNTIME_ENCODING = "xz-zip"', 1),
+        .replace('_BUNDLE_RUNTIME_ENCODING = "zip"', '_BUNDLE_RUNTIME_ENCODING = "xz-zip"', 1)
+        .replace(
+            '_BUNDLE_RUNTIME_TEXT_ENCODING = "base64"',
+            '_BUNDLE_RUNTIME_TEXT_ENCODING = "base85"',
+            1,
+        ),
     )
     settings = {
         **config,
