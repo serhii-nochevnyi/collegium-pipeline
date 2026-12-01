@@ -918,6 +918,9 @@ def restore_checkpoint(
             and data.get("operation")
             in {
                 "prepare",
+                "start",
+                "start-jira",
+                "resume",
                 "import-jira",
                 "import-decision",
                 "cancel",
@@ -928,7 +931,6 @@ def restore_checkpoint(
                 "reconcile-jira",
                 "tick",
                 "pause",
-                "resume",
             }
         )
         allowed = allowed or (
@@ -1004,8 +1006,12 @@ def restore_checkpoint(
         and prior.get("status") == "running"
         and current_attempt(prior, current_identity, recovery=True)
         and identity["attempt_id"] in {a["id"] for a in attempts}
-        and data.get("action") in {"ticket", "mcp-pilot"}
-        and data.get("operation") in {"start", "start-jira", "projection-apply"}
+        and data.get("action") in {"ticket", "mcp-pilot", "epic"}
+        and (
+            data.get("operation") in {"start", "start-jira", "projection-apply"}
+            or data.get("action") == "epic"
+            and data.get("operation") == "resume"
+        )
         and prior.get("started_by", {}).get("kind") == "person"
         and prior.get("item", {}).get("source") == "manual"
     )

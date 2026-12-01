@@ -21,6 +21,11 @@ def main(entry, environ=None, launch=None, pause=None):
         "review-findings",
         "projection-apply",
     }
+    automatic = automatic or (
+        event.get("action") == "epic"
+        and event.get("profile") == "epic-execution"
+        and event.get("operation") in {"start", "start-jira", "resume"}
+    )
     state = Path(environ.get("ARANARIUM_STATE_DIR", "/state")) / (
         "mcp-pilot" if event.get("action") == "mcp-pilot" else "collegium-pipeline"
     )

@@ -44,3 +44,21 @@ Preflight uses only the granted `searchJiraIssuesUsingJql` reader for a configur
 Jira cloud: one result, issuetype field only. It does not require the ungranted
 accessible-resources tool. No Jira mapping reports no Jira read verification and
 requires no MCP connection. No grant or filter expansion is needed.
+
+## Long execution start
+
+Select `--profile epic-execution` with the manual operator's epic lane. `start`
+accepts a graph, or a Jira key through `--jira`; `resume` observes the same root.
+The installed native controller drives the common DAG and preserves checkpointed
+worker ownership and a durable deadline. Status, cancel and drain use the independent
+control automation while start runs. Schedules remain paused and each execution
+requires a person-started DEV request. The historical epic-integration start retains
+its admission-only behavior.
+
+The new profile inherits working-artifacts, including lint, formatting, tests and
+authenticated candidate transfer. It retains external_reviewed child merges: once
+all runnable children await merge, start returns awaiting_external_merge with
+remaining dependencies queued. This is an explicit operator boundary, not a green
+final PR or permission to merge. Resume re-observes the same graph and existing
+child PRs. Native integration bootstrap, signed merge authority and actual combined
+CI remain separate unfinished work in DEV-GENERIC-EPIC-EXECUTION-PLAN.md.

@@ -5,7 +5,7 @@ import os
 import sys
 from pathlib import Path
 
-_BUNDLE_RUNTIME_SHA256 = "6f2703157556dc8e4d81c94843ce5e21f50bb2ac7f78026197356b84cc3416ad"
+_BUNDLE_RUNTIME_SHA256 = "11f17cdf262f876de006229a11ae4a6d65f357f3d2374edd7edb3812b6e845d6"
 _BUNDLE_RUNTIME = None
 _BUNDLE_RUNTIME_ENCODING = "xz-zip"
 _BUNDLE_RUNTIME_TEXT_ENCODING = "base85"
@@ -969,7 +969,7 @@ def main(event=None, *, root=None, environ=None, http=None):
     if "profile" in event and not (
         event["profile"] == "working"
         and action in {"ticket", "epic", "deliver", "reconcile"}
-        or event["profile"] == "epic-integration"
+        or event["profile"] in {"epic-integration", "epic-execution"}
         and action in {"epic", "reconcile"}
         or event["profile"] in ("service-quality", "working-quality", "working-artifacts")
         and action == "ticket"
@@ -1034,10 +1034,23 @@ def main(event=None, *, root=None, environ=None, http=None):
             integration_config = epic_profile_settings(
                 working_config, json.loads(integration_path.read_text())
             )
+        execution_path = root / "epic-execution.json"
+        execution_config = None
+        if execution_path.exists():
+            from collegium_pipeline.epic_drive import settings as execution_settings
+
+            if artifacts_config is None or integration_config is None:
+                raise PolicyError("Epic execution needs its artifact and integration parents")
+            execution_config = execution_settings(
+                artifacts_config,
+                json.loads(integration_path.read_text()),
+                json.loads(execution_path.read_text()),
+            )
         profiles = recovery_profiles(
             config,
             epic_config,
             *([integration_config] if integration_config else []),
+            *([execution_config] if execution_config else []),
             *([working_config, working_service] if working_config else []),
             *([quality_config] if quality_config else []),
             *([working_quality] if working_quality else []),
@@ -1067,6 +1080,10 @@ def main(event=None, *, root=None, environ=None, http=None):
                 integration_config,
                 integration_config,
             )
+        if event.get("profile") == "epic-execution":
+            if execution_config is None:
+                raise PolicyError("Long epic execution profile is not installed")
+            config_path, config, epic_config = execution_path, execution_config, execution_config
     if action == "shutdown-service":
         from collegium_pipeline.shutdown_service import run
         from collegium_pipeline.transport import JsonHttp
@@ -1156,6 +1173,7 @@ def main(event=None, *, root=None, environ=None, http=None):
             http,
             globals(),
             profiles=profiles,
+            state_config_path=root / "control-plane.json",
             final_policy=json.loads((root / "epic-final-pr.json").read_text())
             if (root / "epic-final-pr.json").exists()
             else None,

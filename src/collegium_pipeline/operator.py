@@ -25,7 +25,7 @@ def event_for(command, lane, *, payload=None, root=None, jira=None, profile=None
     if profile is not None and not (
         profile == "working"
         and lane in {"ticket", "epic"}
-        or profile == "epic-integration"
+        or profile in {"epic-integration", "epic-execution"}
         and lane == "epic"
         or profile in ("service-quality", "working-quality", "working-artifacts")
         and lane == "ticket"
@@ -137,7 +137,7 @@ def event_for(command, lane, *, payload=None, root=None, jira=None, profile=None
             event = {
                 "action": lane,
                 "operation": "start-jira"
-                if command == "start" and lane == "ticket"
+                if command == "start" and (lane == "ticket" or profile == "epic-execution")
                 else "import-jira",
                 "key": jira,
             }
@@ -146,7 +146,9 @@ def event_for(command, lane, *, payload=None, root=None, jira=None, profile=None
                 raise PolicyError("Start needs one snapshot file or a Jira key")
             event = {
                 "action": lane,
-                "operation": "start" if command == "start" and lane == "ticket" else "prepare",
+                "operation": "start"
+                if command == "start" and (lane == "ticket" or profile == "epic-execution")
+                else "prepare",
                 {"ticket": "task", "epic": "graph", "investigate": "intake"}[lane]: payload,
             }
     elif command == "preview":
@@ -247,7 +249,15 @@ def submit(http, path, lane, event, *, config=None):
             "working-quality": "working-quality-settings.json",
             "working-artifacts": "working-artifacts-settings.json",
         }.get(event.get("profile"), "settings.json")
-        if event.get("profile") == "epic-integration":
+        if event.get("profile") == "epic-execution":
+            from .epic_drive import settings as execution_settings
+
+            installed = execution_settings(
+                json.loads(code["current"]["files"]["controller/working-artifacts-settings.json"]),
+                json.loads(code["current"]["files"]["controller/epic-delivery.json"]),
+                json.loads(code["current"]["files"]["controller/epic-execution.json"]),
+            )
+        elif event.get("profile") == "epic-integration":
             from .epic_profile import settings as epic_profile_settings
 
             installed = epic_profile_settings(
@@ -264,7 +274,7 @@ def submit(http, path, lane, event, *, config=None):
     if row["status"] != "paused" or row["project_id"] != project:
         raise PolicyError("Manual operator requires its paused DEV project automation")
     if (
-        lane == "ticket"
+        (lane == "ticket" or lane == "epic" and event.get("profile") == "epic-execution")
         and event.get("operation") in {"status", "cancel", "drain"}
         and row.get("running_run_id")
     ):
@@ -384,6 +394,7 @@ def main(argv=None):
         choices=[
             "working",
             "epic-integration",
+            "epic-execution",
             "service-quality",
             "working-quality",
             "working-artifacts",

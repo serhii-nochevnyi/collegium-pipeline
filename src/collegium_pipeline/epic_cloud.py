@@ -94,6 +94,7 @@ def dispatch(
     decision_owner=None,
     export_policy=None,
     final_policy=None,
+    state_config_path=None,
 ):
     guard = {}
     try:
@@ -109,6 +110,7 @@ def dispatch(
             decision_owner,
             export_policy,
             final_policy,
+            state_config_path,
         )
     finally:
         if not guard.get("fenced") and event.get("operation") not in {
@@ -143,12 +145,15 @@ def _dispatch(
     decision_owner=None,
     export_policy=None,
     final_policy=None,
+    state_config_path=None,
 ):
     operation = event.get("operation")
     fields = {
         "preflight": {"action", "operation"},
         "catalog-jira": {"action", "operation"},
         "prepare": {"action", "operation", "graph"},
+        "start": {"action", "operation", "graph"},
+        "start-jira": {"action", "operation", "key"},
         "import-jira": {"action", "operation", "key"},
         "reconcile-jira": {"action", "operation", "run_id", "profile", "plan_digest", "denied_run"},
         "final-pr": {"action", "operation", "run_id", "profile"},
@@ -166,9 +171,33 @@ def _dispatch(
     if (
         operation not in fields
         or set(event) != (fields[operation] | ({"profile"} if "profile" in event else set()))
-        or ("profile" in event and event["profile"] not in {"working", "epic-integration"})
+        or (
+            "profile" in event
+            and event["profile"] not in {"working", "epic-integration", "epic-execution"}
+        )
     ):
         raise PolicyError("Unknown epic operation or event fields")
+    driving = event.get("profile") == "epic-execution" and operation in {
+        "start",
+        "start-jira",
+        "resume",
+    }
+    if operation in {"start", "start-jira"} and not driving:
+        raise PolicyError("Long epic start requires its installed execution profile")
+    if driving:
+        from .credentials import DEV_SERVER
+        from .decision_handoff import person_run
+
+        identity = hooks["cloud_identity"](environ)
+        person_run(http, identity, event, recoverable=True)
+        automation, _ = http.request("GET", "/api/automations/" + identity["automation_id"])
+        if (
+            config["server"] != DEV_SERVER
+            or automation.get("status") != "paused"
+            or automation.get("project_id") != config["project_id"]
+            or not config.get("epic_execution")
+        ):
+            raise PolicyError("Manual epic start requires its paused DEV execution profile")
     if operation == "catalog-jira":
         from lap_mcp import connection
 
@@ -278,11 +307,19 @@ def _dispatch(
     if not key or http is None:
         raise PolicyError("Epic persistence requires the controller Vault key")
     state.mkdir(mode=0o700, parents=True, exist_ok=True)
+    if driving:
+        from .automatic_recovery import prepare
+
+        prepare(event, state, execution, environ, http, hooks, profiles=profiles)
     try:
-        receipt_path, receipt = hooks["cloud_fence"](event, state, environ, http)
+        receipt_path, receipt = hooks["cloud_fence"](
+            event, state, environ, http, **({"recoverable": True} if driving else {})
+        )
     except ExternalRecoveryRequired:
         hooks["reconcile_controller"](execution, state, http, key, profiles=profiles)
-        receipt_path, receipt = hooks["cloud_fence"](event, state, environ, http)
+        receipt_path, receipt = hooks["cloud_fence"](
+            event, state, environ, http, **({"recoverable": True} if driving else {})
+        )
     guard["fenced"] = True
     try:
         with serial_lock(state / "journal.sqlite3"):
@@ -360,10 +397,10 @@ def _dispatch(
                         key,
                         decision_owner,
                     )
-                elif operation in {"prepare", "import-jira"}:
+                elif operation in {"prepare", "import-jira", "start", "start-jira"}:
                     graph = (
                         event["graph"]
-                        if operation == "prepare"
+                        if operation in {"prepare", "start"}
                         else read_graph(event["key"], config)
                     )
                     after = journal.connection.execute(
@@ -396,6 +433,18 @@ def _dispatch(
                     ).fetchone()[0]
                     journal.checkpoint({"kind": "tick", "run_id": root})
                     result = engine.step(root) if operation == "tick" else engine.pause(root, False)
+                if driving:
+                    from .control_plane import channel
+                    from .epic_drive import drive
+
+                    result = drive(
+                        engine,
+                        result["run_id"],
+                        native_run=identity["run_id"],
+                        control=channel(state_config_path, execution, http, key, identity)
+                        if state_config_path
+                        else None,
+                    )
                 # Admission/pauses are durable too, even though they dispatch nothing.
                 journal.checkpoint({"kind": "tick", "run_id": result["run_id"]})
                 print(
@@ -410,12 +459,24 @@ def _dispatch(
                         }
                     )
                 )
-                return 0
-            except Exception:
+                return (
+                    2
+                    if driving and result["state"] in {"blocked", "failed", "blocked_children"}
+                    else 0
+                )
+            except Exception as exc:
                 if after is not None:
                     evidence = launch_evidence(journal, after)
                     if evidence["confirmed_launches"] or evidence["uncertain_launches"]:
                         print("COLLEGIUM_EPIC_LAUNCH=" + json.dumps(evidence))
+                if driving:
+                    from .automatic_recovery import temporary_failure
+
+                    if temporary_failure(exc):
+                        print(
+                            "COLLEGIUM_AUTOMATIC_RETRY=retaining epic run and effects", flush=True
+                        )
+                        return 75
                 raise
             finally:
                 journal.close()

@@ -56,6 +56,7 @@ FIELDS = {
     "epic",
     "epic_service_test",
     "epic_delivery",
+    "epic_execution",
     "investigation",
     "candidate_export",
 }
@@ -358,6 +359,12 @@ def load_config(path: str | Path) -> dict:
                 )
             ):
                 raise PolicyError("Jira dependencies need explicit link IDs and directions")
+    if "epic_execution" in config:
+        from .epic_drive import policy_checked
+
+        policy_checked(config["epic_execution"])
+        if not config.get("epic_delivery") or not config.get("candidate_export"):
+            raise PolicyError("Epic execution requires its artifact/profile binding")
     if "epic_delivery" in config:
         from .epic_profile import configured
 
