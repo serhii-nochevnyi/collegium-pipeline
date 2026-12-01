@@ -93,6 +93,35 @@ fields and null quality stages.
 reports revision matching in the stored record: it is not acceptance, not a fresh
 GitHub gate and does not bypass any quality gate.
 
+## Working-artifacts ticket profile
+
+The [working-artifacts profile](DEV-WORKING-ARTIFACTS.md) is a ticket-only DEV profile
+for new tasks in this pipeline's own repository. Start it once, then observe the SAME
+receipt:
+
+```sh
+uv run --locked python -m collegium_pipeline.operator start --lane ticket \
+  --profile working-artifacts \
+  --config .github/lap/collegium-pipeline-dev/controller/working-artifacts-settings.json \
+  --input /absolute/path/task.json --receipt .local/working-artifacts-start.json \
+  --summary --wait 45
+uv run --locked python -m collegium_pipeline.operator observe \
+  --receipt .local/working-artifacts-start.json --summary --wait 45
+```
+
+`--config` pins the expected installed settings; the client refuses the start if they
+differ from the installed controller's working-artifacts settings. `--wait` bounds only
+client observation (at most 45 s), not the native run. If observation returns while the
+run is still queued, running or waiting, observe the same receipt again; do not submit a
+second start because observation returned. If acknowledgment is unknown, reconcile the
+original receipt rather than submitting a replacement.
+
+The installed coordinator owns candidate artifact transfer and the normal independent
+validation, independent review, PR creation and exact-head PR CI. The operator does not
+import candidates, repair or resume stepwise. The profile covers regular UTF-8
+additions/edits only; tasks needing deletions, or renames that require deletion, must
+use `--profile working-quality`. Schedules remain paused and no merge occurs.
+
 ## Read-only readiness and evidence
 
 Use the standard client to check the installed working lane and its Jira/epic
