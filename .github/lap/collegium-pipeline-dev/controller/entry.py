@@ -5,7 +5,7 @@ import os
 import sys
 from pathlib import Path
 
-_BUNDLE_RUNTIME_SHA256 = "2da795b8d7064c5340422e78db76fd244ec2beae43df77e6fae63c93d7efa3b4"
+_BUNDLE_RUNTIME_SHA256 = "24757b527cfc872338012d016040bf8fecf41d9c3e19041cb9e2a6ab7c0b777f"
 _BUNDLE_RUNTIME = None
 _BUNDLE_RUNTIME_ENCODING = "xz-zip"
 
@@ -452,7 +452,7 @@ def cloud_fence(
                 or (
                     data.get("action") == "ticket"
                     and data.get("operation")
-                    not in {"status", "preview-jira", "projection-preview"}
+                    not in {"status", "preview-jira", "projection-preview", "projection-reconcile"}
                 )
                 or (
                     data.get("action") == "epic"
@@ -1105,8 +1105,12 @@ def main(event=None, *, root=None, environ=None, http=None):
             jira_config=epic_config,
             state_config_path=root / "control-plane.json",
             projection_policy=json.loads((root / "jira-projection.json").read_text())
-            if event.get("operation") == "projection-preview"
+            if event.get("operation") in {"projection-preview", "projection-apply"}
             and (root / "jira-projection.json").exists()
+            else None,
+            projection_write_policy=json.loads((root / "jira-projection-write.json").read_text())
+            if event.get("operation") == "projection-apply"
+            and (root / "jira-projection-write.json").exists()
             else None,
         )
     if action == "epic":

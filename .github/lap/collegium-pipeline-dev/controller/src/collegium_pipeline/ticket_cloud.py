@@ -95,6 +95,7 @@ def dispatch(
     jira_config=None,
     state_config_path=None,
     projection_policy=None,
+    projection_write_policy=None,
 ):
     operation = event.get("operation")
     fields = {
@@ -110,6 +111,8 @@ def dispatch(
             "accepted_ids",
         },
         "refresh-base": {"action", "operation", "run_id", "old_base", "head", "new_base"},
+        "projection-apply": {"action", "operation", "run_id", "plan_digest"},
+        "projection-reconcile": {"action", "operation", "run_id", "plan_digest"},
         "start-jira": {"action", "operation", "key"},
         "import-jira": {"action", "operation", "key"},
         "preview-jira": {"action", "operation", "key"},
@@ -142,17 +145,22 @@ def dispatch(
     execution = intended_execution(config)
     state.mkdir(mode=0o700, parents=True, exist_ok=True)
     driving = operation in {"start", "start-jira", "review-findings"}
-    if driving:
+    recoverable = driving or operation == "projection-apply"
+    if recoverable:
         from .automatic_recovery import prepare
 
         prepare(event, state, execution, environ, http, hooks, profiles=profiles)
     fence = receipt = None
     try:
         try:
-            fence, receipt = hooks["cloud_fence"](event, state, environ, http, recoverable=driving)
+            fence, receipt = hooks["cloud_fence"](
+                event, state, environ, http, recoverable=recoverable
+            )
         except ExternalRecoveryRequired:
             hooks["reconcile_controller"](execution, state, http, key, profiles=profiles)
-            fence, receipt = hooks["cloud_fence"](event, state, environ, http, recoverable=driving)
+            fence, receipt = hooks["cloud_fence"](
+                event, state, environ, http, recoverable=recoverable
+            )
         with serial_lock(state / "journal.sqlite3"):
             journal = Journal(state / "journal.sqlite3")
             try:
@@ -236,7 +244,12 @@ def dispatch(
                             if state_config_path
                             else None,
                         )
-                if operation not in {"status", "projection-preview"}:
+                if operation not in {
+                    "status",
+                    "projection-preview",
+                    "projection-apply",
+                    "projection-reconcile",
+                }:
                     journal.checkpoint({"kind": "tick", "run_id": root})
                 result = status(journal, root, execution)
                 if operation == "projection-preview":
@@ -258,7 +271,59 @@ def dispatch(
                         projection = read_preview(
                             task, result, projection_policy, connection("atlassian-rovo")
                         )
+                    if projection.get("schema_version") == "jira-projection-preview/v1":
+                        from .domain import digest
+
+                        projection["plan_digest"] = digest(projection)
                     result["jira_projection"] = projection
+                if operation in {"projection-apply", "projection-reconcile"}:
+                    from .decision_handoff import person_run
+                    from .domain import digest
+                    from .jira_projection_apply import apply, intents, reconcile, terminal_target
+
+                    person_run(http, identity, event, recoverable=operation == "projection-apply")
+                    automation, _ = http.request(
+                        "GET", "/api/automations/" + identity["automation_id"]
+                    )
+                    from .credentials import DEV_SERVER
+
+                    if (
+                        config["server"] != DEV_SERVER
+                        or automation["status"] != "paused"
+                        or automation.get("project_id") != config["project_id"]
+                    ):
+                        raise PolicyError("Projection control requires its paused DEV automation")
+                    from lap_mcp import connection
+
+                    connector = connection("atlassian-rovo")
+                    if operation == "projection-reconcile":
+                        actions = [
+                            op
+                            for op in intents(journal, root)
+                            if digest(op["plan"]) == event["plan_digest"]
+                        ]
+                        if len(actions) != 1:
+                            raise PolicyError("Reconcile needs one recorded Jira projection action")
+                        result["jira_projection"] = reconcile(journal, actions[0], connector)
+                    else:
+                        mapped_cloud = (jira_config or config).get("epic", {}).get("jira") or {}
+                        if not projection_policy or projection_policy.get(
+                            "cloud_id"
+                        ) != mapped_cloud.get("cloud_id"):
+                            raise PolicyError(
+                                "Configure projection against its original Jira intake cloud"
+                            )
+                        result["jira_projection"] = apply(
+                            journal,
+                            result,
+                            projection_policy,
+                            projection_write_policy,
+                            event["plan_digest"],
+                            connector,
+                            verify_target=lambda: terminal_target(journal, result, execution, http),
+                        )
+                    if operation == "projection-apply":
+                        journal.checkpoint({"kind": "tick", "run_id": root})
                 print("COLLEGIUM_TICKET_RESULT=" + json.dumps(result))
                 if driving and result["state"] in {
                     "blocked",

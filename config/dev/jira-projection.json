@@ -2,5 +2,13 @@
   "schema_version": "jira-projection/v1",
   "cloud_id": "3e1c0d80-f6e4-4767-ad1c-f06c182b0f93",
   "repository": "serhii-nochevnyi/collegium-pipeline",
-  "projects": {}
+  "projects": {
+    "16981": {
+      "queued": {
+        "from_status_ids": ["10500"],
+        "status_id": "13055",
+        "transition_id": "2"
+      }
+    }
+  }
 }

@@ -215,6 +215,17 @@ def build(config_path, integrations_path, output=None, *, profiles_dir=None):
             raise PolicyError("Jira projection repository/cloud differs from the intake mapping")
         data("controller/jira-projection.json", projection)
         script_files.append("controller/jira-projection.json")
+    write_path = profiles / "jira-projection-write.json"
+    if write_path.exists():
+        from collegium_pipeline.jira_projection_apply import write_policy_checked
+
+        if not projection_path.exists():
+            raise PolicyError("Projection writes require the packaged preview policy")
+        data(
+            "controller/jira-projection-write.json",
+            write_policy_checked(json.loads(write_path.read_text())),
+        )
+        script_files.append("controller/jira-projection-write.json")
     working = policy.pop("working_broker", None)
     if set(policy) != {"epic", "scheduling"}:
         raise PolicyError("Epic policy cannot override worker, repository or execution authority")
