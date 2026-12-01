@@ -19,7 +19,7 @@ receipt and a deliberate new read request. No worker or tracker write is started
 The packaged `jira-projection.json` is separate from historical delivery settings.
 It pins cloud/repository and maps immutable project IDs and pipeline states to
 allowed starting status IDs, target status IDs and an explicit transition ID.
-The DEV default has an empty `projects` map: no real workflow target is selected.
+The DEV service mapping permits only project16981 queued→Plan (status13055, transition2) from Backlog10500. The separate write allowlist contains only service issue798330/SNTEST1-254; no product issue is writable.
 The policy is a preview policy, not write permission.
 
 For Jira tasks the controller reads only project, status, update metadata and
@@ -38,8 +38,32 @@ preview-capable bundle/profile without the policy reports `needs_configuration` 
 Every preview reports `writes: false`. `ready` means the snapshot has a permitted
 configured transition, not that it was performed or approved for execution.
 
-Future apply must have a separately authorized write adapter, durable intent and
-readback/reconciliation. Preview does not provide an atomic Jira compare-and-set
-or guarantee that metadata is still current later. A projection failure must never
-rerun implementation, validation or review. Product workflow mappings and any live
-status changes remain explicit; this slice changes no Jira issues.
+## Explicit apply and read-only reconciliation
+
+Use `projection-preview` first, then save an input file containing exactly
+`{"plan_digest":"THE_PREVIEW_DIGEST"}`. Run `projection-apply --lane ticket
+--profile working --run-id EXISTING_ROOT --input INPUT_FILE --receipt NEW_RECEIPT`
+with the same operator CLI. Only a person-authenticated manual invocation of the
+paused DEV controller in its owning project can authorize this action. It never
+runs planning, implementation, review or CI. The normal missing write policy is
+deny; `jira-projection-write/v1` must explicitly enable immutable issue IDs.
+The packaged service exception applies only to SNTEST1-254. Preview-only
+SNTEST1-253 remains unchanged and is excluded from writes.
+
+Apply re-reads acceptance, current status/update, available transition, policy and
+root/head state before matching the exact plan digest. Required fields, changed
+requirements, human completion and unavailable transitions hold the write. A Done
+category additionally requires the configured reviewed-PR target with independent
+current-revision validation/review and fresh green GitHub checks; a mapping alone
+cannot declare Done. Product terminal workflow policy remains unconfigured.
+
+Before transport, an immutable intent/action ID is stored in the signed write-ahead
+checkpoint. The MCP transition uses immutable IDs and history metadata, without
+editing requirements, comments, assignment or sprint. Readback stores the observed
+target. Repeating the original plan reconciles by GET only, even after write-policy
+revocation. `projection-reconcile` with the same input provides an explicit read-only
+operation for an existing intent. Unknown effects prevent replacement transitions,
+worker dispatch and early claim release. A timeout is never a reason to resend;
+absence of the target remains reconciling for operator resolution. An observed
+target confirms desired state, not who caused it. These are conservative recovery
+semantics, not an atomic Jira compare-and-set guarantee.

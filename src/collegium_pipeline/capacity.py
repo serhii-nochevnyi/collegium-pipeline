@@ -157,6 +157,10 @@ class Capacity:
             )
 
     def unresolved(self, root):
+        from .jira_projection_apply import not_started, pending
+
+        if any(not not_started(self.journal, op) for op in pending(self.journal, root)):
+            return True
         if self.db.execute(
             "SELECT 1 FROM runs WHERE source_id LIKE ? "
             "AND (pending_intent IS NOT NULL OR state='reconciling')",

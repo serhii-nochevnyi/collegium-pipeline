@@ -33,7 +33,13 @@ class JiraProjectionTests(unittest.TestCase):
                 "updated": "2026-12-01T10:00:00.000+0000",
                 "description": "private issue text",
             },
-            "transitions": [{"id": "31", "to": {"id": "20"}, "hasScreen": False}],
+            "transitions": [
+                {
+                    "id": "31",
+                    "to": {"id": "20", "statusCategory": {"key": "new"}},
+                    "hasScreen": False,
+                }
+            ],
         }
 
     def test_preview_selects_transition_id_without_authorizing_write_or_copying_requirements(self):

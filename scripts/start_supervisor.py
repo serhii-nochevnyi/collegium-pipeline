@@ -19,6 +19,7 @@ def main(entry, environ=None, launch=None, pause=None):
         "start",
         "start-jira",
         "review-findings",
+        "projection-apply",
     }
     state = Path(environ.get("ARANARIUM_STATE_DIR", "/state")) / (
         "mcp-pilot" if event.get("action") == "mcp-pilot" else "collegium-pipeline"

@@ -950,7 +950,18 @@ def restore_checkpoint(
         not diagnostic
         and data.get("action") == "ticket"
         and data.get("operation")
-        in {"prepare", "import-jira", "start", "start-jira", "pause", "resume", "cancel", "drain"}
+        in {
+            "prepare",
+            "import-jira",
+            "start",
+            "start-jira",
+            "pause",
+            "resume",
+            "cancel",
+            "drain",
+            "projection-apply",
+            "projection-reconcile",
+        }
     )
     allowed = allowed or (
         bool(config.get("investigation"))
@@ -983,7 +994,7 @@ def restore_checkpoint(
         and current_attempt(prior, current_identity, recovery=True)
         and identity["attempt_id"] in {a["id"] for a in attempts}
         and data.get("action") in {"ticket", "mcp-pilot"}
-        and data.get("operation") in {"start", "start-jira"}
+        and data.get("operation") in {"start", "start-jira", "projection-apply"}
         and prior.get("started_by", {}).get("kind") == "person"
         and prior.get("item", {}).get("source") == "manual"
     )
@@ -1038,19 +1049,34 @@ def restore_checkpoint(
                     raise PolicyError("Recovery artifact digest differs")
             operation = value["operation"]
             root_profile(config, journal, operation["run_id"], None)
-            if operation["kind"] not in {"broker", "session_create", "prompt", "tick"}:
+            if operation["kind"] not in {
+                "broker",
+                "session_create",
+                "prompt",
+                "tick",
+                "jira_projection",
+            }:
                 raise PolicyError("Unknown checkpoint effect type")
             broker = None
             if profiles is None:
                 workers = reconcile_workers(config, journal, http)
                 if operation["kind"] == "broker":
                     broker = reconcile_broker(config, journal, github, operation)
+                elif operation["kind"] == "jira_projection":
+                    from .jira_projection_apply import not_started, operation_checked, reconcile
+
+                    operation_checked(journal, operation)
+                    broker = (
+                        {"kind": "jira_projection", "not_started": True}
+                        if not_started(journal, operation)
+                        else reconcile(journal, operation)
+                    )
             else:
                 workers, brokers = _reconcile_effects(
                     config, journal, http, github, profiles, checkpoint_operation=operation
                 )
                 workers = workers or []
-                if operation["kind"] == "broker":
+                if operation["kind"] in {"broker", "jira_projection"}:
                     broker = brokers.get((operation["run_id"], operation["key"]))
             journal.record(
                 value["operation"]["run_id"],
@@ -1104,6 +1130,16 @@ def restore_checkpoint(
 
 
 def _reconcile_effects(config, journal, http, github, profiles, *, checkpoint_operation=None):
+    from .jira_projection_apply import pending as jira_pending
+    from .jira_projection_apply import reconcile as reconcile_jira
+
+    projections = jira_pending(journal)
+    if (
+        checkpoint_operation
+        and checkpoint_operation["kind"] == "jira_projection"
+        and checkpoint_operation not in projections
+    ):
+        projections.append(checkpoint_operation)
     pending = journal.connection.execute(
         "SELECT id FROM runs WHERE pending_intent IS NOT NULL"
     ).fetchall()
@@ -1124,9 +1160,11 @@ def _reconcile_effects(config, journal, http, github, profiles, *, checkpoint_op
         and checkpoint_operation not in unresolved
     ):
         unresolved.append(checkpoint_operation)
-    if not pending and not unresolved:
+    if not pending and not unresolved and not projections:
         return None, {}
-    roots = dict.fromkeys([row[0] for row in pending] + [op["run_id"] for op in unresolved])
+    roots = dict.fromkeys(
+        [row[0] for row in pending] + [op["run_id"] for op in unresolved + projections]
+    )
     admitted = {root: root_profile(config, journal, root, profiles) for root in roots}
     worker_groups = {}
     for (root,) in pending:
@@ -1144,6 +1182,16 @@ def _reconcile_effects(config, journal, http, github, profiles, *, checkpoint_op
             broker[key] = reconcile_broker(
                 admitted[operation["run_id"]], journal, github, operation
             )
+    for operation in projections:
+        from .jira_projection_apply import not_started, operation_checked
+
+        operation_checked(journal, operation)
+        key = (operation["run_id"], operation["key"])
+        broker[key] = (
+            {"kind": "jira_projection", "action_id": operation["key"], "not_started": True}
+            if not_started(journal, operation)
+            else reconcile_jira(journal, operation)
+        )
     return workers, broker
 
 
