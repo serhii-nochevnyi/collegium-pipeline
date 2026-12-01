@@ -104,6 +104,10 @@ def event_for(command, lane, *, payload=None, root=None, jira=None, profile=None
         if lane != "investigate" or not root or not source_id or payload is not None or jira:
             raise PolicyError("Evidence needs an investigate run and source ID")
         event = {"action": lane, "operation": command, "run_id": root, "source_id": source_id}
+    elif command == "projection-preview":
+        if lane != "ticket" or not root or payload is not None or jira or source_id:
+            raise PolicyError("Projection preview needs only an existing ticket run")
+        event = {"action": lane, "operation": command, "run_id": root}
     elif source_id:
         raise PolicyError("Source ID applies only to evidence")
     elif command in {"start", "prepare"}:
@@ -318,6 +322,7 @@ def main(argv=None):
             "start",
             "prepare",
             "preview",
+            "projection-preview",
             "status",
             "pause",
             "resume",

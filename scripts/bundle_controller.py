@@ -451,7 +451,8 @@ def cloud_fence(
                 or (data.get("action") == "mcp-pilot" and data.get("operation") not in {"status"})
                 or (
                     data.get("action") == "ticket"
-                    and data.get("operation") not in {"status", "preview-jira"}
+                    and data.get("operation")
+                    not in {"status", "preview-jira", "projection-preview"}
                 )
                 or (
                     data.get("action") == "epic"
@@ -1103,6 +1104,10 @@ def main(event=None, *, root=None, environ=None, http=None):
             profiles=profiles,
             jira_config=epic_config,
             state_config_path=root / "control-plane.json",
+            projection_policy=json.loads((root / "jira-projection.json").read_text())
+            if event.get("operation") == "projection-preview"
+            and (root / "jira-projection.json").exists()
+            else None,
         )
     if action == "epic":
         from collegium_pipeline.epic_cloud import dispatch

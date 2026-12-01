@@ -94,6 +94,7 @@ def dispatch(
     profiles=None,
     jira_config=None,
     state_config_path=None,
+    projection_policy=None,
 ):
     operation = event.get("operation")
     fields = {
@@ -114,7 +115,7 @@ def dispatch(
         "preview-jira": {"action", "operation", "key"},
         **{
             x: {"action", "operation", "run_id"}
-            for x in ("status", "pause", "resume", "cancel", "drain")
+            for x in ("status", "pause", "resume", "cancel", "drain", "projection-preview")
         },
     }
     if (
@@ -235,9 +236,29 @@ def dispatch(
                             if state_config_path
                             else None,
                         )
-                if operation != "status":
+                if operation not in {"status", "projection-preview"}:
                     journal.checkpoint({"kind": "tick", "run_id": root})
                 result = status(journal, root, execution)
+                if operation == "projection-preview":
+                    from .jira_projection import read_preview
+
+                    task = task_checked(json.loads(journal.get(root)["task"]))
+                    if task.source != "jira":
+                        projection = {"status": "not_applicable", "writes": False}
+                    elif projection_policy is None:
+                        projection = {"status": "needs_configuration", "writes": False}
+                    else:
+                        mapped_cloud = (jira_config or config).get("epic", {}).get("jira") or {}
+                        if projection_policy.get("cloud_id") != mapped_cloud.get("cloud_id"):
+                            raise PolicyError(
+                                "Projection cloud differs from the Jira intake mapping"
+                            )
+                        from lap_mcp import connection
+
+                        projection = read_preview(
+                            task, result, projection_policy, connection("atlassian-rovo")
+                        )
+                    result["jira_projection"] = projection
                 print("COLLEGIUM_TICKET_RESULT=" + json.dumps(result))
                 if driving and result["state"] in {
                     "blocked",
