@@ -19,10 +19,10 @@ def event_for(command, lane, *, payload=None, root=None, jira=None, profile=None
     if profile is not None and not (
         profile == "working"
         and lane in {"ticket", "epic"}
-        or profile == "service-quality"
+        or profile in ("service-quality", "working-quality")
         and lane == "ticket"
     ):
-        raise PolicyError("The working profile applies only to ticket/epic")
+        raise PolicyError("Selected delivery profile is not available for this lane")
     if command == "review-findings":
         if (
             lane != "ticket"
@@ -146,6 +146,7 @@ def submit(http, path, lane, event, *, config=None):
         settings = "controller/" + {
             "working": "working-settings.json",
             "service-quality": "service-quality-settings.json",
+            "working-quality": "working-quality-settings.json",
         }.get(event.get("profile"), "settings.json")
         installed = json.loads(code["current"]["files"][settings])
         if config_digest(intended_execution(installed)) != config_digest(
@@ -259,7 +260,7 @@ def main(argv=None):
     parser.add_argument("--lane", choices=["ticket", "epic", "investigate"])
     parser.add_argument("--input", type=Path)
     parser.add_argument("--jira")
-    parser.add_argument("--profile", choices=["working", "service-quality"])
+    parser.add_argument("--profile", choices=["working", "service-quality", "working-quality"])
     parser.add_argument("--run-id")
     parser.add_argument("--source-id")
     parser.add_argument("--config", type=Path, help="Pinned installed DEV delivery settings")
