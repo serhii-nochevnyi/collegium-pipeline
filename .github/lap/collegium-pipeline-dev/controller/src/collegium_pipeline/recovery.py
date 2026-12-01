@@ -8,7 +8,6 @@ import re
 import sqlite3
 import tempfile
 import time
-import zlib
 from dataclasses import asdict
 from pathlib import Path
 from uuid import uuid4
@@ -18,7 +17,7 @@ from .domain import PolicyError, digest
 from .native_broker import binding_digest
 
 CHUNK = 120_000
-MAX_RAW = 24_000_000
+MAX_RAW = 64_000_000
 MAX_COMPRESSED = 8_000_000
 
 STORE_RETENTION_PATCH = (
@@ -31,7 +30,22 @@ STORE_RETENTION_PATCH = (
 )
 
 OPTIMIZED_SCRIPT_SHA = "d266a8ad8d8ee66d7940fc065ef92a3a7fe560f869058884955114dd116bcd19"
-OPTIMIZED_CODEC_SHA = "0bce41c6eb1ddf52712b49b764a83a86a090221275b267def488a93dcfbad826"
+LEGACY_OPTIMIZED_CODEC_SHA = "0bce41c6eb1ddf52712b49b764a83a86a090221275b267def488a93dcfbad826"
+
+XZ_V2_CODEC_SHA = "bdf5adcd06c43c84068408e9410df8d71d509239fe9ee86d662d085ecc20445e"
+OPTIMIZED_CODEC_SHA = "4f6b00d976a168a3be3bcf5499670234b62f47ce4579226f5b10221c793988e8"
+QA_STORE_BINDING_V1 = "83424ccd4406c084ecfbfc4f6379e7a06765925b1317040420566a3d692cfc69"
+QA_STORE_BINDING_V2 = "b569050a5133359f09ef3b3dbfe996f49d58a07f97df5a50e1b63075b2519d34"
+QA_STORE_BINDING_V3 = "6ca9a6db76e28aeb0137013a2f8f976f5e46f4d0f479c2eb177bb335ab1c64f8"
+APPROVED_STORE_UPGRADES = {
+    QA_STORE_BINDING_V1: QA_STORE_BINDING_V3,
+    QA_STORE_BINDING_V2: QA_STORE_BINDING_V3,
+    # Main DEV's legacy zlib store -> the existing XZ codec. Every other byte
+    # of the store's owner, target, grants and trigger remains pinned.
+    "078c52039c0eea66ebba21e977a5bc7be48a15c17da959125fdc86e517ae891d": (
+        "c6f861f00aaac0da1d47e755f461b6c6a07912bfaacff3c013e60948b37474c4"
+    ),
+}
 
 
 def optimized_store_files(files):
@@ -39,7 +53,8 @@ def optimized_store_files(files):
     codecs = [v for k, v in files.items() if Path(k).name == "checkpoint_codec.py"]
     return len(scripts) == len(codecs) == 1 and (
         hashlib.sha256(scripts[0].encode()).hexdigest() == OPTIMIZED_SCRIPT_SHA
-        and hashlib.sha256(codecs[0].encode()).hexdigest() == OPTIMIZED_CODEC_SHA
+        and hashlib.sha256(codecs[0].encode()).hexdigest()
+        in {LEGACY_OPTIMIZED_CODEC_SHA, XZ_V2_CODEC_SHA, OPTIMIZED_CODEC_SHA}
     )
 
 
@@ -49,7 +64,9 @@ def store_binding_matches(row, code, approved):
     Owner, target, permissions and every other byte stay pinned. Frozen admissions
     can read their existing store without changing configuration or checkpoint IDs.
     """
-    if binding_digest(row, code) == approved:
+    if binding_digest(row, code) == approved or APPROVED_STORE_UPGRADES.get(
+        approved
+    ) == binding_digest(row, code):
         return True
     files = dict(code["current"]["files"])
     changed = False
@@ -167,11 +184,12 @@ def mac(value, key):
 def unpack(data):
     if len(data) > MAX_COMPRESSED:
         raise PolicyError("Recovery checkpoint exceeds the compressed bound")
-    decoder = zlib.decompressobj()
-    raw = decoder.decompress(data, MAX_RAW + 1)
-    if len(raw) > MAX_RAW or not decoder.eof or decoder.unused_data or decoder.unconsumed_tail:
-        raise PolicyError("Recovery checkpoint is oversized or incomplete")
-    return json.loads(raw)
+    from .checkpoint_codec import unpack as decode
+
+    try:
+        return decode(data)
+    except (ValueError, EOFError) as exc:
+        raise PolicyError("Recovery checkpoint is oversized or incomplete") from exc
 
 
 class Checkpoints:
@@ -227,6 +245,11 @@ class Checkpoints:
             raise PolicyError("Recovery store scope/code differs from its binding")
         self.checked = True
         self.optimized = optimized_store_files(code["current"]["files"])
+        self.high_compression = self.optimized and any(
+            Path(n).name == "checkpoint_codec.py"
+            and hashlib.sha256(body.encode()).hexdigest() == OPTIMIZED_CODEC_SHA
+            for n, body in code["current"]["files"].items()
+        )
 
     def call(self, action, **fields):
         self.scope()
@@ -309,7 +332,9 @@ class Checkpoints:
         raw = canonical(value)
         if len(raw) > MAX_RAW:
             raise PolicyError("Recovery state exceeds the uncompressed checkpoint bound")
-        data = zlib.compress(raw, 9)
+        from .checkpoint_codec import pack
+
+        data = pack(value, legacy=not getattr(self, "high_compression", False))
         if len(data) > MAX_COMPRESSED:
             raise PolicyError("Recovery state exceeds the compressed checkpoint bound")
         identity = hashlib.sha256(data).hexdigest()
@@ -328,7 +353,7 @@ class Checkpoints:
             change = codec.delta(
                 value, known["value"] if known and known["checkpoint"] == parent else None
             )
-            transfer = codec.pack(change)
+            transfer = codec.pack(change, legacy=not getattr(self, "high_compression", False))
             self.metrics["full_bytes"] += len(data)
             self.metrics["transferred_bytes"] += len(transfer)
             fields = {
@@ -338,23 +363,33 @@ class Checkpoints:
                 "size": len(transfer),
                 "transfer_digest": codec.sha(transfer),
             }
-            if len(transfer) <= CHUNK:
-                result = self.call("apply", **fields, data=base64.b64encode(transfer).decode())
-            else:
-                result = self.call("delta_begin", **fields)
-                if not result.get("committed"):
-                    for n in range((len(transfer) + CHUNK - 1) // CHUNK):
-                        self.call(
-                            "delta_chunk",
-                            checkpoint=identity,
-                            parent=parent,
-                            index=n,
-                            data=base64.b64encode(transfer[n * CHUNK : (n + 1) * CHUNK]).decode(),
-                        )
-                    result = self.call("delta_finish", checkpoint=identity, parent=parent)
-            if not result.get("committed") or result["head"]["checkpoint"] != identity:
-                raise PolicyError("Incremental checkpoint was not adopted")
-            return identity
+            try:
+                if len(transfer) <= CHUNK:
+                    result = self.call("apply", **fields, data=base64.b64encode(transfer).decode())
+                else:
+                    result = self.call("delta_begin", **fields)
+                    if not result.get("committed"):
+                        for n in range((len(transfer) + CHUNK - 1) // CHUNK):
+                            self.call(
+                                "delta_chunk",
+                                checkpoint=identity,
+                                parent=parent,
+                                index=n,
+                                data=base64.b64encode(
+                                    transfer[n * CHUNK : (n + 1) * CHUNK]
+                                ).decode(),
+                            )
+                        result = self.call("delta_finish", checkpoint=identity, parent=parent)
+                if not result.get("committed") or result["head"]["checkpoint"] != identity:
+                    raise PolicyError("Incremental checkpoint was not adopted")
+                return identity
+            except PolicyError as exc:
+                if str(exc) != "Checkpoint refused: state_budget_exceeded":
+                    raise
+                # The signed store refused without adopting a new head. A full
+                # upload needs head + incoming, rather than head + delta + rebuilt.
+                # Its normal CAS and budget checks remain authoritative.
+                self.metrics["full_fallbacks"] = self.metrics.get("full_fallbacks", 0) + 1
         result = self.call("begin", checkpoint=identity, parent=parent, size=len(data))
         if not result.get("committed"):
             for index in range((len(data) + CHUNK - 1) // CHUNK):
@@ -439,7 +474,11 @@ class Checkpoints:
         value = codec.apply(base, codec.unpack(data))
         full = codec.pack(value)
         if len(full) != head["size"] or codec.sha(full) != head["checkpoint"]:
-            raise PolicyError("Reconstructed recovery checkpoint differs")
+            # An upgraded store may index a head written by the legacy zlib
+            # client. Preserve its original ID rather than re-identifying it.
+            full = codec.pack(value, legacy=True)
+            if len(full) != head["size"] or codec.sha(full) != head["checkpoint"]:
+                raise PolicyError("Reconstructed recovery checkpoint differs")
         self.metrics["transferred_bytes"] += size
         self.metrics["full_bytes"] += len(full)
         return head["checkpoint"], value
@@ -476,6 +515,10 @@ class WriteAhead:
             path = Path(folder) / "journal.sqlite3"
             backup = sqlite3.connect(path)
             self.journal.connection.backup(backup)
+            pages = backup.execute("PRAGMA page_count").fetchone()[0]
+            free = backup.execute("PRAGMA freelist_count").fetchone()[0]
+            if free > max(32, pages // 8):
+                backup.execute("VACUUM")
             backup.close()
             data = base64.b64encode(path.read_bytes()).decode()
         artifacts = {}
@@ -495,7 +538,11 @@ class WriteAhead:
             "journal": data,
             "artifacts": artifacts,
         }
-        expected = hashlib.sha256(zlib.compress(canonical(value), 9)).hexdigest()
+        from .checkpoint_codec import pack
+
+        expected = hashlib.sha256(
+            pack(value, legacy=not getattr(self.checkpoints, "high_compression", False))
+        ).hexdigest()
         pending = {
             "checkpoint": expected,
             "parent": self.parent,
@@ -835,7 +882,20 @@ def restore_checkpoint(
     if not diagnostic and getattr(checkpoints, "namespace", "delivery") == "delivery":
         allowed = allowed or (
             data.get("action") == "mcp-pilot"
-            and data.get("operation") in {"prepare", "start", "status", "tick", "cancel", "drain"}
+            and data.get("operation")
+            in {
+                "prepare",
+                "start",
+                "resume",
+                "recover-candidate",
+                "replan",
+                "recover-input",
+                "recover-checked-export",
+                "status",
+                "tick",
+                "cancel",
+                "drain",
+            }
         )
         allowed = allowed or (
             data.get("action") == "shutdown-service"

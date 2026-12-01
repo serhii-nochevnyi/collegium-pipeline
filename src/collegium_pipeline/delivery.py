@@ -403,6 +403,8 @@ class Delivery:
             doc["job_keys"].append(key)
             self._save(run_id, doc)
         context = {k: doc[k] for k in ("plan", "candidate", "validation", "feedback")}
+        if doc.get("base_refresh"):
+            context["base_refresh"] = doc["base_refresh"]
         from .capacity import Capacity
 
         claim = Capacity(self.journal, self.config).get(run_id)
@@ -762,7 +764,7 @@ class Delivery:
                     ci_started_at=self.clock(),
                 )
         elif stage == "publishing":
-            self.broker.branch(run_id, doc["base"])
+            self.broker.branch(run_id, doc.get("branch_base", doc["base"]))
             doc["head"] = self.broker.commit(
                 run_id,
                 doc["branch"],

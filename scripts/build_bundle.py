@@ -547,11 +547,33 @@ def build(config_path, integrations_path, output=None, *, profiles_dir=None):
         )
     if config.get("recovery_store"):
         recovery = config["recovery_store"]
-        write("recovery_store.py", (ROOT / "scripts/recovery_store.py").read_text())
-        write(
-            "checkpoint_codec.py", (ROOT / "src/collegium_pipeline/checkpoint_codec.py").read_text()
+        main_store = (
+            config["server"] == DEV_SERVER
+            and recovery["owner"] == "aut_cd5c949c35584609b8b286ef01da9946"
         )
+        codec_source = (ROOT / "src/collegium_pipeline/checkpoint_codec.py").read_text()
+        legacy_codec = codec_source
+        if main_store:
+            from collegium_pipeline.recovery import LEGACY_OPTIMIZED_CODEC_SHA
+
+            legacy_codec = (
+                ROOT / ".github/lap/collegium-pipeline-dev/checkpoint_codec.py"
+            ).read_text()
+            if hashlib.sha256(legacy_codec.encode()).hexdigest() != LEGACY_OPTIMIZED_CODEC_SHA:
+                raise PolicyError("Legacy epic stores require their exact frozen checkpoint codec")
+        write("recovery_store.py", (ROOT / "scripts/recovery_store.py").read_text())
+        write("checkpoint_codec.py", legacy_codec)
         write("recovery_scope.json", json.dumps({"owner": recovery["owner"]}, sort_keys=True))
+        # Isolate main's codec rollout from the two legacy epic stores sharing
+        # the historical top-level files. Their manifest entries stay unchanged.
+        recovery_prefix = ""
+        if main_store:
+            recovery_prefix = "main-recovery/"
+            for name in ("recovery_store.py", "checkpoint_codec.py", "recovery_scope.json"):
+                write(
+                    recovery_prefix + name,
+                    codec_source if name == "checkpoint_codec.py" else (output / name).read_text(),
+                )
         claims["automation/pipeline-recovery-store-v1"] = recovery["automation_id"]
         manifest["automations"].append(
             {
@@ -560,8 +582,19 @@ def build(config_path, integrations_path, output=None, *, profiles_dir=None):
                 "schedule": "0 0 1 1 *",
                 "notify": "none",
                 "script": {
-                    "files": ["recovery_store.py", "checkpoint_codec.py", "recovery_scope.json"],
-                    "command": "python3 recovery_store.py",
+                    "files": [
+                        recovery_prefix + name
+                        for name in (
+                            "recovery_store.py",
+                            "checkpoint_codec.py",
+                            "recovery_scope.json",
+                        )
+                    ],
+                    "command": (
+                        "cd main-recovery && python3 recovery_store.py"
+                        if recovery_prefix
+                        else "python3 recovery_store.py"
+                    ),
                     "executor": "aranarium",
                     "environment_ref": "custom",
                     "environment": "base",

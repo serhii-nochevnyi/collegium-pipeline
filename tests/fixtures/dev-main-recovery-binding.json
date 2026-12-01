@@ -1,0 +1,39 @@
+{
+  "project_id": "prj_9b04bbed49c94de99377ca21d628799f",
+  "target": {
+    "agent_id": null,
+    "agent_name": null,
+    "code": {
+      "access": null,
+      "connection": null,
+      "ref": null,
+      "repository": null,
+      "source": "files"
+    },
+    "command": "python3 recovery_store.py",
+    "environment": "base",
+    "environment_ref": "custom",
+    "executor": "aranarium",
+    "kind": "script",
+    "mcp_servers": [],
+    "network_policy_id": null,
+    "repositories": [],
+    "secrets": [
+      "project/PIPELINE_CONTROL_KEY"
+    ],
+    "size": "small",
+    "variables": []
+  },
+  "status": "paused",
+  "triggers": [
+    {
+      "cron": "0 0 1 1 *",
+      "event_type": null,
+      "filters": {},
+      "id": "trg_1795959707699000139_e42e503f1f54",
+      "kind": "schedule",
+      "next_run_at": null,
+      "timezone": "UTC"
+    }
+  ]
+}
