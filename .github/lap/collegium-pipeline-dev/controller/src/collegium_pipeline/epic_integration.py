@@ -544,7 +544,7 @@ class Actions:
         return self.perform(self.core(action))
 
 
-def reconcile(config, journal, github, operation):
+def reconcile(config, journal, http, operation):
     """Use only the typed observation path, including during automatic recovery."""
     import os
 
@@ -561,7 +561,7 @@ def reconcile(config, journal, github, operation):
     actions = Actions(
         config,
         journal,
-        github.http.http,
+        http,
         operation["run_id"],
         os.environ.get("PIPELINE_CONTROL_KEY"),
         identity,
