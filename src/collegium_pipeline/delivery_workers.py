@@ -182,6 +182,24 @@ print("COLLEGIUM_CHECKOUT="+json.dumps(out,sort_keys=True))
             '  results.append({"argv":argv,"exit_code":code,"log_path":name,\n'
             '   "log_bytes":size,"log_sha256":checksum.hexdigest()})',
         )
+        if config.get("epic_execution", {}).get("validation_timeout_seconds") is not None:
+            # This protocol is opt-in in the frozen execution policy. Old literal
+            # and retained profiles must reproduce their admitted packet bytes.
+            script = script.replace(
+                "   try:\n    r=subprocess.run(",
+                "   timed_out=False\n   try:\n    r=subprocess.run(",
+                1,
+            )
+            script = script.replace(
+                "   except subprocess.TimeoutExpired:\n    code=124\n",
+                "   except subprocess.TimeoutExpired:\n    code=124\n    timed_out=True\n",
+                1,
+            )
+            script = script.replace(
+                '"log_sha256":checksum.hexdigest()}',
+                '"log_sha256":checksum.hexdigest(),"timed_out":timed_out}',
+                1,
+            )
         script = script.replace(
             'out={"head":actual,"directory":d,"results":results}',
             'out={"head":actual,"directory":d,"results":results,"dependency_setup":setup,'
@@ -686,6 +704,13 @@ class NativeJobs:
                 or [r.get("argv") for r in rows]
                 != validation_commands(self.config, repaired=repaired)
                 or any(type(r.get("exit_code")) is not int for r in rows)
+                or any(
+                    "timed_out" in r
+                    and (
+                        type(r["timed_out"]) is not bool or r["timed_out"] and r["exit_code"] != 124
+                    )
+                    for r in rows
+                )
             ):
                 raise PolicyError("Validation command evidence differs")
             actual_pass = all(r["exit_code"] == 0 for r in rows)
