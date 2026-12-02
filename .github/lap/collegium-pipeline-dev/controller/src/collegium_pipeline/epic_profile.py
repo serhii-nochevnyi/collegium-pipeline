@@ -216,7 +216,7 @@ def recovery_base_compatible(left, right):
     )
 
 
-def reconcile_publication(config, journal, github, operation):
+def reconcile_publication(config, journal, github, operation, *, http=None):
     """Recover a final branch/PR using the frozen epic target, never mutate."""
     from .broker import PRBroker
 
@@ -239,6 +239,9 @@ def reconcile_publication(config, journal, github, operation):
         "base_branch": policy["base_branch"],
         "native_broker": policy["native_broker"],
     }
+    from .recovery_clients import observation_client
+
+    github = observation_client(actual, journal, operation["run_id"], http=http, provided=github)
     broker = PRBroker(actual, journal, github, observation_only=True)
     root = operation["run_id"]
     payload = operation["payload"]

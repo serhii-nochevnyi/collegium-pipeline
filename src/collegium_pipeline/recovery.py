@@ -795,13 +795,15 @@ def reconcile_workers(config, journal, http, *, run_ids=None):
     return recovered
 
 
-def reconcile_broker(config, journal, github, operation):
+def reconcile_broker(config, journal, github, operation, *, http=None):
     from .broker import PRBroker
 
     if operation.get("operation") == "epic_integration":
         from .epic_integration import reconcile
 
-        return reconcile(config, journal, github, operation)
+        if http is None:
+            raise PolicyError("Integration recovery needs explicit platform HTTP")
+        return reconcile(config, journal, http, operation)
 
     if (
         config.get("epic_delivery")
@@ -809,7 +811,10 @@ def reconcile_broker(config, journal, github, operation):
     ):
         from .epic_profile import reconcile_publication
 
-        return reconcile_publication(config, journal, github, operation)
+        return reconcile_publication(config, journal, github, operation, http=http)
+    from .recovery_clients import observation_client
+
+    github = observation_client(config, journal, operation["run_id"], http=http, provided=github)
     broker = PRBroker(config, journal, github, observation_only=True)
     root, payload = operation["run_id"], operation["payload"]
     kind = operation["operation"]
@@ -1083,7 +1088,7 @@ def restore_checkpoint(
             if profiles is None:
                 workers = reconcile_workers(config, journal, http)
                 if operation["kind"] == "broker":
-                    broker = reconcile_broker(config, journal, github, operation)
+                    broker = reconcile_broker(config, journal, github, operation, http=http)
                 elif operation["kind"] == "jira_projection":
                     from .jira_projection_apply import not_started, operation_checked, reconcile
 
@@ -1202,7 +1207,7 @@ def _reconcile_effects(config, journal, http, github, profiles, *, checkpoint_op
             broker[key] = {"key": operation["key"], "not_started": True}
         else:
             broker[key] = reconcile_broker(
-                admitted[operation["run_id"]], journal, github, operation
+                admitted[operation["run_id"]], journal, github, operation, http=http
             )
     for operation in projections:
         from .jira_projection_apply import not_started, operation_checked
