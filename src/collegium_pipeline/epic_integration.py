@@ -11,6 +11,10 @@ from .epic_profile import configured, integration_policy
 from .native_broker import ScriptTransport
 
 
+class ProbeProjectionPending(PolicyError):
+    """The owned probe metadata has not projected its verified current refs yet."""
+
+
 def action_id(core):
     return digest(
         {
@@ -261,6 +265,32 @@ class Actions:
             if core["action"]["kind"] == "probe":
                 if core["action"]["operation"] == "close":
                     doc["ci_probe"].update(state="closed", closed=result)
+                    if doc["state"] == "closing_integration_probe":
+                        from .epic_profile import publication_policy
+
+                        final = doc.get("final_pr") or {}
+                        accepted = publication_policy(
+                            self.config, self.root, doc, journal=self.journal, control_key=self.key
+                        )
+                        if (
+                            result.get("state") != "closed"
+                            or result.get("sha") != doc["integration_head"]
+                            or result.get("ref") != self.policy["integration_branch"]
+                            or result.get("pr") != doc["ci_probe"]["pr"]
+                            or core["action"]["pr"] != doc["ci_probe"]["pr"]
+                            or core["action"]["final_pr"]
+                            != {k: final.get("pr", {}).get(k) for k in ("number", "node_id")}
+                            or core["action"]["head"] != accepted["head"]
+                            or core["action"]["target_head"] != accepted["target_head"]
+                            or final.get("policy_digest") != digest(accepted)
+                            or final.get("head") != accepted["head"]
+                            or final.get("target_head") != accepted["target_head"]
+                            or final.get("ci", {}).get("state") != "green"
+                        ):
+                            raise PolicyError(
+                                "Probe closure does not complete this exact final revision"
+                            )
+                        doc["state"] = "ready_for_acceptance"
                 elif "ci_probe" not in doc:
                     doc["ci_probe"] = {"core": core, **result}
                 continue
@@ -278,6 +308,13 @@ class Actions:
             else:
                 raise PolicyError("Unknown accepted integration action")
             doc["native_head"] = contract.sha(result["sha"])
+        if "target_revision" in doc:
+            from .target_state import validated
+
+            accepted = validated(
+                self.config, self.journal, self.root, doc, self.key, check_native=False
+            )
+            doc["native_head"] = accepted["head"]
         if json.dumps(doc, sort_keys=True) != original:
             engine.save(self.root, doc)
         return doc
@@ -285,6 +322,18 @@ class Actions:
     def probe(self, engine, *, close=False):
         doc = self.document()
         existing = doc.get("ci_probe")
+        if "target_revision" in doc and not (existing and existing["state"] == "closed"):
+            if close:
+                raise PolicyError(
+                    "Revised target probe closure requires its separate accepted capability"
+                )
+            _, pr = self.current_probe(engine, doc["integration_head"])
+            return {
+                "state": "open",
+                "ref": self.policy["integration_branch"],
+                "sha": pr["head"]["sha"],
+                "pr": existing["pr"],
+            }
         if not close and existing and existing["state"] == "closed":
             if (
                 doc["state"] != "ready_for_acceptance"
@@ -338,7 +387,7 @@ class Actions:
         engine.save(self.root, doc)
         return result
 
-    def combined_evidence(self, engine, head):
+    def current_probe(self, engine, head, *, allow_closed=False):
         from .native_broker import NativeGithubApp
 
         spec = configured(self.config)
@@ -350,19 +399,23 @@ class Actions:
         github = NativeGithubApp(config, engine.http, self.journal, self.root)
         github.scope()
         doc = self.document()
+        from .epic_profile import publication_policy
+
+        final = publication_policy(
+            self.config, self.root, doc, journal=self.journal, control_key=self.key
+        )
         probe = doc.get("ci_probe")
-        if not probe or probe["state"] != "open":
-            raise PolicyError("Combined CI requires the open graph-owned probe")
+        expected_state = "closed" if allow_closed else "open"
+        if not probe or probe["state"] != expected_state:
+            raise PolicyError("Combined CI requires its exact graph-owned probe lifecycle")
         pr = github.read("/pulls/" + str(probe["pr"]["number"]))
         if (
             pr.get("node_id") != probe["pr"]["node_id"]
-            or pr.get("state") != "open"
+            or pr.get("state") != expected_state
             or pr.get("draft") is not True
             or pr.get("merged") is not False
-            or pr["head"].get("sha") != head
             or pr["head"].get("ref") != self.policy["integration_branch"]
             or pr["base"].get("ref") != spec["final_branch"]
-            or pr["base"].get("sha") != doc["epic_publication"]["target_head"]
             or any(
                 pr[side].get("repo", {}).get("id") != self.config["repository_id"]
                 for side in ("head", "base")
@@ -370,6 +423,23 @@ class Actions:
             or "<!-- collegium-epic-ci:" + self.root + " -->\n\n" not in (pr.get("body") or "")
         ):
             raise PolicyError("Combined CI probe identity or revision changed")
+        if "target_revision" in doc:
+            if (
+                github.ref(self.policy["integration_branch"]) != head
+                or github.ref(spec["final_branch"]) != final["target_head"]
+            ):
+                raise PolicyError("Target probe live refs changed from the accepted revision")
+            allowed = {final["target_head"], doc["epic_publication"]["target_head"]}
+            if pr["head"].get("sha") != head or pr["base"].get("sha") not in allowed:
+                raise ProbeProjectionPending(
+                    "Owned probe is waiting for its accepted ref projection"
+                )
+        elif pr["head"].get("sha") != head or pr["base"].get("sha") != final["target_head"]:
+            raise PolicyError("Combined CI probe identity or revision changed")
+        return github, pr
+
+    def combined_evidence(self, engine, head):
+        github, pr = self.current_probe(engine, head)
         _, checks, statuses = contract.workflow_evidence(
             lambda path: github.read(path), "", head, pr["number"]
         )

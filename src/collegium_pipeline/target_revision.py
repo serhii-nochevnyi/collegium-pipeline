@@ -5,7 +5,9 @@ independently authenticate the current native operation and settle old writers
 before a request verified here may reach the Git backend.
 """
 
+import hashlib
 import hmac
+import json
 import re
 
 from . import epic_integration_contract as contract
@@ -208,6 +210,29 @@ def verified(proof, policy, key):
     ):
         raise ValueError("Target request needs a bounded original authority window")
     return proof
+
+
+def commit_identity(core, policy, key, *, tree):
+    """Independent identity of the helper's exact unsigned canonical Git object."""
+    proof = receipt(core, policy, key, tree=tree)
+    date = str(core["intent_timestamp"]) + " +0000"
+    identity = "Collegium integration <collegium@users.noreply.github.com> " + date
+    raw = (
+        "tree "
+        + tree
+        + "\nparent "
+        + core["expected_head"]
+        + "\nparent "
+        + core["target_head"]
+        + "\nauthor "
+        + identity
+        + "\ncommitter "
+        + identity
+        + "\n\nRefresh accepted epic final target\n\nCollegium-Epic-Target: "
+        + json.dumps(proof, sort_keys=True)
+        + "\n"
+    ).encode()
+    return hashlib.sha1(b"commit " + str(len(raw)).encode() + b"\0" + raw).hexdigest()
 
 
 def receipt(core, policy, key, *, tree):

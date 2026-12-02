@@ -601,6 +601,20 @@ class WriteAhead:
         if journal_origins(self.journal) and not isinstance(self.profiles, Registry):
             raise PolicyError("Checkpointing a derived graph needs its installed template registry")
         profile = root_profile(self.config, self.journal, operation["run_id"], self.profiles)
+        if profile.get("epic_origin"):
+            row = self.journal.connection.execute(
+                "SELECT document FROM epics WHERE run_id=?", (profile["epic_origin"]["root_id"],)
+            ).fetchone()
+            if row and "target_revision" in json.loads(row[0]):
+                from .target_state import validated
+
+                validated(
+                    profile,
+                    self.journal,
+                    profile["epic_origin"]["root_id"],
+                    json.loads(row[0]),
+                    getattr(self.checkpoints, "key", None),
+                )
         if self.journal.connection.in_transaction:
             raise PolicyError("Checkpoint cannot capture an open journal transaction")
         with tempfile.TemporaryDirectory() as folder:
@@ -703,7 +717,7 @@ def adopt_pending_head(
     from .epic_templates import Registry, journal_origins
 
     if isinstance(profiles, Registry):
-        profiles.validate_checkpoint(journal, value)
+        profiles.validate_checkpoint(journal, value, control_key=getattr(checkpoints, "key", None))
     elif value.get("epic_origins") or journal_origins(journal):
         raise PolicyError("Checkpoint adoption needs its installed template registry")
     root_profile(config, journal, operation["run_id"], profiles)
@@ -931,7 +945,9 @@ def reconcile_broker(
     ):
         from .epic_profile import reconcile_publication
 
-        return reconcile_publication(config, journal, github, operation, http=http)
+        return reconcile_publication(
+            config, journal, github, operation, http=http, control_key=control_key
+        )
     from .recovery_clients import observation_client
 
     github = observation_client(
@@ -1075,6 +1091,22 @@ def restore_checkpoint(
             }
         )
         target_operation = value.get("operation") or {}
+        allowed = allowed or (
+            data.get("action") == "epic"
+            and data.get("operation") == "refresh-final-target"
+            and data.get("profile") == "epic-template"
+            and set(data)
+            == {
+                "action",
+                "operation",
+                "profile",
+                "run_id",
+                "hold_digest",
+                "source_head",
+                "target_head",
+            }
+            and data["run_id"] == (value.get("epic_origin") or {}).get("root_id")
+        )  # Registry below binds progress effects to the exact authenticated adoption.
         if target_operation.get("operation") == "epic_target_revision":
             from .target_authority import event as target_event
 
@@ -1219,7 +1251,9 @@ def restore_checkpoint(
             from .epic_templates import Registry
 
             if isinstance(profiles, Registry):
-                profiles.validate_checkpoint(journal, value, origin_event=data)
+                profiles.validate_checkpoint(
+                    journal, value, origin_event=data, control_key=getattr(checkpoints, "key", None)
+                )
             elif value.get("epic_origins") or value.get("epic_origin"):
                 raise PolicyError("Derived checkpoint needs its installed template registry")
             store = Artifacts(folder / "artifacts")

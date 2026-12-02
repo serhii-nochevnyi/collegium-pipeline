@@ -192,6 +192,7 @@ def build(config_path, integrations_path, output=None, *, profiles_dir=None):
     local_only = {
         "epic_namespace_cache.py",
         "namespace_package.py",
+        "target_package.py",
         "controller.py",
         "doctor.py",
         "operator.py",
