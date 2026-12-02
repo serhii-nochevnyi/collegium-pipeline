@@ -120,9 +120,24 @@ class IntegrationBrokerTests(unittest.TestCase):
         prefix = "/repos/owner/repo"
         if path == prefix:
             return {"id": 123}
-        if path == prefix + "/git/ref/heads/main":
+        if path.startswith(prefix + "/git/ref/heads/"):
+            branch = path.split("/git/ref/heads/", 1)[1]
+            head = self.git("ls-remote", "origin", "refs/heads/" + branch).split()[0]
+            return {"ref": "refs/heads/" + branch, "object": {"sha": head, "type": "commit"}}
+        if path.startswith(prefix + "/git/commits/"):
+            head = path.rsplit("/", 1)[1]
+
+            def bare(fmt):
+                return subprocess.check_output(
+                    ["git", "--git-dir", str(self.remote), "show", "-s", "--format=" + fmt, head],
+                    text=True,
+                )
+
             return {
-                "object": {"sha": self.git("ls-remote", "origin", "refs/heads/main").split()[0]}
+                "sha": head,
+                "parents": [{"sha": x} for x in bare("%P").split()],
+                "tree": {"sha": bare("%T").strip()},
+                "message": bare("%B").rstrip("\n"),
             }
         for number, pr in self.prs.items():
             if path == prefix + "/pulls/" + str(number):
@@ -152,15 +167,20 @@ class IntegrationBrokerTests(unittest.TestCase):
         contract.policy_checked(self.policy, self.scope)
         verified = contract.verified(contract.signed(body, self.key), self.policy, self.key)
         commit = broker.prepare_lease(verified, self.state)
-        return broker.apply(
-            verified,
-            self.policy,
-            self.key,
-            self.read,
-            remote=str(self.remote),
-            before_effect=commit,
-            reconcile=commit.reconcile,
-        )
+        from unittest.mock import patch
+
+        with patch.object(
+            broker.native, "http_request", side_effect=lambda method, path: (200, self.read(path))
+        ):
+            return broker.apply(
+                verified,
+                self.policy,
+                self.key,
+                self.read,
+                remote=str(self.remote),
+                before_effect=commit,
+                reconcile=commit.reconcile,
+            )
 
     def ensure(self):
         return self.body(
@@ -201,7 +221,6 @@ class IntegrationBrokerTests(unittest.TestCase):
     def merge(self, key, base, dependencies=None):
         number = list(self.children).index(key) + 1
         pr = self.prs[number]
-        pr["base"]["sha"] = base
         revision = {
             "head": self.heads[key],
             "base": base,
@@ -261,6 +280,56 @@ class IntegrationBrokerTests(unittest.TestCase):
         )
         return body
 
+    def test_existing_seed_adoption_cannot_patch_a_split_without_its_own_cas(self):
+        from unittest.mock import Mock, patch
+
+        self.apply(self.native_body(self.ensure()["action"]))
+        body = self.native_body(self.ensure()["action"])
+
+        def split(path):
+            value = self.read(path)
+            if path == "/repos/owner/repo/git/ref/heads/" + self.branch:
+                value["object"]["sha"] = "e" * 40
+            return value
+
+        before = Mock()
+        with patch.object(broker.native, "http_request") as http:
+            with self.assertRaisesRegex(broker.native.RefPublicationUnresolved, "Existing seed"):
+                broker.apply(
+                    body,
+                    self.policy,
+                    self.key,
+                    split,
+                    remote=str(self.remote),
+                    before_effect=before,
+                )
+        before.assert_not_called()
+        http.assert_not_called()
+
+    def test_native_observation_of_a_split_provider_ref_never_patches_or_acknowledges(self):
+        from unittest.mock import patch
+
+        self.apply(self.native_body(self.ensure()["action"]))
+        self.child("catalogue")
+        body = self.native_body(self.merge("catalogue", self.seed)["action"])
+        accepted = self.apply(body)
+
+        def stale(path):
+            value = self.read(path)
+            if path == "/repos/owner/repo/git/ref/heads/" + self.branch:
+                value["object"]["sha"] = self.seed
+            return value
+
+        with patch.object(broker.native, "http_request") as http:
+            observed = broker.apply(
+                body, self.policy, self.key, stale, remote=str(self.remote), observation_only=True
+            )
+        self.assertIsNone(observed)
+        http.assert_not_called()
+        self.assertEqual(
+            self.git("ls-remote", "origin", "refs/heads/" + self.branch).split()[0], accepted["sha"]
+        )
+
     def test_native_sibling_refresh_preserves_candidate_and_replays_its_existing_commit(self):
         self.apply(self.native_body(self.ensure()["action"]))
         self.child("catalogue")
@@ -269,7 +338,7 @@ class IntegrationBrokerTests(unittest.TestCase):
         old_action = self.merge("guide", self.seed)["action"]
         refresh = {k: v for k, v in old_action.items() if k != "expected_head"}
         refresh.update(kind="refresh", old_base=self.seed, integration_head=a)
-        self.prs[2]["base"]["sha"] = a
+        self.assertEqual(self.prs[2]["base"]["sha"], self.seed)
         proof = self.native_body(refresh)
         refreshed = self.apply(proof)
         self.heads["guide"] = refreshed["sha"]
@@ -288,6 +357,42 @@ class IntegrationBrokerTests(unittest.TestCase):
         self.assertEqual(self.git("show", c + ":tests/smoke.py"), "VALUE = 'smoke'")
         self.assertEqual(
             self.read("/repos/owner/repo/git/ref/heads/main")["object"]["sha"], self.seed
+        )
+
+    def test_refresh_refusal_before_write_does_not_weaken_the_live_ref_guard(self):
+        from unittest.mock import Mock
+
+        self.apply(self.native_body(self.ensure()["action"]))
+        self.child("catalogue")
+        old = self.child("guide")
+        integrated = self.apply(self.native_body(self.merge("catalogue", self.seed)["action"]))[
+            "sha"
+        ]
+        action = {
+            k: v
+            for k, v in self.merge("guide", self.seed)["action"].items()
+            if k != "expected_head"
+        }
+        action.update(kind="refresh", old_base=self.seed, integration_head=integrated)
+        body = self.native_body(action)
+        before = Mock()
+
+        def moved(path):
+            value = self.read(path)
+            if path == "/repos/owner/repo/git/ref/heads/" + self.branch:
+                value["object"]["sha"] = self.seed
+            return value
+
+        with self.assertRaisesRegex(broker.native.PreEffectRefused, "integration ref"):
+            broker.apply(
+                body, self.policy, self.key, moved, remote=str(self.remote), before_effect=before
+            )
+        before.assert_not_called()
+        self.assertEqual(
+            self.git(
+                "ls-remote", "origin", "refs/heads/collegium/" + self.children["guide"]
+            ).split()[0],
+            old,
         )
 
     def test_seed_observation_without_ownership_holds_without_a_new_push_or_lease(self):

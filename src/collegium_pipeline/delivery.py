@@ -610,6 +610,61 @@ class Delivery:
                 capacity.release(run_id)
         return result
 
+    def graph_base_observation(self, run_id, doc, pr, base):
+        """Use a live ref only for the canonical graph-authorized refreshed child."""
+        if pr["base"]["sha"] == base:
+            return None
+        receipt = doc.get("native_refresh")
+        spec = self.config.get("epic_delivery") or {}
+        if (
+            not receipt
+            or spec.get("schema_version") != "epic-delivery/v2"
+            or spec.get("child_merges") != "signed_integration"
+            or doc["base"] != base
+            or receipt.get("new_base") != base
+            or pr["base"].get("ref") != spec["integration_branch"]
+        ):
+            return None
+        from .epic_profile import configured
+
+        configured(self.config)
+        refreshes = [
+            e["data"] for e in self.journal.events(run_id) if e["kind"] == "native_base_refresh"
+        ]
+        if not refreshes or refreshes[-1] != receipt:
+            return None
+        rows = self.journal.connection.execute(
+            "SELECT epics.document,runs.config_digest FROM epic_nodes "
+            "JOIN epics ON epics.run_id=epic_nodes.epic_id "
+            "JOIN runs ON runs.id=epics.run_id WHERE epic_nodes.run_id=?",
+            (run_id,),
+        ).fetchall()
+        if len(rows) != 1 or rows[0]["config_digest"] != config_digest(self.config):
+            return None
+        parent = json.loads(rows[0]["document"])
+        if (
+            parent.get("epic_publication", {}).get("profile_digest") != digest(spec)
+            or not any(
+                n["run_id"] == run_id and n.get("native_refresh") == receipt
+                for n in parent["nodes"].values()
+            )
+            or self.github.ref(spec["integration_branch"]) != base
+        ):
+            return None
+        observed = {
+            "repository_id": self.config["repository_id"],
+            "ref": spec["integration_branch"],
+            "sha": base,
+            "pr_snapshot_sha": pr["base"]["sha"],
+            "action_id": receipt["action_id"],
+        }
+        prior = [
+            e["data"] for e in self.journal.events(run_id) if e["kind"] == "native_pr_base_observed"
+        ]
+        if not prior or prior[-1] != observed:
+            self.journal.record(run_id, "native_pr_base_observed", observed)
+        return observed
+
     def _step(self, run_id):
         config = self.config
         run = self.journal.get(run_id)
@@ -694,10 +749,11 @@ class Delivery:
                 return self._save(run_id, doc)
         if doc.get("pr"):
             pr = self.github.read(f"/pulls/{doc['pr']['number']}")
+            base_observation = self.graph_base_observation(run_id, doc, pr, base)
             if (
                 pr["state"] != "open"
                 or pr["node_id"] != doc["pr"]["node_id"]
-                or pr["base"]["sha"] != base
+                or (pr["base"]["sha"] != base and base_observation is None)
                 or pr["base"]["repo"]["id"] != config["repository_id"]
                 or pr["head"]["repo"]["id"] != config["repository_id"]
                 or pr["head"]["ref"] != doc["branch"]
@@ -866,7 +922,10 @@ class Delivery:
             doc.update(state="waiting_ci", ci_started_at=self.clock())
         elif stage == "waiting_ci":
             pr, checks, statuses = self.github.pr_evidence(doc["pr"]["number"])
-            if pr["head"]["sha"] != doc["head"] or pr["base"]["sha"] != doc["base"]:
+            base_observation = self.graph_base_observation(run_id, doc, pr, base)
+            if pr["head"]["sha"] != doc["head"] or (
+                pr["base"]["sha"] != doc["base"] and base_observation is None
+            ):
                 raise PolicyError("PR changed during CI observation")
             ci = inspect_ci(
                 checks,
@@ -930,6 +989,7 @@ class Delivery:
                         head=doc["head"],
                         base=base,
                         allow_draft=config.get("pr_draft", False),
+                        base_observation=base_observation,
                     )
                     doc.update(state="ready_for_acceptance", delivered=False, ci_green=True)
             elif ci["state"] == "red":

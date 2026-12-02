@@ -97,7 +97,26 @@ def drive(engine, root, *, control, native_run, pause=time.sleep, clock=time.mon
     ]
     if not starts:
         starts = [time.time()]
-        journal.record(root, "epic_start", {"started_at": starts[0], "native_run": native_run})
+        with journal.transaction():
+            journal.record(root, "epic_start", {"started_at": starts[0], "native_run": native_run})
+            # A new authenticated manual run owns a new bounded window. Renew only
+            # unfinished child deadlines; same-run restarts reuse the existing event.
+            doc = engine.load(root)
+            if not terminal(engine, doc):
+                for node in doc["nodes"].values():
+                    child = node["run_id"]
+                    delivery = engine.driver(child)._load(child)
+                    if delivery and delivery["state"] in TERMINAL:
+                        continue
+                    journal.record(
+                        child,
+                        "manual_delivery_deadline",
+                        {
+                            "deadline": starts[0] + engine.config.get("max_delivery_seconds", 3600),
+                            "native_run": native_run,
+                            "reason": "Manual epic window; existing work and budgets retained",
+                        },
+                    )
     remaining = engine.config.get("max_delivery_seconds", 3600) - (time.time() - starts[0])
     until = clock() + remaining
     control.snapshotter = lambda: snapshot(engine, root)

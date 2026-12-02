@@ -170,6 +170,56 @@ class EpicDriveTests(unittest.TestCase):
         self.assertEqual([s["native_run"] for s in starts], ["run_first", "run_resume"])
         self.assertEqual(starts[0]["started_at"], 1000)
         self.assertEqual(starts[1]["started_at"], 100000)
+        child = resumed["nodes"]["C"]["run_id"]
+        deadlines = [
+            e["data"]
+            for e in self.f.journal.events(child)
+            if e["kind"] == "manual_delivery_deadline"
+        ]
+        self.assertEqual([e["native_run"] for e in deadlines], ["run_first", "run_resume"])
+        self.assertEqual([e["deadline"] for e in deadlines], [4600, 103600])
+
+    def test_new_resume_renews_expired_active_child_without_replacement_turn(self):
+        engine, root = self.f.engine, self.f.root
+        child = engine.load(root)["nodes"]["A"]["run_id"]
+        engine.capacity.activate(child, root)
+        engine.driver(child).step(child, epic_owner=root, expected_base=self.f.base)
+        previous = copy.deepcopy(engine.driver(child)._load(child))
+        created = self.f.http.created
+        engine.clock = lambda: 100000
+
+        def advance(run):
+            child_result = engine.driver(child).step(
+                child, epic_owner=root, expected_base=self.f.base
+            )
+            self.assertNotEqual(child_result["state"], "blocked")
+            doc = engine.load(run)
+            doc["paused"] = True
+            return engine.save(run, doc)
+
+        with (
+            patch.object(engine, "step", side_effect=advance),
+            patch("collegium_pipeline.epic_drive.time.time", return_value=100000),
+            contextlib.redirect_stdout(io.StringIO()),
+        ):
+            drive(engine, root, native_run="run_resumed", control=Mailbox(), pause=lambda _: None)
+            first = [
+                e["data"]
+                for e in self.f.journal.events(child)
+                if e["kind"] == "manual_delivery_deadline"
+            ]
+            drive(engine, root, native_run="run_resumed", control=Mailbox(), pause=lambda _: None)
+        again = [
+            e["data"]
+            for e in self.f.journal.events(child)
+            if e["kind"] == "manual_delivery_deadline"
+        ]
+        self.assertEqual(first, again)
+        self.assertEqual(first[0]["deadline"], 103600)
+        self.assertEqual(self.f.http.created, created)
+        current = engine.driver(child)._load(child)
+        self.assertEqual(current["started_at"], previous["started_at"])
+        self.assertEqual(current["head"], previous["head"])
 
     def test_cancel_arriving_with_final_boundary_snapshot_is_applied(self):
         mailbox = Mailbox()

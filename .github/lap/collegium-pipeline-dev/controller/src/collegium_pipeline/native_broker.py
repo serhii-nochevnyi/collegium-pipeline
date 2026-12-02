@@ -59,6 +59,10 @@ def binding_matches(row, code, config):
     approved = config["native_broker"]["approved_digest"]
     if binding_digest(row, code) == approved:
         return True
+    from .broker_compatibility import approved as approved_protocol_upgrade
+
+    if approved_protocol_upgrade(config, row, binding_digest(row, code)):
+        return True
     if not config.get("pr_draft"):
         return False
     files = dict(code["current"]["files"])
@@ -150,6 +154,7 @@ class ScriptTransport:
         ]
         if len(own) != 1 or own[0].get("kind") != "github_app":
             raise PolicyError("Native broker requires the project's GitHub App connection")
+        self.approved_files_digest = digest(code["current"]["files"])
         return {"kind": "github_app", "credential_location": "native_egress_proxy"}
 
     def request(self, method, path, payload=None):
