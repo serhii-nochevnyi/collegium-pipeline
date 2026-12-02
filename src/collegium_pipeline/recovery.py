@@ -657,6 +657,13 @@ class WriteAhead:
         temporary.write_bytes(canonical(self.parent))
         temporary.replace(self.local_head)
         pending_path.unlink(missing_ok=True)
+        # Ephemeral proof for adapters that require a fresh completed write-ahead
+        # boundary. It is not restored or inferred from an earlier checkpoint.
+        self.journal.durable_checkpoint = {
+            "operation": json.loads(json.dumps(operation)),
+            "identity": dict(self.identity),
+            "checkpoint": self.parent,
+        }
         return self.parent
 
 
@@ -902,6 +909,13 @@ def reconcile_broker(
 ):
     from .broker import PRBroker
 
+    if operation.get("operation") == "epic_target_revision":
+        from .target_client import reconcile
+
+        if http is None or control_key is None:
+            raise PolicyError("Target revision recovery requires its explicit owner transport/key")
+        return reconcile(config, journal, http, operation, control_key=control_key)
+
     if operation.get("operation") == "epic_integration":
         from .epic_integration import reconcile
 
@@ -1060,6 +1074,17 @@ def restore_checkpoint(
                 "pause",
             }
         )
+        target_operation = value.get("operation") or {}
+        if target_operation.get("operation") == "epic_target_revision":
+            from .target_authority import event as target_event
+
+            allowed = allowed or (
+                target_operation.get("kind") == "broker"
+                and data
+                == target_event(
+                    target_operation["payload"], {"root_id": target_operation["run_id"]}
+                )
+            )
         allowed = allowed or (
             data.get("action") == "working-service"
             and data.get("mode") in {"run", "finalize"}
@@ -1137,7 +1162,7 @@ def restore_checkpoint(
         and (
             data.get("operation") in {"start", "start-jira", "projection-apply"}
             or data.get("action") == "epic"
-            and data.get("operation") == "resume"
+            and data.get("operation") in {"resume", "refresh-final-target"}
         )
         and prior.get("started_by", {}).get("kind") == "person"
         and prior.get("item", {}).get("source") == "manual"

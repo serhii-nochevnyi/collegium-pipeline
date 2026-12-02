@@ -45,3 +45,68 @@ The actual-Git tests cover accepted three-child history, exact target merge and
 readback, later target advance, conflict refusal, unsettled writer refusal,
 invalid child evidence and split provider views. They do not prove installed
 authority, cold restoration or native end-to-end target refresh.
+
+## Owner, settlement and durable adapter
+
+The source now includes a separately packaged typed helper entry and controller
+adapter. These remain uninstalled: no controller command or new write grant is
+active yet. The supplemental literal-root policy also pins the three original
+helper IDs; requests bind a canonical settlement digest. There are no deployed
+consumers of the earlier source-only schema to migrate.
+
+`target_prepare` validates the derived template's full canonical membership,
+root and child acceptance, every combined/child worker and all original broker
+intents. It derives complete session/turn/agent evidence and known mutating RPC
+handles from that adopted journal. Unknown submission, active dispatch, pending
+original effect or any prior final-publication intent holds. Known prior helper
+runs must be terminal through the original scoped provider handles.
+
+`target_authority` authenticates the exact stored person-started
+`refresh-final-target` event, current paused DEV controller and latest attempt.
+The event binds the root, original hold, integration head and proposed target.
+It checks original worker turns and current session status, and verifies all
+known previous mutating helpers have ended. The helper rechecks owner eligibility
+after the last potentially slow ref reads, then the backend fences expiry
+immediately before Git CAS. Old namespace helpers reject this new operation;
+their code, ownership leases and frozen pins are preserved.
+
+The helper has a single original core reservation and exposes only signed target
+revision and original readback. It has no ordinary GitHub write route. Observation
+uses its original authenticated owner even after that attempt ends, does not
+reserve another intent, and does not require historical workers to remain idle.
+Its complete file closure can be materialized and imported independently.
+
+`target_client` binds the helper identity/code pin and complete prepared payload
+into an additional signed journal witness. Normal brokerage checkpoints that
+witness and the original intent before the effect. Repeating preparation keeps that same core, helper and canonical commit.
+Unknown or accepted outcomes are observation-only. Positive no-effect evidence
+from a failed pre-RPC checkpoint can authorize a fresh current-owner envelope
+for the same core; that retry authority is separately signed and persisted.
+Expiry alone never permits a retry or a replacement. Typed checkpoint recovery verifies the original native event and
+uses only the frozen observation witness. The signed cold-restore test loses a
+simulated accepted publication response, imports through the actual checkpoint
+handler and recovers with one original mutation and zero recovery mutations.
+Git publication itself is independently exercised by the actual bare-Git helper
+tests; the cold-restore transport is a controlled provider fixture.
+
+Still required before live use: install the separately reviewed helper and
+supplemental controller policy, expose the manual preview/refresh route, adopt the
+receipt as a verified effective revision alongside admission, handle current-target
+probe ownership/closure, and require fresh combined validation/review and CI before
+publishing the final PR. This adapter does not clear quality or rewrite target
+bindings by itself. Schedules remain paused and final merges remain manual.
+
+The controller adapter requires a fresh completed `WriteAhead` receipt for the
+exact descriptor, owner generation and latest intent/effect-attempt sequence.
+That per-call permit is consumed before one RPC; direct mutation, missing hooks
+and hooks that did not durably save the checkpoint cannot dispatch.
+
+A cold checkpoint may precede the local RPC handle record. Absence of that handle
+is not proof the old helper ended: all original effects must be reconciled or
+positively unstarted, all three original helpers must be explicitly idle under
+their frozen code/ownership pins, and the current parent must be the new refresh
+operation that the old namespace owner gate rejects. Known mutating run IDs still
+need terminal provider evidence. The absence of any root final-publication intent
+also excludes an old queued final-only action; that broker cannot write the root
+integration ref. The independently checked helper boundary covers this case
+without guessing a missing provider association.
