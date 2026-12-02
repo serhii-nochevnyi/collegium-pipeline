@@ -235,6 +235,16 @@ def summarize(record):
         ),
         "quality": {stage: _quality(quality.get(stage), result) for stage in QUALITY_STAGES},
         "progress": _progress(record.get("progress")),
+        **(
+            {
+                "observation_window": {
+                    key: copy.deepcopy(result["observation_window"].get(key))
+                    for key in ("state", "native_run", "deadline", "required_action")
+                }
+            }
+            if isinstance(result.get("observation_window"), dict)
+            else {}
+        ),
     }
 
 

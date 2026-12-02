@@ -602,6 +602,7 @@ class Delivery:
         ):
             return {"run_id": run_id, **(doc or {"state": "queued"}), "action": "waiting_capacity"}
         self.expected_base = expected_base
+        self.epic_owner = epic_owner if claim and claim["epic"] == epic_owner else None
         result = self._step(run_id)
         if result["state"] in {"ready_for_acceptance", "blocked", "failed"}:
             if result["state"] == "ready_for_acceptance" and claim and claim["epic"]:
@@ -728,17 +729,31 @@ class Delivery:
                 reason="Base changed; explicit replan and fresh validation/review required",
             )
             return self._save(run_id, doc)
-        deadlines = [
-            e["data"]["deadline"]
+        windows = [
+            e["data"]
             for e in self.journal.events(run_id)
             if e["kind"] == "manual_delivery_deadline"
         ]
         deadline = (
-            deadlines[-1]
-            if deadlines
+            windows[-1]["deadline"]
+            if windows
             else doc["started_at"] + config.get("max_delivery_seconds", 3600)
         )
         if not getattr(self, "_evidence_only", False) and self.clock() > deadline:
+            if windows and getattr(self, "epic_owner", None):
+                starts = [
+                    e["data"]
+                    for e in self.journal.events(self.epic_owner)
+                    if e["kind"] == "epic_start"
+                    and e["data"].get("native_run") == windows[-1].get("native_run")
+                ]
+                if len(starts) == 1 and deadline == starts[0]["started_at"] + config.get(
+                    "max_delivery_seconds", 3600
+                ):
+                    # A slow parent tick may cross its window inside this call.
+                    # Hold the original child revision/turn for the epic's pause;
+                    # standalone delivery deadlines retain their existing policy.
+                    return {"run_id": run_id, **doc, "action": "epic_window_exhausted"}
             self.workers.stop_root(run_id)
             # Do not abandon an active native turn and silently launch a replacement.
             doc.update(

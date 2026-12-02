@@ -64,6 +64,14 @@ def run(journal, config, http, artifacts, root, mode, *, engine=None):
                 journal._event(owner, "manual_shutdown", {"mode": chosen, "scope_root": root})
         if doc:
             doc["paused"] = True
+            if "observation_window" in doc:
+                doc["observation_window"] = {
+                    **{
+                        k: v for k, v in doc["observation_window"].items() if k != "required_action"
+                    },
+                    "state": "superseded",
+                    "superseded_by": requested(journal, root)["mode"],
+                }
             engine.save(root, doc)
     journal.checkpoint({"kind": "tick", "run_id": root})
     capacity = Capacity(journal, config)

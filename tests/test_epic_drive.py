@@ -9,7 +9,7 @@ import test_epics
 
 from collegium_pipeline.domain import PolicyError
 from collegium_pipeline.epic_drive import drive, snapshot
-from collegium_pipeline.operator import event_for
+from collegium_pipeline.operator import event_for, summarize
 
 
 class Mailbox:
@@ -154,8 +154,10 @@ class EpicDriveTests(unittest.TestCase):
             patch("collegium_pipeline.epic_drive.time.time", return_value=100000),
             contextlib.redirect_stdout(io.StringIO()),
         ):
-            with self.assertRaisesRegex(PolicyError, "settlement deadline"):
-                drive(self.f.engine, self.f.root, native_run="run_first", control=mailbox)
+            expired = drive(self.f.engine, self.f.root, native_run="run_first", control=mailbox)
+            self.assertTrue(expired["paused"])
+            self.assertEqual(expired["observation_window"]["state"], "exhausted")
+            self.f.engine.pause(self.f.root, False)
             resumed = drive(
                 self.f.engine,
                 self.f.root,
@@ -178,6 +180,257 @@ class EpicDriveTests(unittest.TestCase):
         ]
         self.assertEqual([e["native_run"] for e in deadlines], ["run_first", "run_resume"])
         self.assertEqual([e["deadline"] for e in deadlines], [4600, 103600])
+
+    def test_expired_window_preserves_workers_and_resumes_same_graph_with_a_new_window(self):
+        engine, root = self.f.engine, self.f.root
+
+        def running(packet, observed):
+            self.f.scoped(packet, observed)
+            observed["turn"].update(status="running", finished_at=None)
+
+        self.f.http.mutate = running
+        ticks = [0]
+        mailbox = Mailbox()
+        with (
+            patch("collegium_pipeline.epic_drive.time.time", return_value=1000),
+            contextlib.redirect_stdout(io.StringIO()),
+        ):
+            first = drive(
+                engine,
+                root,
+                native_run="run_window",
+                control=mailbox,
+                clock=lambda: ticks[0],
+                pause=lambda _: ticks.__setitem__(0, 3721),
+            )
+        self.assertEqual(first["state"], "paused")
+        self.assertTrue(first["paused"])
+        self.assertNotIn("shutdown", first)
+        self.assertEqual(first["observation_window"]["required_action"], "resume")
+        self.assertEqual(first["observation_window"]["deadline"], 4600)
+        before = snapshot(engine, root)
+        self.assertEqual(len(before["workers"]), 2)
+        self.assertEqual(self.f.http.created, 2)
+        self.assertIsNone(before["shutdown"])
+        self.assertEqual(before["nodes"]["C"]["state"], "queued")
+        self.assertEqual(
+            summarize({"result": first})["observation_window"], first["observation_window"]
+        )
+        self.assertTrue(all(w["pending"] for w in before["workers"]))
+        for node in first["nodes"].values():
+            self.assertFalse(
+                any(e["kind"] == "manual_shutdown" for e in self.f.journal.events(node["run_id"]))
+            )
+        with patch("collegium_pipeline.epic_drive.time.time", return_value=5000):
+            # The cloud resume entry may have unpaused before the same native
+            # process restarts. An elapsed original window still admits nothing.
+            engine.pause(root, False)
+            repeated = drive(engine, root, native_run="run_window", control=Mailbox())
+            self.assertTrue(repeated["paused"])
+            self.assertEqual(repeated["observation_window"], first["observation_window"])
+            self.assertEqual(self.f.http.created, 2)
+        engine.pause(root, False)
+        original_step = engine.step
+
+        def observe_existing(owner):
+            original_step(owner)
+            engine.pause(owner, True)
+
+        with (
+            patch("collegium_pipeline.epic_drive.time.time", return_value=5000),
+            patch.object(engine, "step", side_effect=observe_existing),
+            contextlib.redirect_stdout(io.StringIO()),
+        ):
+            resumed = drive(
+                engine, root, native_run="run_resume", control=Mailbox(), pause=lambda _: None
+            )
+        self.assertEqual(resumed["run_id"], root)
+        self.assertEqual(resumed["nodes"], first["nodes"])
+        self.assertEqual(resumed["observation_window"]["state"], "active")
+        self.assertEqual(resumed["observation_window"]["deadline"], 8600)
+        self.assertEqual(self.f.http.created, 2)
+        self.assertEqual(snapshot(engine, root)["workers"], before["workers"])
+
+    def test_slow_tick_crossing_child_deadline_preserves_active_turns(self):
+        engine, root = self.f.engine, self.f.root
+        ticks, wall, steps, aborts = [0], [1000], [], []
+
+        def running(packet, observed):
+            self.f.scoped(packet, observed)
+            observed["turn"].update(status="running", finished_at=None)
+
+        self.f.http.mutate = running
+        original_step, original_request = engine.step, self.f.http.request
+        engine.clock = lambda: wall[0]
+
+        def request(method, path, *args, **kwargs):
+            if path.endswith("/abort"):
+                aborts.append(path)
+            return original_request(method, path, *args, **kwargs)
+
+        def slow_step(owner):
+            steps.append(owner)
+            if len(steps) == 2:
+                wall[0] = 4601  # Parent admitted the tick at3599; children see expiry.
+            return original_step(owner)
+
+        def pause(_):
+            ticks[0] = 3599 if len(steps) == 1 else 3601
+
+        with (
+            patch.object(engine, "step", side_effect=slow_step),
+            patch.object(self.f.http, "request", side_effect=request),
+            patch("collegium_pipeline.epic_drive.time.time", side_effect=lambda: wall[0]),
+            contextlib.redirect_stdout(io.StringIO()),
+        ):
+            result = drive(
+                engine,
+                root,
+                native_run="run_window",
+                control=Mailbox(),
+                clock=lambda: ticks[0],
+                pause=pause,
+            )
+        self.assertEqual(len(steps), 2)
+        self.assertEqual(result["state"], "paused")
+        self.assertEqual([result["nodes"][key]["state"] for key in "AB"], ["planning"] * 2)
+        self.assertEqual(result["nodes"]["C"]["state"], "queued")
+        self.assertEqual(self.f.http.created, 2)
+        self.assertEqual(aborts, [])
+        self.assertEqual(len(snapshot(engine, root)["workers"]), 2)
+
+    def test_explicit_cancel_at_window_boundary_is_still_applied(self):
+        ticks = [0]
+        mailbox = Mailbox()
+        mailbox.mode = lambda: (
+            "cancel"
+            if any(
+                s.get("observation_window", {}).get("state") == "exhausted"
+                for s in mailbox.snapshots
+            )
+            else None
+        )
+        with (
+            patch.object(self.f.engine, "step", return_value=None),
+            patch("collegium_pipeline.epic_drive.time.time", return_value=1000),
+            contextlib.redirect_stdout(io.StringIO()),
+        ):
+            result = drive(
+                self.f.engine,
+                self.f.root,
+                native_run="run_window",
+                control=mailbox,
+                clock=lambda: ticks[0],
+                pause=lambda _: ticks.__setitem__(0, 3601),
+            )
+        self.assertEqual(result["state"], "cancelled")
+        self.assertEqual(result["shutdown"]["mode"], "cancel")
+        self.assertTrue(result["shutdown"]["claims_released"])
+        self.assertNotEqual(result["observation_window"].get("required_action"), "resume")
+        self.assertEqual(result["observation_window"]["superseded_by"], "cancel")
+        self.assertEqual(self.f.http.created, 0)
+
+    def test_combined_admission_is_fenced_after_slow_provider_read_or_checkpoint(self):
+        for slow_point in ("provider", "checkpoint"):
+            with self.subTest(slow_point=slow_point):
+                self._combined_admission_case(slow_point)
+
+    def _combined_admission_case(self, slow_point):
+        f = test_epics.EpicTests()
+        f.setUp()
+        try:
+            f.merged_all()
+            engine, root = f.engine, f.root
+            ticks, wall = [0], [1000]
+            engine.clock = lambda: wall[0]
+            github = engine.github_factory(root)
+            original_ref = github.ref
+            created = f.http.created
+
+            def expire():
+                ticks[0], wall[0] = 3721, 5000
+
+            def slow_ref(branch):
+                result = original_ref(branch)
+                if slow_point == "provider":
+                    expire()
+                return result
+
+            def checkpoint(operation):
+                if slow_point == "checkpoint" and operation["kind"] == "session_create":
+                    expire()
+
+            f.journal.before_effect = checkpoint
+            with (
+                patch.object(github, "ref", side_effect=slow_ref),
+                patch("collegium_pipeline.epic_drive.time.time", side_effect=lambda: wall[0]),
+                contextlib.redirect_stdout(io.StringIO()),
+            ):
+                result = drive(
+                    engine,
+                    root,
+                    native_run="run_window",
+                    control=Mailbox(),
+                    clock=lambda: ticks[0],
+                    pause=lambda _: None,
+                )
+            self.assertIs(f.journal.before_effect, checkpoint)
+            self.assertEqual(result["state"], "paused")
+            self.assertIsNone(result["validation"])
+            self.assertTrue(all(n["state"] == "merged" for n in result["nodes"].values()))
+            self.assertEqual(f.http.created, created)
+            # The pending original intent can be resumed once, after an
+            # explicit new window. It does not allocate another job.
+            jobs = f.journal.connection.execute(
+                "SELECT id FROM runs WHERE source_id LIKE ?", (root + ":epic:%:validating",)
+            ).fetchall()
+            self.assertEqual(len(jobs), 1)
+            f.journal.before_effect = None
+            from collegium_pipeline.recovery import reconcile_existing
+
+            original_request = f.http.request
+            created_metadata = {}
+
+            def observe(method, path, *args, **kwargs):
+                if method == "GET" and path.startswith("/session?project_id="):
+                    return [], {}  # The fenced session-create never reached the provider.
+                if method == "POST" and path == "/session":
+                    value, headers = original_request(method, path, *args, **kwargs)
+                    created_metadata[value["id"]] = {
+                        **args[0],
+                        "id": value["id"],
+                        "project_id": f.config["project_id"],
+                    }
+                    return value, headers
+                if method == "GET" and path.startswith("/session/"):
+                    sid = path.removeprefix("/session/")
+                    if sid in created_metadata and "observation" not in f.http.sessions[sid]:
+                        return created_metadata[sid], {}
+                return original_request(method, path, *args, **kwargs)
+
+            f.http.request = observe
+            recovered = reconcile_existing(f.config, f.journal, f.http, f.repo(root))
+            self.assertTrue(recovered["workers"][0]["not_started"])
+            engine.pause(root, False)
+            with (
+                patch("collegium_pipeline.epic_drive.time.time", return_value=5000),
+                contextlib.redirect_stdout(io.StringIO()),
+            ):
+                resumed = drive(
+                    engine,
+                    root,
+                    native_run="run_resume",
+                    control=Mailbox(),
+                    pause=lambda _: None,
+                )
+            self.assertEqual(resumed["state"], "ready_for_acceptance", resumed.get("reason"))
+            self.assertEqual(f.http.created, created + 2)
+            repeated = f.journal.connection.execute(
+                "SELECT id FROM runs WHERE source_id LIKE ?", (root + ":epic:%:validating",)
+            ).fetchall()
+            self.assertEqual([r[0] for r in repeated], [r[0] for r in jobs])
+        finally:
+            f.tearDown()
 
     def test_new_resume_renews_expired_active_child_without_replacement_turn(self):
         engine, root = self.f.engine, self.f.root
