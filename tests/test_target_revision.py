@@ -54,6 +54,8 @@ class TargetRevisionTests(unittest.TestCase):
             "admission_target": f.seed,
             "children": f.children,
             "allowed_paths": ["tests/" + c["key"] + ".py" for c in self.children],
+            "original_helpers": ["aut_" + c * 32 for c in ("b", "c", "d")],
+            "original_helper_pins": {"aut_" + c * 32: "a" * 64 for c in ("b", "c", "d")},
         }
         self.target = self.advance_target()
         self.core = {
@@ -66,6 +68,7 @@ class TargetRevisionTests(unittest.TestCase):
             "sequence": 1,
             "previous": None,
             "intent_timestamp": int(time.time()),
+            "settlement_digest": "e" * 64,
         }
         self.authorize = Mock()
         self.now = int(time.time())

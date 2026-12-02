@@ -31,6 +31,8 @@ def policy_checked(policy):
         "admission_target",
         "children",
         "allowed_paths",
+        "original_helpers",
+        "original_helper_pins",
     }
     if not isinstance(policy, dict) or set(policy) != fields:
         raise ValueError("An exact, separately installed target-revision policy is required")
@@ -59,6 +61,21 @@ def policy_checked(policy):
         raise ValueError("Target revision requires the complete original child identities")
     for child in children.values():
         contract.uuid(child)
+    helpers = policy["original_helpers"]
+    if (
+        not isinstance(helpers, list)
+        or len(helpers) != 3
+        or len(set(helpers)) != 3
+        or helpers != sorted(helpers)
+        or policy["owner"] in helpers
+        or any(not isinstance(h, str) or not re.fullmatch(r"aut_[a-f0-9]{32}", h) for h in helpers)
+    ):
+        raise ValueError("Target policy needs its three original scoped helper identities")
+    pins = policy["original_helper_pins"]
+    if not isinstance(pins, dict) or set(pins) != set(helpers):
+        raise ValueError("Target policy needs all original helper code/ownership pins")
+    for pin in pins.values():
+        contract.sha(pin, 64)
     # Reuse the repository/ref/path validation without granting that old role.
     literal = {
         k: policy[k]
@@ -108,6 +125,7 @@ def core_checked(core, policy):
             "sequence",
             "previous",
             "intent_timestamp",
+            "settlement_digest",
         }
         or core["schema_version"] != DOMAIN
         or core["policy_digest"] != contract.identity(policy)
@@ -120,7 +138,7 @@ def core_checked(core, policy):
         raise ValueError("Only the first exact installed target revision is supported")
     for field in ("expected_head", "target_head"):
         contract.sha(core[field])
-    for field in ("hold_digest", "child_receipts_digest"):
+    for field in ("hold_digest", "child_receipts_digest", "settlement_digest"):
         contract.sha(core[field], 64)
     if core["target_head"] in {policy["admission_target"], core["expected_head"]}:
         raise ValueError("Target revision requires a distinct changed target")

@@ -47,6 +47,8 @@ def children_checked(git, core, policy, children, key):
         or [c["key"] for c in children] != sorted(policy["children"])
     ):
         raise ValueError("Target revision needs the complete bound child history")
+    if core["expected_head"] not in {child["commit"] for child in children}:
+        raise ValueError("First target revision must begin at an accepted child merge")
     for child in children:
         commit, head = contract.sha(child["commit"]), contract.sha(child["head"])
         lines = [
@@ -87,7 +89,7 @@ def children_checked(git, core, policy, children, key):
                 raise ValueError("Target revision would lose accepted child ancestry")
 
 
-def apply(proof, policy, key, read, *, children, authorize, now, remote=None):
+def apply(proof, policy, key, read, *, children, authorize, now, remote=None, authorize_final=None):
     """Merge only the accepted target into the exact owned root ref with Git CAS.
 
     `authorize` must authenticate the stored native person operation and original
@@ -177,7 +179,6 @@ def apply(proof, policy, key, read, *, children, authorize, now, remote=None):
             raise ValueError("Incomplete target merge tree evidence")
         contract.paths_checked(tokens[1::2], policy["allowed_paths"])
         head, receipt = candidate_commit(git, core, policy, key, tree)
-        authorize(body, policy)
         if (
             git_head(final) != core["target_head"]
             or api_head(final) != core["target_head"]
@@ -185,6 +186,7 @@ def apply(proof, policy, key, read, *, children, authorize, now, remote=None):
             or api_head(branch) != current
         ):
             raise ValueError("Target revision authority or refs changed before CAS")
+        (authorize_final or authorize)(body, policy)
         # Provider/owner checks above can be slow. Expiry is a final pre-effect
         # fence, never a condition evaluated before those network reads.
         if not body["issued_at"] - 30 <= now() <= body["expires_at"]:

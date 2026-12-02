@@ -445,6 +445,35 @@ class Registry(Mapping):
                     or body.get("target") != doc.get("investigation_handoff", {}).get("target")
                 ):
                     raise PolicyError("Native decision import differs from its approved graph")
+            elif operation == "refresh-final-target":
+                from .target_authority import event as target_event
+                from .target_revision import core_checked
+
+                records = [
+                    e["data"]
+                    for e in journal.events(origin["root_id"])
+                    if e["kind"] == "epic_target_prepared"
+                ]
+                if len(records) != 1:
+                    raise PolicyError("Target recovery lacks its original prepared witness")
+                body = records[0]["body"]
+                core = core_checked(body["prepared"]["core"], body["policy"])
+                descriptor = value["operation"]
+                if (
+                    body["schema_version"] != "epic-target-prepared/v1"
+                    or body["profile_digest"] != config_digest(profile)
+                    or body["policy"]["root_id"] != origin["root_id"]
+                    or origin_event != target_event(core, body["policy"])
+                    or descriptor
+                    != {
+                        "kind": "broker",
+                        "run_id": origin["root_id"],
+                        "key": "target:" + digest(core),
+                        "operation": "epic_target_revision",
+                        "payload": core,
+                    }
+                ):
+                    raise PolicyError("Target checkpoint differs from its original native intent")
             elif (
                 operation not in {"resume", "tick", "pause", "cancel", "drain", "final-pr"}
                 or origin_event.get("run_id") != origin["root_id"]
