@@ -21,6 +21,15 @@ UPGRADES = (
         "before": "e4cb7a582a92633b9faae9510d8bdcdbc0bf270511cf0ad9271df27a276aa5e5",
         "after": "dd7e909e8f3f987299c4a4e915b5f77429974d2c3f189767ea422f14b51aa941",
     },
+    {
+        "server": "https://agentic-platform.infrateam-dev.xyz",
+        "project_id": "prj_9b04bbed49c94de99377ca21d628799f",
+        "repository": "serhii-nochevnyi/collegium-pipeline",
+        "role": "integration",
+        "automation_id": "aut_b0ebbd72f1bc4363b27e3fc4a0913019",
+        "before": "e4cb7a582a92633b9faae9510d8bdcdbc0bf270511cf0ad9271df27a276aa5e5",
+        "after": "502ad4d4f837a49c04ce447533248854321ab1537c8d900fb630e5a638156cc6",
+    },
 )
 
 

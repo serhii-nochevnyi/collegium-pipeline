@@ -154,6 +154,7 @@ class ScriptTransport:
         ]
         if len(own) != 1 or own[0].get("kind") != "github_app":
             raise PolicyError("Native broker requires the project's GitHub App connection")
+        self.approved_files_digest = digest(code["current"]["files"])
         return {"kind": "github_app", "credential_location": "native_egress_proxy"}
 
     def request(self, method, path, payload=None):

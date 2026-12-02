@@ -59,10 +59,25 @@ def verify_checks(
                 raise PolicyError(f"Required check is stale, pending or failing: {name}")
 
 
-def verify_pr(pr: dict, *, repository_id: int, head: str, base: str) -> None:
-    if pr.get("state") != "open" or pr.get("draft") is not False:
+def verify_pr(
+    pr: dict,
+    *,
+    repository_id: int,
+    head: str,
+    base: str,
+    allow_draft: bool = False,
+    base_observation=None,
+) -> None:
+    if pr.get("state") != "open" or pr.get("draft") is not allow_draft:
         raise PolicyError("PR must be open and ready for review")
-    if pr.get("head", {}).get("sha") != head or pr.get("base", {}).get("sha") != base:
+    base_matches = pr.get("base", {}).get("sha") == base
+    if base_observation is not None:
+        base_matches = (
+            base_observation.get("repository_id") == repository_id
+            and base_observation.get("ref") == pr.get("base", {}).get("ref")
+            and base_observation.get("sha") == base
+        )
+    if pr.get("head", {}).get("sha") != head or not base_matches:
         raise PolicyError("PR revision changed")
     if pr.get("base", {}).get("repo", {}).get("id") != repository_id:
         raise PolicyError("PR belongs to a different target repository")
