@@ -12,6 +12,7 @@ from collegium_pipeline.credentials import local_platform
 from collegium_pipeline.domain import PolicyError
 from collegium_pipeline.investigation_policy import binding_key, variants
 from collegium_pipeline.native_broker import binding_digest
+from collegium_pipeline.pilot_bundle import frozen_checkpoint_codec
 from collegium_pipeline.platform import agent_digest
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -136,9 +137,7 @@ def main():
             "investigation-recovery/recovery_store.py": (
                 ROOT / "scripts/recovery_store.py"
             ).read_text(),
-            "investigation-recovery/checkpoint_codec.py": (
-                ROOT / "src/collegium_pipeline/checkpoint_codec.py"
-            ).read_text(),
+            "investigation-recovery/checkpoint_codec.py": frozen_checkpoint_codec(ROOT),
             "investigation-recovery/recovery_scope.json": json.dumps(
                 {"owner": recovery["owner"]}, sort_keys=True
             ),
@@ -220,9 +219,7 @@ def main():
         "investigation-recovery/recovery_store.py": (
             ROOT / "scripts/recovery_store.py"
         ).read_text(),
-        "investigation-recovery/checkpoint_codec.py": (
-            ROOT / "src/collegium_pipeline/checkpoint_codec.py"
-        ).read_text(),
+        "investigation-recovery/checkpoint_codec.py": frozen_checkpoint_codec(ROOT),
         "investigation-recovery/recovery_scope.json": json.dumps(
             {"owner": controller["id"]}, sort_keys=True
         ),

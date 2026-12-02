@@ -56,6 +56,7 @@ FIELDS = {
     "epic",
     "epic_service_test",
     "epic_delivery",
+    "epic_origin",
     "epic_execution",
     "investigation",
     "candidate_export",
@@ -369,6 +370,10 @@ def load_config(path: str | Path) -> dict:
         from .epic_profile import configured
 
         configured(config)
+    if "epic_origin" in config:
+        from .epic_templates import config_origin_checked
+
+        config_origin_checked(config)
     return config
 
 

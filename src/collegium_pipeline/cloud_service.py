@@ -195,7 +195,15 @@ def _cloud_service(
                     identity,
                     profiles=profiles,
                 ).save
-                reconcile_existing(scoped, journal, http, driver.broker.github, profiles=profiles)
+                reconcile_existing(
+                    scoped,
+                    journal,
+                    http,
+                    driver.broker.github,
+                    profiles=profiles,
+                    control_key=key,
+                    artifacts=state / "artifacts",
+                )
                 until = time.monotonic() + 480
                 while time.monotonic() < until:
                     journal.before_effect({"kind": "tick", "run_id": root})

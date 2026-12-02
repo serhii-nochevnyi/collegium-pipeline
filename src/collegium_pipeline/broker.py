@@ -115,6 +115,9 @@ class GithubApp(Github):
                 return rows
         raise PolicyError("GitHub pagination limit exceeded")
 
+    def ci_identity(self, pr):
+        return pr["head"]["sha"], pr["base"]["sha"]
+
     def pr_evidence(self, number):
         pr = self.read(f"/pulls/{number}")
         head = pr["head"]["sha"]
@@ -124,7 +127,7 @@ class GithubApp(Github):
                 annotations = self.pages(f"/check-runs/{check['id']}/annotations")
                 check["output"] = {**(check.get("output") or {}), "annotations": annotations[:100]}
         current = self.read(f"/pulls/{number}")
-        if (current["head"]["sha"], current["base"]["sha"]) != (head, pr["base"]["sha"]):
+        if self.ci_identity(current) != self.ci_identity(pr):
             raise PolicyError("PR changed while collecting CI")
         return current, checks, statuses
 
@@ -170,6 +173,11 @@ class PRBroker:
         self.config, self.journal, self.github = config, journal, github
         self.observation_only = observation_only
 
+    def namespace_child(self, operation=None):
+        from .namespace_client import role_for_config
+
+        return operation != "epic_integration" and role_for_config(self.config) == "child"
+
     def action(self, run_id, key, operation, payload, observe):
         if not self.observation_only and (
             self.config.get("execution_enabled") is not True
@@ -189,7 +197,6 @@ class PRBroker:
         ]
         if intents and intents[-1]["identity"] != identity:
             raise PolicyError("Pending action payload changed")
-        found = observe()
         descriptor = {
             "kind": "broker",
             "run_id": run_id,
@@ -197,6 +204,20 @@ class PRBroker:
             "operation": operation,
             "payload": payload,
         }
+        if (
+            intents
+            and not broker_unstarted(self.journal, run_id, key, identity)
+            and self.namespace_child(operation)
+        ):
+            # Provider visibility cannot substitute for the original signed request.
+            self.github.observe_action(descriptor)
+        found = observe()
+        if (
+            found is not None
+            and self.namespace_child(operation)
+            and (not intents or broker_unstarted(self.journal, run_id, key, identity))
+        ):
+            raise PolicyError("An absent or unstarted child intent cannot claim an external effect")
         if found is None:
             if self.observation_only or (
                 intents and not broker_unstarted(self.journal, run_id, key, identity)
@@ -210,6 +231,8 @@ class PRBroker:
             sequence = self.journal.events(run_id)[-1]["sequence"]
             try:
                 self.github.scope()
+                if self.namespace_child(operation):
+                    self.github.prepare_action(descriptor, sequence)
                 self.journal.checkpoint(descriptor)
             except Exception:
                 self.journal.record(
@@ -331,6 +354,8 @@ class PRBroker:
         return self.action(run_id, f"commit:{cycle}", "commit", payload, observe)["head"]
 
     def open_pr(self, run_id, branch, head, base, title, *, description=None):
+        if self.namespace_child():
+            base = self.github.publication_base(branch, head, base)
         marker = f"<!-- collegium-run:{run_id} -->"
 
         def observe():

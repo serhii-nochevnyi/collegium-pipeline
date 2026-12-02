@@ -28,7 +28,7 @@ def action_id(core):
 
 
 class Actions:
-    def __init__(self, config, journal, http, root, key, identity):
+    def __init__(self, config, journal, http, root, key, identity, *, artifacts=None):
         self.config, self.journal, self.root = config, journal, root
         self.key, self.identity = key, identity
         spec = configured(config)
@@ -50,6 +50,34 @@ class Actions:
         )
         self.path = "/repos/" + config["repository"] + "/epic-integration"
         self.write_authority = None
+        self.contexts = None
+        self.namespaced = bool(config.get("epic_origin"))
+        self.http, self.artifacts = http, artifacts
+        if self.namespaced:
+            from .namespace_client import Contexts
+
+            if artifacts is None:
+                raise PolicyError("Namespace actions require their immutable context artifacts")
+            if any(e["kind"] == "epic_context_reference" for e in journal.events(root)):
+                self.contexts = Contexts(config, journal, http, artifacts, root, key, identity)
+            self.path = "/repos/" + config["repository"] + "/epic-namespace"
+
+    def prepare_context(self):
+        """Complete cache transfer before preparing any uncertain Git effect."""
+        if self.namespaced:
+            if self.contexts is None:
+                from .namespace_client import Contexts
+
+                self.contexts = Contexts(
+                    self.config,
+                    self.journal,
+                    self.http,
+                    self.artifacts,
+                    self.root,
+                    self.key,
+                    self.identity,
+                )
+            return self.contexts.prepare()
 
     def document(self):
         row = self.journal.connection.execute(
@@ -86,6 +114,23 @@ class Actions:
             "issued_at": issued,
             "expires_at": issued + min(7200, self.config.get("max_delivery_seconds", 3600) + 120),
         }
+        if self.namespaced:
+            if self.contexts is None:
+                raise PolicyError("Namespace graph context must be prepared before Git actions")
+            from . import epic_namespace as namespace
+            from .namespace_client import namespace_policy
+
+            return namespace.signed_request(
+                namespace_policy(self.config, "integration"),
+                self.contexts.ref,
+                "integration-action",
+                core,
+                authority["native_identity"],
+                self.key,
+                purpose=purpose,
+                issued_at=authority["issued_at"],
+                expires_at=authority["expires_at"],
+            )
         body = {
             "schema_version": "epic-integration-action/v2",
             "owner": self.policy["owner"],
@@ -103,7 +148,9 @@ class Actions:
         if operation != "epic_integration" or self.write_authority is None:
             raise PolicyError("Only the prepared typed integration effect may write")
         return self.transport.request(
-            "EPIC_ACTION", self.path, self._proof(payload, self.write_authority, purpose="write")
+            "NS_ACTION" if self.namespaced else "EPIC_ACTION",
+            self.path,
+            self._proof(payload, self.write_authority, purpose="write"),
         )[0]
 
     def observe(self, core):
@@ -342,8 +389,12 @@ class Actions:
         frozen = doc["epic_publication"]["bootstrap"]
         if "action" in frozen:
             return frozen["action"]
-        value, _ = self.transport.request("GET", self.path + "/lease", None)
-        previous = value.get("lease")
+        # A namespace is owned by this canonical UUID alone; an older root's
+        # lease can never be inherited. The helper still fences an occupied ref.
+        previous = None
+        if not self.namespaced:
+            value, _ = self.transport.request("GET", self.path + "/lease", None)
+            previous = value.get("lease")
         closed = None
         if previous is not None:
             row = self.journal.connection.execute(
@@ -524,6 +575,18 @@ class Actions:
             or not delivery.get("ci_green")
         ):
             raise PolicyError("Native merge requires an accepted current child")
+        if self.namespaced and (
+            delivery["base"] != doc.get("native_head")
+            or any(
+                not delivery.get(stage)
+                or delivery[stage].get("revision", {}).get("base") != delivery["base"]
+                or delivery[stage].get("revision", {}).get("head") != delivery["head"]
+                for stage in ("validation", "review")
+            )
+        ):
+            raise PolicyError(
+                "Child merge needs fresh validation and review at the live graph base"
+            )
         dependencies = {}
         definition = next(n for n in doc["graph"]["tickets"] if n["key"] == node_key)
         for dep in definition["depends_on"]:
@@ -544,7 +607,7 @@ class Actions:
         return self.perform(self.core(action))
 
 
-def reconcile(config, journal, http, operation):
+def reconcile(config, journal, http, operation, *, control_key=None, artifacts=None):
     """Use only the typed observation path, including during automatic recovery."""
     import os
 
@@ -558,13 +621,32 @@ def reconcile(config, journal, http, operation):
             ("attempt_id", "LAP_ATTEMPT_ID"),
         )
     }
+    if config.get("epic_origin"):
+        references = [
+            e["data"]
+            for e in journal.events(operation["run_id"])
+            if e["kind"] == "epic_context_reference"
+        ]
+        if not references or not control_key:
+            raise PolicyError("Namespace observation requires its frozen context and explicit key")
+        # Read authority remains valid after its original owner has stopped.
+        from . import epic_namespace as namespace
+        from .namespace_client import namespace_policy
+
+        frame = namespace.verified_request(
+            references[-1]["observations"]["integration"],
+            namespace_policy(config, "integration"),
+            control_key,
+        )
+        identity = frame["native_identity"]
     actions = Actions(
         config,
         journal,
         http,
         operation["run_id"],
-        os.environ.get("PIPELINE_CONTROL_KEY"),
+        control_key or os.environ.get("PIPELINE_CONTROL_KEY"),
         identity,
+        artifacts=artifacts,
     )
     core = operation["payload"]
     if operation["key"] != "integration:" + action_id(core):

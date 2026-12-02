@@ -13,6 +13,7 @@ from pathlib import Path
 from collegium_pipeline.config import load_config
 from collegium_pipeline.credentials import DEV_SERVER
 from collegium_pipeline.domain import PolicyError, digest
+from collegium_pipeline.pilot_bundle import frozen_checkpoint_codec
 
 ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_OUTPUT = ROOT / ".github/lap/collegium-pipeline"
@@ -189,6 +190,8 @@ def build(config_path, integrations_path, output=None, *, profiles_dir=None):
     script_files = []
     runtime = io.BytesIO()
     local_only = {
+        "epic_namespace_cache.py",
+        "namespace_package.py",
         "controller.py",
         "doctor.py",
         "operator.py",
@@ -516,11 +519,25 @@ def build(config_path, integrations_path, output=None, *, profiles_dir=None):
             "controller/investigation-settings.json",
             json.dumps(investigation, sort_keys=True, separators=(",", ":")),
         )
+        decision_path = profiles / "decision-policy.json"
+        decision_selection = json.loads(decision_path.read_text()) if decision_path.exists() else {}
+        if (
+            not isinstance(decision_selection, dict)
+            or set(decision_selection) - {"delivery_profile"}
+            or decision_selection.get("delivery_profile", "working")
+            not in {"working", "epic-template"}
+            or decision_selection.get("delivery_profile") == "epic-template"
+            and (manual_working is None or not (profiles / "epic-templates.json").exists())
+        ):
+            raise PolicyError("Decision target requires an explicit installed compatible policy")
         if manual_working is not None:
             write(
                 "controller/decision-policy.json",
                 json.dumps(
-                    {"investigation_owner": investigation["recovery_store"]["owner"]},
+                    {
+                        "investigation_owner": investigation["recovery_store"]["owner"],
+                        **decision_selection,
+                    },
                     sort_keys=True,
                 ),
             )
@@ -587,6 +604,33 @@ def build(config_path, integrations_path, output=None, *, profiles_dir=None):
         "controller/epic-settings.json",
         "controller/integrations.json",
     ]
+    registered = None
+    template_path = profiles / "epic-templates.json"
+    if template_path.exists():
+        from collegium_pipeline.template_catalog import Catalog
+
+        parent_name = "controller/working-artifacts-settings.json"
+        if parent_name not in script_files:
+            raise PolicyError("Template registry requires the generated artifact parent")
+        registered = Catalog(
+            json.loads(template_path.read_text()),
+            {"working-artifacts": load_config(output / parent_name)},
+        )
+        if investigation and decision_selection.get("delivery_profile") == "epic-template":
+            target = registered.preflight_profile()
+            if any(
+                investigation[k] != target[k]
+                for k in (
+                    "server",
+                    "project_id",
+                    "repository",
+                    "repository_id",
+                    "validation_commands",
+                )
+            ):
+                raise PolicyError("Investigation and template decision validation policy differ")
+        write("controller/epic-templates.json", template_path.read_text())
+        script_files.append("controller/epic-templates.json")
     from collegium_pipeline.profile_bundle import FILE as PROFILES_FILE
     from collegium_pipeline.profile_bundle import NAMES, pack
 
@@ -813,7 +857,11 @@ def build(config_path, integrations_path, output=None, *, profiles_dir=None):
             config["server"] == DEV_SERVER
             and recovery["owner"] == "aut_cd5c949c35584609b8b286ef01da9946"
         )
-        codec_source = (ROOT / "src/collegium_pipeline/checkpoint_codec.py").read_text()
+        codec_source = (
+            (ROOT / "src/collegium_pipeline/checkpoint_codec.py").read_text()
+            if main_store
+            else frozen_checkpoint_codec(ROOT)
+        )
         legacy_codec = codec_source
         if main_store:
             from collegium_pipeline.recovery import LEGACY_OPTIMIZED_CODEC_SHA
@@ -1098,7 +1146,7 @@ def build(config_path, integrations_path, output=None, *, profiles_dir=None):
         write(prefix + "recovery_store.py", (ROOT / "scripts/recovery_store.py").read_text())
         write(
             prefix + "checkpoint_codec.py",
-            (ROOT / "src/collegium_pipeline/checkpoint_codec.py").read_text(),
+            frozen_checkpoint_codec(ROOT),
         )
         write(
             prefix + "recovery_scope.json", json.dumps({"owner": recovery["owner"]}, sort_keys=True)
@@ -1115,7 +1163,10 @@ def build(config_path, integrations_path, output=None, *, profiles_dir=None):
             "controller/investigation-mcp.json",
         ]
         if manual_working is not None:
-            inv_files.append("controller/working-settings.json")
+            if (profiles / "epic-templates.json").exists():
+                inv_files.extend(["controller/" + PROFILES_FILE, "controller/decision-policy.json"])
+            else:
+                inv_files.append("controller/working-settings.json")
         if sum(len((output / name).read_bytes()) for name in inv_files) > 256000:
             raise PolicyError("Investigation controller exceeds platform code.files budget")
         for name, script in (
@@ -1196,6 +1247,22 @@ def build(config_path, integrations_path, output=None, *, profiles_dir=None):
             and sum((output / p).stat().st_size for p in automation["script"]["files"]) > 256000
         ):
             raise PolicyError("Complete installed script exceeds the platform code.files budget")
+    namespace_path = profiles / "namespace-roles.json"
+    if namespace_path.exists():
+        if registered is None:
+            raise PolicyError("Namespace roles require an installed template registry")
+        from collegium_pipeline.epic_templates import VALIDATION_ROOT
+        from collegium_pipeline.namespace_package import add_to_bundle
+
+        add_to_bundle(
+            ROOT,
+            registered.preflight_profile(),
+            json.loads(namespace_path.read_text()),
+            manifest,
+            claims,
+            write,
+            retained_profiles=[t.profile(VALIDATION_ROOT) for t in registered.templates.values()],
+        )
     data("lap.yaml", manifest)
     data("claims.json", claims)
     data(
