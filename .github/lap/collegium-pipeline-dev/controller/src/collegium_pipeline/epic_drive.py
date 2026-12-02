@@ -83,7 +83,7 @@ def snapshot(engine, root):
     doc = engine.load(root)
     ids = [root, *[n["run_id"] for n in doc["nodes"].values()]]
     active = [w for run in ids for w in workers(engine.journal, run) if w["pending"]]
-    return {
+    result = {
         "lane": "epic",
         "run_id": root,
         "state": doc["state"],
@@ -93,7 +93,25 @@ def snapshot(engine, root):
         "head": doc["integration_head"],
         "tokens": engine.budget(doc)[0],
         "shutdown": shutdown_snapshot(engine.journal, root),
-        "nodes": {k: {"run_id": n["run_id"], "state": n["state"]} for k, n in doc["nodes"].items()},
+        "nodes": {
+            k: {
+                "run_id": n["run_id"],
+                "state": n["state"],
+                "claim_state": engine.capacity.get(n["run_id"])["state"],
+                "queue_reason": n.get("reason")
+                if n.get("reason")
+                in {
+                    "capacity or resource conflict",
+                    "epic token reservation exhausted",
+                    "prerequisite must be merged, not merely PR-ready",
+                    "failed prerequisite",
+                    "epic paused",
+                }
+                else None,
+            }
+            for k, n in doc["nodes"].items()
+        },
+        "capacity": engine.capacity.snapshot(),
         "workers": active,
         "delivered": False,
         "final_pr": doc.get("final_pr", {}).get("pr"),
@@ -103,6 +121,23 @@ def snapshot(engine, root):
         ),
         **({"finalization_hold": doc["finalization_hold"]} if "finalization_hold" in doc else {}),
     }
+
+    # Match the control service's real serializer. Only additive diagnostics may
+    # be removed; original node/worker/status evidence must remain intact.
+    def oversized():
+        return len(json.dumps(result).encode()) > 22_000
+
+    while oversized() and result["capacity"]["claims"]:
+        result["capacity"]["claims"].pop()
+        result["capacity"]["truncated"] = True
+    if oversized():
+        result["nodes"] = {
+            k: {"run_id": n["run_id"], "state": n["state"]} for k, n in doc["nodes"].items()
+        }
+        result["capacity"]["truncated"] = True
+    if oversized():
+        result.pop("capacity")  # Pre-existing status already owns this byte budget.
+    return result
 
 
 def terminal(engine, doc):
@@ -224,6 +259,9 @@ def _drive(engine, root, *, control, native_run, pause, clock, fence):
                             "reason": "Manual epic window; existing work and budgets retained",
                         },
                     )
+    from .claims_lifecycle import reconcile as reconcile_claims
+
+    reconcile_claims(engine, root, native_run)
     remaining = observation_seconds(engine.config) - (time.time() - starts[0])
     until = clock() + remaining
     fence["until"] = until
