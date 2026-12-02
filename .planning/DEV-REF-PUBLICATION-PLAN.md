@@ -48,3 +48,11 @@ andrequiredprotocolrepair honestly; do not call it successfuloneshot acceptance.
 
 Finish thisgraph integration/refresh/CI/finalPR then require afresh installedoneStart
 proof in subsequent reusable-ref work. Remaining masterport scope unchanged.
+
+## Bounded manual resume follow-up
+
+A new authenticated manual native run renews the absolute root/unfinished-child
+window together in one journal transaction. Same-native restart reuses the event
+and cannot extend time. Candidate, states, CI timestamps, tokens and pending action
+identities remain untouched. Existing blocked/finished child states are not
+unblocked by this change. This fixes normal resume after a long operator repair.
