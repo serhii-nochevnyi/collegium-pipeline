@@ -1,0 +1,33 @@
+{
+  "schema_version": "provider-component-resources/v1",
+  "policy": {
+    "schema_version": "provider-events/v1",
+    "server": "https://agentic-platform.infrateam-dev.xyz",
+    "project_id": "prj_9b04bbed49c94de99377ca21d628799f",
+    "owner": "aut_534fbddeb722484f915114010541fcff",
+    "connection_id": "ghc_platform_app",
+    "repository": "serhii-nochevnyi/collegium-pipeline",
+    "repository_id": 1474663859,
+    "events": [
+      "workflow_run",
+      "check_suite",
+      "pull_request",
+      "pull_request_review"
+    ],
+    "max_receipts": 512
+  },
+  "binding": {
+    "automation_id": "aut_387816df792d4d7ca8208eaa5d56a9c0",
+    "approved_digest": "acd90c6059f9b1e8e3201d0f5740ce20871e1c2208008681b20b12dedbe17517"
+  },
+  "owner": {
+    "automation_id": "aut_534fbddeb722484f915114010541fcff",
+    "name": "pipeline-provider-events-v1",
+    "files_digest": "d449a67f4848739c60ee97ab2c63f8da2248c7adb2831f89e210868b9131b41c"
+  },
+  "store": {
+    "automation_id": "aut_387816df792d4d7ca8208eaa5d56a9c0",
+    "name": "pipeline-provider-store-v1",
+    "files_digest": "66021569174ab37f0228ffd4719c3bd0d3ab57757a51c082be5ad0deec685b06"
+  }
+}
