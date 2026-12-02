@@ -159,6 +159,53 @@ class TemplateCatalogTests(unittest.TestCase):
         finally:
             journal.close()
 
+    def test_observation_window_version_preserves_admitted_checkpoint_profile(self):
+        from collegium_pipeline.recovery import Checkpoints, checkpoint_origin_profile
+
+        first = self.call("prepare")
+        frozen = self.template.profile(first["run_id"], execution=True)
+        downloaded = Checkpoints(frozen, self.f.gateway, self.env["PIPELINE_CONTROL_KEY"]).get()
+        definition = copy.deepcopy(self.definition)
+        definition["execution"]["observation_window_seconds"] = 6600
+        template = Template(self.parent, definition)
+        current = {**self.entry(self.parent), "definition": definition, "digest": template.digest}
+        catalog = Catalog(
+            {
+                **self.value,
+                "current": template.digest,
+                "templates": [current, *self.value["templates"]],
+            },
+            {"working-artifacts": self.parent},
+        )
+        profiles = catalog.registry(self.f.f.f.registry)
+        from collegium_pipeline.epic_drive import observation_seconds
+
+        self.assertEqual(observation_seconds(catalog.preflight_profile()), 6600)
+        self.assertEqual(
+            catalog.preflight_profile().get("max_delivery_seconds"),
+            frozen.get("max_delivery_seconds"),
+        )
+        self.assertEqual(
+            checkpoint_origin_profile(catalog.recovery_profile(), downloaded, profiles), frozen
+        )
+        self.assertEqual(catalog.read_profile(self.state, profiles, first["run_id"]), frozen)
+        self.assertEqual(
+            template.profile(first["run_id"], execution=True)["max_total_tokens"],
+            frozen["max_total_tokens"],
+        )
+        for window in (0, 6601, True, "6600"):
+            with self.subTest(window=window), self.assertRaises(PolicyError):
+                Template(
+                    self.parent,
+                    {
+                        **definition,
+                        "execution": {
+                            **definition["execution"],
+                            "observation_window_seconds": window,
+                        },
+                    },
+                )
+
     def test_shared_recovery_scope_resolves_retained_root_after_final_broker_pin_changes(self):
         from collegium_pipeline.recovery import (
             Checkpoints,

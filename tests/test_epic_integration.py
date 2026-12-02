@@ -329,7 +329,14 @@ class NativeIntegrationTests(unittest.TestCase):
         base = self.engine.load(self.root)["native_head"]
         child, driver = drivers["B"]
         before = copy.deepcopy(driver._load(child))
-        refreshed = self.actions.refresh(self.engine, "B", base)
+        with patch("collegium_pipeline.epic_drive.observation_seconds", return_value=6600):
+            refreshed = self.actions.refresh(self.engine, "B", base)
+        deadlines = [
+            e["data"]
+            for e in self.engine.journal.events(child)
+            if e["kind"] == "manual_delivery_deadline"
+        ]
+        self.assertEqual(deadlines[-1]["deadline"], driver.clock() + 6600)
         after = driver._load(child)
         self.assertEqual(after["state"], "validating")
         self.assertEqual(after["head"], refreshed["sha"])

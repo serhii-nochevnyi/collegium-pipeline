@@ -12,8 +12,17 @@ TERMINAL = {"ready_for_acceptance", "failed", "blocked", "cancelled", "drained"}
 def policy_checked(value):
     if (
         not isinstance(value, dict)
-        or {k: v for k, v in value.items() if k != "validation_timeout_seconds"}
+        or {
+            k: v
+            for k, v in value.items()
+            if k not in {"validation_timeout_seconds", "observation_window_seconds"}
+        }
         != {"schema_version": "epic-execution/v1", "parent_profile": "working-artifacts"}
+        or "observation_window_seconds" in value
+        and (
+            type(value["observation_window_seconds"]) is not int
+            or not 1 <= value["observation_window_seconds"] <= 6600
+        )
         or "validation_timeout_seconds" in value
         and (
             type(value["validation_timeout_seconds"]) is not int
@@ -22,6 +31,13 @@ def policy_checked(value):
     ):
         raise PolicyError("Epic execution requires the installed working-artifacts parent")
     return value
+
+
+def observation_seconds(config):
+    """A template observation allowance does not renew Git authority lifetimes."""
+    return config.get("epic_execution", {}).get(
+        "observation_window_seconds", config.get("max_delivery_seconds", 3600)
+    )
 
 
 def settings(parent, definition, policy):
@@ -176,7 +192,7 @@ def _drive(engine, root, *, control, native_run, pause, clock, fence):
                     doc["observation_window"] = {
                         "state": "active",
                         "native_run": native_run,
-                        "deadline": starts[0] + engine.config.get("max_delivery_seconds", 3600),
+                        "deadline": starts[0] + observation_seconds(engine.config),
                     }
                     engine.save(root, doc)
                 for node in doc["nodes"].values():
@@ -188,12 +204,12 @@ def _drive(engine, root, *, control, native_run, pause, clock, fence):
                         child,
                         "manual_delivery_deadline",
                         {
-                            "deadline": starts[0] + engine.config.get("max_delivery_seconds", 3600),
+                            "deadline": starts[0] + observation_seconds(engine.config),
                             "native_run": native_run,
                             "reason": "Manual epic window; existing work and budgets retained",
                         },
                     )
-    remaining = engine.config.get("max_delivery_seconds", 3600) - (time.time() - starts[0])
+    remaining = observation_seconds(engine.config) - (time.time() - starts[0])
     until = clock() + remaining
     fence["until"] = until
     control.snapshotter = lambda: snapshot(engine, root)
@@ -254,7 +270,7 @@ def _drive(engine, root, *, control, native_run, pause, clock, fence):
                 window = {
                     "state": "exhausted",
                     "native_run": native_run,
-                    "deadline": starts[0] + engine.config.get("max_delivery_seconds", 3600),
+                    "deadline": starts[0] + observation_seconds(engine.config),
                     "required_action": "resume",
                 }
                 doc.update(state="paused", observation_window=window)

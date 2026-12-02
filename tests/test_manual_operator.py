@@ -411,6 +411,27 @@ class ManualOperatorTests(unittest.TestCase):
             },
         }
 
+    def test_completed_epic_summary_displays_final_pr_and_integration_head(self):
+        record = {
+            "status": "succeeded",
+            "result": {
+                "run_id": "epic-root",
+                "state": "ready_for_acceptance",
+                "integration_head": "a" * 40,
+                "base": "b" * 40,
+                "final_pr": {
+                    "pr": {"number": 65, "url": "https://github.com/o/r/pull/65"},
+                    "ci": {"head": "a" * 40, "state": "green"},
+                },
+            },
+        }
+        original = copy.deepcopy(record)
+        value = summarize(record)
+        self.assertEqual(value["head"], "a" * 40)
+        self.assertEqual(value["pr"]["number"], 65)
+        self.assertEqual(value["ci"]["state"], "green")
+        self.assertEqual(record, original)
+
     def test_summary_is_compact_read_only_and_omits_task_and_ack_payloads(self):
         record = self.full_record()
         original = copy.deepcopy(record)
