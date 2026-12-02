@@ -59,6 +59,10 @@ def binding_matches(row, code, config):
     approved = config["native_broker"]["approved_digest"]
     if binding_digest(row, code) == approved:
         return True
+    from .broker_compatibility import approved as approved_protocol_upgrade
+
+    if approved_protocol_upgrade(config, row, binding_digest(row, code)):
+        return True
     if not config.get("pr_draft"):
         return False
     files = dict(code["current"]["files"])

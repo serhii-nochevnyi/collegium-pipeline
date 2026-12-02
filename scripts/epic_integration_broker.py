@@ -391,6 +391,38 @@ def repository(policy, body, remote=None):
         yield git
 
 
+def api_aligned(read, policy, branch, git_head):
+    value = read("/repos/" + policy["repository"] + "/git/ref/heads/" + branch)
+    return (
+        value.get("ref") == "refs/heads/" + branch
+        and (value.get("object") or {}).get("type") == "commit"
+        and value["object"].get("sha") == git_head
+    )
+
+
+def confirm_ref(git, policy, branch, parent, head, before_effect):
+    if policy["schema_version"] != "epic-integration-policy/v2":
+        return
+
+    def observed():
+        tokens = git("ls-remote", "--heads", "origin", "refs/heads/" + branch).stdout.split()
+        return tokens[0] if len(tokens) == 2 and tokens[1] == "refs/heads/" + branch else None
+
+    native.confirm_published_ref(
+        policy["repository"],
+        branch,
+        parent,
+        head,
+        {
+            "parents": git("show", "-s", "--format=%P", head).stdout.split(),
+            "tree": git("show", "-s", "--format=%T", head).stdout.strip(),
+            "message": git("show", "-s", "--format=%B", head).stdout,
+        },
+        observed,
+        authorize=before_effect,
+    )
+
+
 def apply(
     body,
     policy,
@@ -454,6 +486,14 @@ def apply(
                     != head
                 ):
                     raise ValueError("Seed differs from current final target")
+                if policy["schema_version"] == "epic-integration-policy/v2" and not api_aligned(
+                    read, policy, branch, current
+                ):
+                    if observation_only:
+                        return None
+                    raise native.RefPublicationUnresolved(
+                        "Existing seed lacks aligned provider refs"
+                    )
                 if not observation_only:
                     before_effect()
                 return {"sha": head, "already_observed": True, "ref": branch}
@@ -507,6 +547,10 @@ def apply(
                         != expected["parents"]
                     ):
                         raise ValueError("Merge readback parents or tree differ")
+                    if policy["schema_version"] == "epic-integration-policy/v2" and not api_aligned(
+                        read, policy, branch, current
+                    ):
+                        return None
                     return {
                         "sha": commit,
                         "observed_head": current,
@@ -590,7 +634,17 @@ def apply(
         # Explicit expected ref is a CAS, with a separate ancestry check above.
         # No arbitrary ref, reset, deletion, default branch or PR-target merge.
         before_effect()
-        git("push", "--force-with-lease=" + ref + ":" + (current or ""), "origin", head + ":" + ref)
+        try:
+            git(
+                "push",
+                "--force-with-lease=" + ref + ":" + (current or ""),
+                "origin",
+                head + ":" + ref,
+            )
+        except subprocess.CalledProcessError:
+            if policy["schema_version"] != "epic-integration-policy/v2":
+                raise
+        confirm_ref(git, policy, branch, current, head, before_effect)
         observed = git("ls-remote", "--heads", "origin", ref).stdout.split()
         if not observed or observed[0] != head:
             raise ValueError("Integration push outcome requires readback")
@@ -638,6 +692,8 @@ def refresh_child(body, policy, key, read, *, remote, now, before_effect, observ
                     or git("show", "-s", "--format=%P", commit).stdout.split() != parents
                 ):
                     raise ValueError("Child refresh receipt parents or tree differ")
+                if not api_aligned(read, policy, branch, current):
+                    return None
                 return {
                     "sha": commit,
                     "ref": branch,
@@ -731,7 +787,12 @@ def refresh_child(body, policy, key, read, *, remote, now, before_effect, observ
         ):
             raise ValueError("Child refresh authority or integration head changed")
         before_effect()
-        git("push", "--force-with-lease=" + ref + ":" + current, "origin", head + ":" + ref)
+        try:
+            git("push", "--force-with-lease=" + ref + ":" + current, "origin", head + ":" + ref)
+        except subprocess.CalledProcessError:
+            if policy["schema_version"] != "epic-integration-policy/v2":
+                raise
+        confirm_ref(git, policy, branch, current, head, before_effect)
         observed = git("ls-remote", "--heads", "origin", ref).stdout.split()
         if not observed or observed[0] != head:
             raise ValueError("Child refresh push requires readback")
