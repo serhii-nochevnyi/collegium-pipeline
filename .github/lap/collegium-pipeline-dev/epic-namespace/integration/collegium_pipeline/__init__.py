@@ -1,0 +1,1 @@
+"""Pinned namespace helper support."""

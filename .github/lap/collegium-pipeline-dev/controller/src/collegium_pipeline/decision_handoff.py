@@ -50,12 +50,20 @@ def person_run(http, identity, event, *, status="running", recoverable=False):
 def target_scope(config):
     if config["execution_enabled"] or config["broker_enabled"] or not config.get("epic"):
         raise PolicyError("Decision admission requires the disabled installed working profile")
-    return {
+    target = {
         "profile": "working",
         **{k: config[k] for k in ("server", "project_id", "repository", "repository_id")},
         "controller_id": config["recovery_store"]["owner"],
         "config_digest": config_digest(intended_execution(config)),
     }
+    if config.get("epic_origin"):
+        from .epic_templates import VALIDATION_ROOT, config_origin_checked
+
+        origin = config_origin_checked(config)
+        if origin["root_id"] != VALIDATION_ROOT:
+            raise PolicyError("Template approval needs its installed pre-admission policy")
+        target.update(profile="epic-template", template_digest=origin["template_digest"])
+    return target
 
 
 def preview(engine, root, delivery):
@@ -89,7 +97,7 @@ def preview(engine, root, delivery):
     graph = {
         "schema_version": "epic/v1",
         "version": 1,
-        "strategy": "direct_to_base",
+        "strategy": delivery.get("epic_delivery", {}).get("strategy", "direct_to_base"),
         "epic": asdict(
             Task(
                 "text",
@@ -228,7 +236,7 @@ def approve(engine, root, delivery, request, http, identity, event, key):
     return envelope
 
 
-def import_graph(engine, envelope, config, http, identity, event, key, decision_owner):
+def verified_import(envelope, config, http, identity, event, key, decision_owner):
     person_run(http, identity, event)
     if not isinstance(envelope, dict) or set(envelope) != {"body", "approval_id", "signature"}:
         raise PolicyError("A sealed investigation decision is required")
@@ -266,6 +274,15 @@ def import_graph(engine, envelope, config, http, identity, event, key, decision_
         "approved_by": body["approved_by"],
         "approval_origin": body["origin"],
     }
+    if config.get("epic_origin"):
+        link.update(investigation_owner=decision_owner, target=target_scope(config))
+    return body, graph, link
+
+
+def import_graph(engine, envelope, config, http, identity, event, key, decision_owner):
+    body, graph, link = verified_import(
+        envelope, config, http, identity, event, key, decision_owner
+    )
     with engine.journal.transaction():
         found = engine.journal.connection.execute(
             "SELECT id FROM runs WHERE repository=? AND source=? AND source_id=?",
@@ -278,7 +295,7 @@ def import_graph(engine, envelope, config, http, identity, event, key, decision_
             return {"run_id": found[0], **result}
         if body["evidence_expires_at"] is not None and body["evidence_expires_at"] <= time.time():
             raise PolicyError("Approved source observations expired before delivery admission")
-        result = engine.admit(graph)
+        result = engine.admit(graph, approved_decision=True)
         result = engine.pause(result["run_id"], True)
         doc = engine.load(result["run_id"])
         doc["investigation_handoff"] = link

@@ -182,11 +182,14 @@ class Epics:
             raise PolicyError("Epic missing or its configuration changed")
         return json.loads(row[0])
 
-    def admit(self, graph):
+    def admit(self, graph, *, approved_decision=False):
         graph = graph_checked(graph, self.config)
         with self.journal.transaction():
             root = self.journal.admit(
-                Task(**graph["epic"]), config_digest(self.config), purpose="epic"
+                Task(**graph["epic"]),
+                config_digest(self.config),
+                purpose="epic",
+                approved_decision=approved_decision,
             )
             exists = self.journal.connection.execute(
                 "SELECT document FROM epics WHERE run_id=?", (root,)
@@ -219,7 +222,11 @@ class Epics:
             self.save(root, doc)
             self.capacity.register(root, resources=["repository:*"], epic=root, dormant=True)
             for node in graph["tickets"]:
-                child = self.journal.admit(Task(**node["task"]), config_digest(self.config))
+                child = self.journal.admit(
+                    Task(**node["task"]),
+                    config_digest(self.config),
+                    approved_decision=approved_decision,
+                )
                 self.capacity.register(
                     child, paths=node["paths"], resources=node["resources"], epic=root, dormant=True
                 )
@@ -254,10 +261,33 @@ class Epics:
             return self.save(root, doc)
 
     def driver(self, root):
+        github = self.github_factory(root)
+        if self.config.get("epic_origin"):
+            from .namespace_publication import Authority
+            from .native_broker import NativeGithubApp
+
+            if (
+                isinstance(github, NativeGithubApp)
+                and self.control_key
+                and self.native_identity
+                and any(
+                    e["kind"] == "epic_context_reference"
+                    for e in self.journal.events(self.config["epic_origin"]["root_id"])
+                )
+            ):
+                github.namespace_authority = Authority(
+                    self.config,
+                    self.journal,
+                    self.http,
+                    self.artifacts,
+                    root,
+                    self.control_key,
+                    self.native_identity or {},
+                )
         return Delivery(
             self.config,
             self.journal,
-            self.github_factory(root),
+            github,
             self.http,
             self.artifacts.directory,
             **({"clock": self.clock} if self.clock else {}),
@@ -433,6 +463,7 @@ class Epics:
                 root,
                 self.control_key,
                 self.native_identity or {},
+                artifacts=self.artifacts,
             )
             if doc["paused"]:
                 return self.save(root, doc)
@@ -451,6 +482,8 @@ class Epics:
             and doc.get("ci_probe", {}).get("state") == "closed"
         ):
             return {"run_id": root, **doc}
+        if self.native_actions:
+            self.native_actions.prepare_context()
         if self.native_actions and doc["epic_publication"]["bootstrap"]["state"] != "ready":
             self.native_actions.ensure(self)
             doc = self.load(root)
@@ -493,8 +526,12 @@ class Epics:
                 ).fetchone()
                 for n in doc["nodes"].values()
             )
-            if not pending and all(
-                d and d["state"] in {"ready_for_acceptance", "failed", "blocked"} for d in active
+            if self.config.get("epic_origin") or (
+                not pending
+                and all(
+                    d and d["state"] in {"ready_for_acceptance", "failed", "blocked"}
+                    for d in active
+                )
             ):
                 for key, delivery in deliveries.items():
                     node = doc["nodes"][key]
@@ -502,6 +539,11 @@ class Epics:
                         delivery
                         and delivery["state"] == "ready_for_acceptance"
                         and not node.get("native_merge")
+                        and not self.journal.connection.execute(
+                            "SELECT 1 FROM runs WHERE source_id LIKE ? "
+                            "AND pending_intent IS NOT NULL",
+                            (node["run_id"] + ":%",),
+                        ).fetchone()
                     ):
                         if delivery["base"] != base:
                             self.native_actions.refresh(self, key, base)
@@ -519,6 +561,7 @@ class Epics:
                 and delivery["state"] != "ready_for_acceptance"
                 and self.capacity.get(child)["state"] == "active"
                 and delivery["base"] != base
+                and not self.config.get("epic_origin")
             ):
                 driver = self.driver(child)
                 delivery.update(state="blocked", reason="Base changed during active ticket work")

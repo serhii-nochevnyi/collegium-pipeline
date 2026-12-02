@@ -324,6 +324,8 @@ def dispatch(
                             journal,
                             http,
                             NativeGithubApp(execution, http, journal, root),
+                            control_key=key,
+                            artifacts=state / "artifacts",
                         )
                         journal.checkpoint({"kind": "tick", "run_id": root})
                         engine.step(root)

@@ -139,7 +139,13 @@ def main(argv=None, *, recovery=None):
                             from .recovery import reconcile_existing
 
                             reconcile_existing(
-                                config, journal, http, coordinator.broker.github, profiles=profiles
+                                config,
+                                journal,
+                                http,
+                                coordinator.broker.github,
+                                profiles=profiles,
+                                control_key=key,
+                                artifacts=args.artifacts,
                             )
                             journal.before_effect({"kind": "tick", "run_id": args.run_id})
                         deadline = time.monotonic() + args.timeout

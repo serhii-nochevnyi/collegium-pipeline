@@ -4,14 +4,17 @@ import base64
 import hashlib
 import hmac
 import json
+import lzma
 import re
 import shutil
 import zlib
 from pathlib import Path
+from uuid import UUID
 
 BLOCK = 4096
 PART = 120_000
-MAX_RAW = 24_000_000
+MAX_RAW = 64_000_000
+CHECKPOINT_XZ_V2 = True
 STATE_BUDGET = 4_500_000  # Leave room below the observed 5 MB archive/write ceiling.
 
 
@@ -23,24 +26,69 @@ def sha(data):
     return hashlib.sha256(data).hexdigest()
 
 
-def pack(value):
+def pack(value, *, legacy=False):
     raw = canonical(value)
     if len(raw) > MAX_RAW:
         raise ValueError("Checkpoint transfer exceeds raw bound")
-    return zlib.compress(raw, 9)
+    return zlib.compress(raw, 9) if legacy else lzma.compress(raw, preset=6)
 
 
 def unpack(data):
-    decoder = zlib.decompressobj()
-    raw = decoder.decompress(data, MAX_RAW + 1)
-    if len(raw) > MAX_RAW or not decoder.eof or decoder.unused_data or decoder.unconsumed_tail:
+    if data.startswith(b"\xfd7zXZ\x00"):
+        decoder = lzma.LZMADecompressor(memlimit=64 * 1024 * 1024)
+        raw = decoder.decompress(data, max_length=MAX_RAW + 1)
+        invalid = len(raw) > MAX_RAW or not decoder.eof or decoder.unused_data
+    else:
+        decoder = zlib.decompressobj()
+        raw = decoder.decompress(data, MAX_RAW + 1)
+        invalid = (
+            len(raw) > MAX_RAW or not decoder.eof or decoder.unused_data or decoder.unconsumed_tail
+        )
+    if invalid:
         raise ValueError("Invalid bounded checkpoint transfer")
     return json.loads(raw, parse_constant=lambda _: (_ for _ in ()).throw(ValueError("Nonfinite")))
 
 
+def metadata_checked(metadata):
+    fields = {"schema_version", "identity", "config_digest", "operation"}
+    version = metadata.get("schema_version")
+    if version == "checkpoint/v2":
+        fields |= {"epic_origin", "epic_origins"}
+    if version not in {"checkpoint/v1", "checkpoint/v2"} or set(metadata) != fields:
+        raise ValueError("Checkpoint metadata differs")
+    if version == "checkpoint/v2":
+        origins = metadata["epic_origins"]
+        if not isinstance(origins, list) or not origins:
+            raise ValueError("Derived checkpoint needs its template origin manifest")
+        roots = []
+        for origin in origins:
+            if (
+                not isinstance(origin, dict)
+                or set(origin) != {"schema_version", "template_digest", "root_id"}
+                or origin["schema_version"] != "epic-origin/v1"
+                or not isinstance(origin["template_digest"], str)
+                or not re.fullmatch(r"[a-f0-9]{64}", origin["template_digest"])
+            ):
+                raise ValueError("Invalid checkpoint template origin")
+            try:
+                root = str(UUID(origin["root_id"]))
+            except (ValueError, TypeError, AttributeError) as exc:
+                raise ValueError("Invalid checkpoint epic UUID") from exc
+            if root != origin["root_id"]:
+                raise ValueError("Invalid checkpoint epic UUID")
+            roots.append(root)
+        if roots != sorted(set(roots)) or (
+            metadata["epic_origin"] is not None and metadata["epic_origin"] not in origins
+        ):
+            raise ValueError("Checkpoint template origin membership differs")
+    return metadata
+
+
 def index(value):
-    if value.get("schema_version") != "checkpoint/v1":
-        raise ValueError("Incremental transfer requires checkpoint/v1")
+    # A download may index a journal/artifact-only cache stub. Full wire
+    # metadata is checked by delta/apply, not by this content manifest.
+    if value.get("schema_version") not in {"checkpoint/v1", "checkpoint/v2"}:
+        raise ValueError("Incremental transfer requires a versioned checkpoint")
     journal = base64.b64decode(value["journal"], validate=True)
     return {
         "pages": [sha(journal[n : n + BLOCK]) for n in range(0, len(journal), BLOCK)],
@@ -49,12 +97,15 @@ def index(value):
 
 
 def delta(value, known=None):
+    metadata = metadata_checked(
+        {k: v for k, v in value.items() if k not in {"journal", "artifacts"}}
+    )
     known = known or {"pages": [], "artifacts": []}
     journal = base64.b64decode(value["journal"], validate=True)
     pages = known["pages"]
     existing = set(known["artifacts"])
     return {
-        "metadata": {k: v for k, v in value.items() if k not in {"journal", "artifacts"}},
+        "metadata": metadata,
         "journal_size": len(journal),
         "pages": {
             str(n // BLOCK): base64.b64encode(journal[n : n + BLOCK]).decode()
@@ -101,11 +152,7 @@ def apply(base, change):
         if key not in available or sha(canonical(available[key])) != key:
             raise ValueError("Missing or changed content-addressed artifact")
         artifacts[key] = available[key]
-    metadata = change["metadata"]
-    if set(metadata) != {"schema_version", "identity", "config_digest", "operation"} or (
-        metadata["schema_version"] != "checkpoint/v1"
-    ):
-        raise ValueError("Checkpoint metadata differs")
+    metadata = metadata_checked(change["metadata"])
     return {
         **metadata,
         "journal": base64.b64encode(journal).decode(),
