@@ -573,10 +573,11 @@ class Actions:
             for e in self.journal.events(self.root)
             if e["kind"] == "epic_start" and e["data"]["native_run"] == self.identity["run_id"]
         ]
+        from .epic_drive import observation_seconds
+
         deadline = min(
-            driver.clock() + self.config.get("max_delivery_seconds", 3600),
-            (starts[-1] if starts else driver.clock())
-            + self.config.get("max_delivery_seconds", 3600),
+            driver.clock() + observation_seconds(self.config),
+            (starts[-1] if starts else driver.clock()) + observation_seconds(self.config),
         )
         with self.journal.transaction():
             engine.capacity.revalidate(child, self.root)

@@ -108,9 +108,13 @@ class FinalEpicTests(unittest.TestCase):
         ]
         self.assertEqual(self.publish()["state"], "waiting_final_pr_ci")
         self.runs[0]["pull_requests"] = [{"number": 99}]
+        doc = self.engine.load(self.root)
+        doc["reason"] = "Accepted target revision requires fresh combined quality"
+        self.engine.save(self.root, doc)
         b = self.publish()
         self.assertEqual(b["state"], "ready_for_acceptance")
         self.assertFalse(b["delivered"])
+        self.assertNotIn("reason", b)
         self.assertEqual(b["final_pr"]["pr"], self.pr)
         self.assertEqual(self.publish()["final_pr"], b["final_pr"])
         self.assertEqual(len(b["final_pr"]["changed_paths"]), 2)

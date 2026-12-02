@@ -245,12 +245,15 @@ def summarize(record):
     result = result if isinstance(result, dict) else {}
     quality = result.get("quality")
     quality = quality if isinstance(quality, dict) else {}
-    pr, ci = result.get("pr"), result.get("ci")
+    final = result.get("final_pr")
+    final = final if isinstance(final, dict) else {}
+    pr, ci = result.get("pr", final.get("pr")), result.get("ci", final.get("ci"))
     return {
         "automation_id": record.get("automation_id"),
         "remote_run": record.get("remote_run"),
         "status": record.get("status"),
         **{key: result.get(key) for key in RESULT_FIELDS},
+        "head": result.get("head", result.get("integration_head")),
         "pr": {"number": pr.get("number"), "url": pr.get("url")} if isinstance(pr, dict) else None,
         "ci": (
             {key: copy.deepcopy(ci.get(key)) for key in ("state", "head", "external_actions")}

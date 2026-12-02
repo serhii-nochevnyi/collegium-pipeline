@@ -51,6 +51,25 @@ def validate_integrations(integrations):
             raise PolicyError(f"MCP role {role} names an undeclared connection")
 
 
+def controller_attempt_seconds(catalog):
+    """Leave settlement headroom beyond every immutable installed epic window."""
+    from collegium_pipeline.epic_drive import observation_seconds
+    from collegium_pipeline.epic_templates import VALIDATION_ROOT
+
+    windows = (
+        [
+            observation_seconds(template.profile(VALIDATION_ROOT))
+            for template in catalog.templates.values()
+        ]
+        if catalog is not None
+        else []
+    )
+    seconds = max(4200, max(windows, default=3600) + 600)
+    if seconds > 7200:
+        raise PolicyError("Epic observation window exceeds the native 7200-second attempt limit")
+    return seconds
+
+
 def add_native_broker(config, spec, compiled, manifest, claims, write):
     from collegium_pipeline.epic_profile import integration_policy
 
@@ -606,6 +625,7 @@ def build(config_path, integrations_path, output=None, *, profiles_dir=None):
         "controller/integrations.json",
     ]
     registered = None
+    registered = None
     template_path = profiles / "epic-templates.json"
     if template_path.exists():
         from collegium_pipeline.template_catalog import Catalog
@@ -708,7 +728,7 @@ def build(config_path, integrations_path, output=None, *, profiles_dir=None):
         "automations": [
             {
                 "name": "pipeline-controller",
-                "limits": {"attempt_seconds": 4200},
+                "limits": {"attempt_seconds": controller_attempt_seconds(registered)},
                 "start": "paused",
                 "schedule": "*/5 * * * *",
                 "notify": "failures",

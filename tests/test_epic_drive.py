@@ -29,6 +29,34 @@ class EpicDriveTests(unittest.TestCase):
         self.addCleanup(self.f.tearDown)
         self.f.admit()
 
+    def test_template_window_drives_real_child_deadlines_without_changing_git_ttl_setting(self):
+        fixture = test_epics.EpicTests()
+        fixture.setUp()
+        self.addCleanup(fixture.tearDown)
+        fixture.config["epic_execution"] = {"observation_window_seconds": 6600}
+        fixture.engine = fixture.new_engine()
+        fixture.admit()
+        with (
+            patch("collegium_pipeline.epic_drive.time.time", return_value=1000),
+            contextlib.redirect_stdout(io.StringIO()),
+        ):
+            result = drive(
+                fixture.engine,
+                fixture.root,
+                native_run="run_extended",
+                control=Mailbox(),
+                pause=lambda _: None,
+            )
+        self.assertEqual(result["state"], "awaiting_external_merge")
+        child = result["nodes"]["C"]["run_id"]
+        deadlines = [
+            e["data"]
+            for e in fixture.journal.events(child)
+            if e["kind"] == "manual_delivery_deadline"
+        ]
+        self.assertEqual(deadlines[0]["deadline"], 7600)
+        self.assertEqual(fixture.engine.config.get("max_delivery_seconds", 3600), 3600)
+
     def test_one_start_drives_independent_children_to_reviewed_pr_and_stops_for_external_merge(
         self,
     ):
@@ -252,6 +280,19 @@ class EpicDriveTests(unittest.TestCase):
         self.assertEqual(snapshot(engine, root)["workers"], before["workers"])
 
     def test_slow_tick_crossing_child_deadline_preserves_active_turns(self):
+        self._check_slow_tick()
+
+    def test_extended_window_slow_tick_preserves_active_turns(self):
+        fixture = test_epics.EpicTests()
+        fixture.setUp()
+        self.addCleanup(fixture.tearDown)
+        fixture.config["epic_execution"] = {"observation_window_seconds": 6600}
+        fixture.engine = fixture.new_engine()
+        fixture.admit()
+        self.f = fixture
+        self._check_slow_tick(6600)
+
+    def _check_slow_tick(self, window=3600):
         engine, root = self.f.engine, self.f.root
         ticks, wall, steps, aborts = [0], [1000], [], []
 
@@ -271,11 +312,11 @@ class EpicDriveTests(unittest.TestCase):
         def slow_step(owner):
             steps.append(owner)
             if len(steps) == 2:
-                wall[0] = 4601  # Parent admitted the tick at3599; children see expiry.
+                wall[0] = 1000 + window + 1  # The tick began before expiry; children see it after.
             return original_step(owner)
 
         def pause(_):
-            ticks[0] = 3599 if len(steps) == 1 else 3601
+            ticks[0] = window - 1 if len(steps) == 1 else window + 1
 
         with (
             patch.object(engine, "step", side_effect=slow_step),

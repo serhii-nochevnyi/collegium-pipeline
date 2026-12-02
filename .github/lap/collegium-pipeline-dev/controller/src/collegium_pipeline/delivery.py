@@ -747,8 +747,10 @@ class Delivery:
                     if e["kind"] == "epic_start"
                     and e["data"].get("native_run") == windows[-1].get("native_run")
                 ]
-                if len(starts) == 1 and deadline == starts[0]["started_at"] + config.get(
-                    "max_delivery_seconds", 3600
+                from .epic_drive import observation_seconds
+
+                if len(starts) == 1 and deadline == starts[0]["started_at"] + observation_seconds(
+                    config
                 ):
                     # A slow parent tick may cross its window inside this call.
                     # Hold the original child revision/turn for the epic's pause;

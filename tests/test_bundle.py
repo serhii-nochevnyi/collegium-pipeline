@@ -30,6 +30,27 @@ SAVE = ENTRY_MODULE["save_receipt"]
 
 
 class PackedRuntimeTests(unittest.TestCase):
+    def test_controller_limit_covers_current_and_retained_epic_windows(self):
+        from collegium_pipeline.template_catalog import Catalog
+
+        folder = ROOT / "config/dev"
+        value = json.loads((folder / "epic-templates.json").read_text())
+        parent = next(t["parent"] for t in value["templates"] if t["digest"] == value["current"])
+        catalog = Catalog(value, {"working-artifacts": parent})
+        seconds = runpy.run_path(str(ROOT / "scripts/build_bundle.py"))[
+            "controller_attempt_seconds"
+        ]
+        self.assertEqual(seconds(None), 4200)
+        self.assertEqual(seconds(catalog), 7200)
+        with tempfile.TemporaryDirectory() as output:
+            BUILD(folder / "claude-service.json", folder / "integrations.json", Path(output))
+            manifest = json.loads((Path(output) / "lap.yaml").read_text())
+            controller = next(
+                a for a in manifest["automations"] if a["name"] == "pipeline-controller"
+            )
+            self.assertEqual(controller["limits"]["attempt_seconds"], seconds(catalog))
+            self.assertEqual(controller["start"], "paused")
+
     def test_main_store_codec_namespace_does_not_change_legacy_epic_entries(self):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)

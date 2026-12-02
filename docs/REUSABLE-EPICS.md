@@ -111,3 +111,26 @@ code against the merged source, helper scopes, template version and paused
 statuses afterward. Preserve existing literal helpers and their checkpoints.
 Record local fixtures, native preflight, active execution and completed green PR
 acceptance separately; one does not prove the others.
+
+## New epic observation windows
+
+A trusted template execution definition can set `observation_window_seconds`
+from 1 through 6600. The new DEV version uses 6600 seconds so an ordinary
+A/B -> C run has time for independent quality, serialized publication and CI.
+Omitted values preserve the parent's existing window exactly. These values come
+from installed template files; a start payload cannot override them.
+
+The builder gives the controller at least the largest retained template window
+plus 600 seconds settlement headroom, with a 4200-second minimum. All template
+versions remain in the catalog: already admitted roots restore their original
+profile, deadline policy, broker/model pins and budgets. Extending an observation
+window does not increase token/job/repair budgets, lower quality gates or change
+cancel/drain semantics or signed Git authority lifetimes. Window exhaustion still pauses and preserves work.
+
+The compact operator summary displays an epic's `integration_head`, final PR and
+final CI when present. A successful current final CI clears obsolete hold reasons.
+This view does not turn advisory progress into acceptance evidence. The retained
+PR65 native target-revision run completed at main f0f020cf with fresh independent
+quality, its own green CI and probe56 closed; it is historical evidence once main
+moves and is deliberately left open. A fresh complete one-start graph remains the
+next basic acceptance gate.

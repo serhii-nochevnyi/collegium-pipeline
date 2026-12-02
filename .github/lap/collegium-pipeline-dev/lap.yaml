@@ -426,7 +426,7 @@
     {
       "name": "pipeline-controller",
       "limits": {
-        "attempt_seconds": 4200
+        "attempt_seconds": 7200
       },
       "start": "paused",
       "schedule": "*/5 * * * *",

@@ -395,6 +395,8 @@ def _publish(engine, root, policy, *, observation_only=False):
         else "blocked",
         delivered=False,
     )
+    if ci["state"] == "green":
+        doc.pop("reason", None)
     if ci["state"] == "waiting" and time.time() - final["started_at"] > config.get(
         "ci_timeout_seconds", 900
     ):
