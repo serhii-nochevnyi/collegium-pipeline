@@ -1,7 +1,320 @@
 {
   "schema_version": "epic-template-registry/v1",
-  "current": "57a1b264e67371f74c9a12b5b05cdde7597b5554d895f59ecaa1f9cb68b5a561",
+  "current": "972fcc0326d10f9b7788c053248bac4d36001d90e71544320da1a2721b1fb764",
   "templates": [
+    {
+      "digest": "972fcc0326d10f9b7788c053248bac4d36001d90e71544320da1a2721b1fb764",
+      "parent_profile": "working-artifacts",
+      "parent": {
+        "allowed_paths": [
+          "src/collegium_pipeline/",
+          "tests/",
+          "docs/",
+          "README.md",
+          "pyproject.toml",
+          "uv.lock"
+        ],
+        "base_branch": "main",
+        "broker_allow_paused_triggers": true,
+        "broker_compress_requests": true,
+        "broker_enabled": false,
+        "broker_reads": "native_script",
+        "broker_transport": "collegium_script",
+        "candidate_export": true,
+        "ci_timeout_seconds": 900,
+        "epic": {
+          "integration_token_reserve": 1500000,
+          "jira": {
+            "blocks_link_type_id": "10000",
+            "cloud_id": "3e1c0d80-f6e4-4767-ad1c-f06c182b0f93",
+            "dependency_links": [
+              {
+                "direction": "outward",
+                "type_id": "10400"
+              }
+            ],
+            "epic_type_id": "10000"
+          },
+          "max_tickets": 100,
+          "max_total_tokens": 6000000,
+          "scopes": {}
+        },
+        "execution_enabled": false,
+        "execution_profile": "delivery",
+        "github_connection_id": "ghc_platform_app",
+        "max_cost_usd": 5,
+        "max_delivery_seconds": 3600,
+        "max_repair_attempts": 2,
+        "max_stage_attempts": 8,
+        "max_stage_seconds": 300,
+        "max_total_tokens": 1500000,
+        "max_worker_jobs": 18,
+        "mcp_endpoint": "https://agentic-platform-mcp.infrateam-dev.xyz/mcp",
+        "mode": "local_serial_prototype",
+        "model_connection": "project/claude-subscription",
+        "model_connection_id": "mcn_5762c2a37ea94487aa89a16fd5661241",
+        "model_policy": "claude",
+        "native_broker": {
+          "approved_digest": "57156a6f76be984842b438d7333085df957b7a3f114bd7c7d5fc0511863a61db",
+          "automation_id": "aut_9d57e0e498fd496488680586ce190f05"
+        },
+        "project_id": "prj_9b04bbed49c94de99377ca21d628799f",
+        "recovery_store": {
+          "approved_digest": "078c52039c0eea66ebba21e977a5bc7be48a15c17da959125fdc86e517ae891d",
+          "automation_id": "aut_b7822d7fa26b46c8b0a71468a457287c",
+          "owner": "aut_cd5c949c35584609b8b286ef01da9946"
+        },
+        "repair_pr_mode": "keep_ready",
+        "repair_validation_commands": [
+          [
+            "uv",
+            "run",
+            "--locked",
+            "ruff",
+            "check",
+            "src",
+            "scripts",
+            "tests"
+          ],
+          [
+            "uv",
+            "run",
+            "--locked",
+            "ruff",
+            "format",
+            "--check",
+            "src",
+            "scripts",
+            "tests"
+          ],
+          [
+            "uv",
+            "run",
+            "--locked",
+            "python",
+            "-m",
+            "unittest",
+            "discover",
+            "-s",
+            "tests",
+            "-v"
+          ]
+        ],
+        "repository": "serhii-nochevnyi/collegium-pipeline",
+        "repository_id": 1474663859,
+        "required_checks": [
+          "quality"
+        ],
+        "scheduling": {
+          "epic": 2,
+          "project": 2,
+          "repository": 2
+        },
+        "schema_version": "pilot/v1",
+        "server": "https://agentic-platform.infrateam-dev.xyz",
+        "space_id": "spc_152d5baac1ea40bab272796096b6d593",
+        "validation_commands": [
+          [
+            "uv",
+            "run",
+            "--locked",
+            "ruff",
+            "check",
+            "src",
+            "scripts",
+            "tests"
+          ],
+          [
+            "uv",
+            "run",
+            "--locked",
+            "ruff",
+            "format",
+            "--check",
+            "src",
+            "scripts",
+            "tests"
+          ],
+          [
+            "uv",
+            "run",
+            "--locked",
+            "python",
+            "-m",
+            "unittest",
+            "discover",
+            "-s",
+            "tests",
+            "-v"
+          ]
+        ],
+        "workers": {
+          "code_reviewer": {
+            "agent_id": "agent_32725f585cbf4d99b7d0e0138665941a",
+            "api_model": "opus",
+            "approved_agent_digest": "c748f5b06d46004e9f187985326c8f75ac07247818bec4e28dfecd9f66786b8d",
+            "environment_id": "base",
+            "harness": "claude-code",
+            "model_connection_id": "mcn_5762c2a37ea94487aa89a16fd5661241",
+            "project_id": "prj_9b04bbed49c94de99377ca21d628799f",
+            "runtime": "aranarium-aws",
+            "selection": {
+              "effort": "high",
+              "model": "opus",
+              "reason": "base",
+              "role": "code_reviewer"
+            }
+          },
+          "executor": {
+            "agent_id": "agent_a94f8e5a2c6c4ab4b3717abc0129d134",
+            "api_model": "sonnet",
+            "approved_agent_digest": "b0aef8f3ac33e7689b6d810d32d29020a643cec6edd638c91e2f0124115172c8",
+            "environment_id": "base",
+            "harness": "claude-code",
+            "model_connection_id": "mcn_5762c2a37ea94487aa89a16fd5661241",
+            "project_id": "prj_9b04bbed49c94de99377ca21d628799f",
+            "runtime": "aranarium-aws",
+            "selection": {
+              "effort": "low",
+              "model": "sonnet",
+              "reason": "base",
+              "role": "executor"
+            }
+          },
+          "fixer": {
+            "agent_id": "agent_3f83ad5f06e54811a51c59c5f6b2775b",
+            "api_model": "sonnet",
+            "approved_agent_digest": "77b098a304673b5099655a3cd1f3d4e9266ca41d97b92e49ca691a0bd8cf6822",
+            "environment_id": "base",
+            "harness": "claude-code",
+            "model_connection_id": "mcn_5762c2a37ea94487aa89a16fd5661241",
+            "project_id": "prj_9b04bbed49c94de99377ca21d628799f",
+            "runtime": "aranarium-aws",
+            "selection": {
+              "effort": "low",
+              "model": "sonnet",
+              "reason": "base",
+              "role": "fixer"
+            }
+          },
+          "fixer:high": {
+            "agent_id": "agent_d9f83b4e1b1d469ba9e8ab9df3a8862f",
+            "api_model": "sonnet",
+            "approved_agent_digest": "2524895b0af0d16e8733be147b29f06dc98cc414e7434ce30b2725bde20c006b",
+            "environment_id": "base",
+            "harness": "claude-code",
+            "model_connection_id": "mcn_5762c2a37ea94487aa89a16fd5661241",
+            "project_id": "prj_9b04bbed49c94de99377ca21d628799f",
+            "runtime": "aranarium-aws",
+            "selection": {
+              "effort": "high",
+              "model": "sonnet",
+              "reason": "same_cause_repeat",
+              "role": "fixer"
+            }
+          },
+          "fixer:max": {
+            "agent_id": "agent_007e67f7f1b34efab0c357342a30f908",
+            "api_model": "opus",
+            "approved_agent_digest": "4f56a462d8a0a11e5659992c311c9b83a53485d99160909db560333a43e3d0a3",
+            "environment_id": "base",
+            "harness": "claude-code",
+            "model_connection_id": "mcn_5762c2a37ea94487aa89a16fd5661241",
+            "project_id": "prj_9b04bbed49c94de99377ca21d628799f",
+            "runtime": "aranarium-aws",
+            "selection": {
+              "effort": "max",
+              "model": "opus",
+              "reason": "repeat_tier_exhausted",
+              "role": "fixer"
+            }
+          },
+          "plan_reviewer": {
+            "agent_id": "agent_340ce38394a8439f9c519b596fc784f8",
+            "api_model": "opus",
+            "approved_agent_digest": "bfd634d933f1200768138a19e8c3237d1eb0745372cb114980a8c3bf70c68c76",
+            "environment_id": "base",
+            "harness": "claude-code",
+            "model_connection_id": "mcn_5762c2a37ea94487aa89a16fd5661241",
+            "project_id": "prj_9b04bbed49c94de99377ca21d628799f",
+            "runtime": "aranarium-aws",
+            "selection": {
+              "effort": "high",
+              "model": "opus",
+              "reason": "base",
+              "role": "plan_reviewer"
+            }
+          },
+          "planner": {
+            "agent_id": "agent_6cc91e8de4bf4c6f9f2841debc548860",
+            "api_model": "opus",
+            "approved_agent_digest": "9ec1bb0615a19546e16feabe8856ef6f7fd9baaa0b91d0237dcd7960a9ca7b18",
+            "environment_id": "base",
+            "harness": "claude-code",
+            "model_connection_id": "mcn_5762c2a37ea94487aa89a16fd5661241",
+            "project_id": "prj_9b04bbed49c94de99377ca21d628799f",
+            "runtime": "aranarium-aws",
+            "selection": {
+              "effort": "high",
+              "model": "opus",
+              "reason": "base",
+              "role": "planner"
+            }
+          },
+          "sentinel": {
+            "agent_id": "agent_75353b383fe0402c8a84ab1c24ac71a1",
+            "api_model": "sonnet",
+            "approved_agent_digest": "4fa902d49b8f864f2f0bb93972792424c619e3aed537b9ed1f8fa85e4fe592bb",
+            "environment_id": "base",
+            "harness": "claude-code",
+            "model_connection_id": "mcn_5762c2a37ea94487aa89a16fd5661241",
+            "project_id": "prj_9b04bbed49c94de99377ca21d628799f",
+            "runtime": "aranarium-aws",
+            "selection": {
+              "effort": "medium",
+              "model": "sonnet",
+              "reason": "base",
+              "role": "sentinel"
+            }
+          }
+        }
+      },
+      "definition": {
+        "schema_version": "epic-template/v1",
+        "integration_namespace": "collegium-integration/",
+        "delivery": {
+          "schema_version": "epic-delivery/v2",
+          "repository": "serhii-nochevnyi/collegium-pipeline",
+          "repository_id": 1474663859,
+          "strategy": "integration_branch",
+          "final_branch": "main",
+          "child_target": "reviewed_pr",
+          "child_merges": "signed_integration",
+          "final_target": "reviewed_pr",
+          "native_broker": {
+            "automation_id": "aut_7c17eeb4004e447cb30ec35d136d29d6",
+            "approved_digest": "e0c8f0f46d9afb135e1bf4f61bce86aa4708c808cf10e671e4c9069c0b9b8908"
+          },
+          "final_broker": {
+            "automation_id": "aut_a006be23bf394c98b9cca5e25c285091",
+            "approved_digest": "0e8de0fb096fe791dc89501831ab1d38fa0c88b9b23ae372bc843d29f5b72cff"
+          },
+          "required_check_apps": {
+            "quality": "github-actions"
+          },
+          "integration_broker": {
+            "automation_id": "aut_1b817f448f1548b88fa6f100614b3885",
+            "approved_digest": "60805a955aa947d7216f2de5ba0a25f844b8bc45f48f205a57e7deea55e4b641"
+          }
+        },
+        "execution": {
+          "schema_version": "epic-execution/v1",
+          "parent_profile": "working-artifacts",
+          "validation_timeout_seconds": 240,
+          "observation_window_seconds": 6600
+        }
+      }
+    },
     {
       "digest": "57a1b264e67371f74c9a12b5b05cdde7597b5554d895f59ecaa1f9cb68b5a561",
       "parent_profile": "working-artifacts",
