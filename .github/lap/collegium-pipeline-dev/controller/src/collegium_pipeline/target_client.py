@@ -78,6 +78,9 @@ def checked(proof, config, root, key):
 
 
 class Actions:
+    OPERATION = "epic_target_revision"
+    METHOD = "TARGET_REVISION"
+
     def __init__(self, config, journal, http, root, key, *, observation_only=True):
         self.config, self.journal, self.http, self.root, self.key = config, journal, http, root, key
         self.observation_only = observation_only
@@ -154,6 +157,12 @@ class Actions:
             done = any(
                 e["kind"] == "broker_done" and e["data"]["key"] == action_key for e in events
             )
+            if (
+                intents
+                and not done
+                and not broker_unstarted(engine.journal, root, action_key, expected)
+            ):
+                cls(engine.config, engine.journal, engine.http, root, key).reconcile_refusal()
             no_effect = not intents or broker_unstarted(engine.journal, root, action_key, expected)
             if done or not no_effect:
                 return cls(engine.config, engine.journal, engine.http, root, key)
@@ -163,6 +172,13 @@ class Actions:
             if again != prior["prepared"]:
                 raise PolicyError("Target retry requires the unchanged settled original graph")
             timestamp = int(clock())
+            issued = [prior["write"]["body"]["issued_at"]]
+            issued.extend(
+                e["data"]["body"]["write"]["body"]["issued_at"]
+                for e in events
+                if e["kind"] == "epic_target_retry_authority"
+            )
+            timestamp = max(timestamp, max(issued) + 1)
             frame = target.request(
                 core,
                 policy,
@@ -225,12 +241,11 @@ class Actions:
             **{k: self.prepared[k] for k in ("children", "settlement")},
         }
 
+    def before_dispatch(self, descriptor):
+        """Additional capability checks after the fresh durable gate."""
+
     def mutate(self, operation, core):
-        if (
-            self.observation_only
-            or operation != "epic_target_revision"
-            or core != self.prepared["core"]
-        ):
+        if self.observation_only or operation != self.OPERATION or core != self.prepared["core"]:
             raise PolicyError("Only the original prepared target effect may write")
         descriptor = self.descriptor()
         events = self.journal.events(self.root)
@@ -267,8 +282,9 @@ class Actions:
             raise PolicyError(
                 "Target write requires its fresh completed checkpoint and current intent"
             )
+        self.before_dispatch(descriptor)
         self._write_permit = None  # One permit admits one RPC, including an unknown result.
-        return self.transport.request("TARGET_REVISION", self.path, self.payload("write"))[0]
+        return self.transport.request(self.METHOD, self.path, self.payload("write"))[0]
 
     def observe(self):
         result, _ = self.transport.request("GET", self.path + "/observe", self.payload("observe"))
@@ -302,6 +318,45 @@ class Actions:
         if result["sha"] != target.commit_identity(core, self.policy, self.key, tree=tree):
             raise PolicyError("Target readback changed the canonical Git object identity")
         return {k: v for k, v in result.items() if k != "observed"}
+
+    def reconcile_refusal(self):
+        from .integration_refusals import reconcile_requests
+
+        frames = [self.body["write"]]
+        for event in self.journal.events(self.root):
+            if event["kind"] != "epic_target_retry_authority":
+                continue
+            proof = event["data"]
+            value = proof.get("body", {})
+            if (
+                proof != contract.signed(value, self.key)
+                or value.get("original_digest") != self.original_digest
+            ):
+                raise PolicyError("Target refusal cannot borrow another retry authority")
+            frame = target.verified(value["write"], self.policy, self.key)["body"]
+            if frame["core"] != self.prepared["core"] or frame["purpose"] != "write":
+                raise PolicyError("Target refusal changed its original effect")
+            frames.append(value["write"])
+        requests = [
+            {
+                "method": self.METHOD,
+                "path": self.path,
+                "payload": {
+                    "proof": frame,
+                    **{k: self.prepared[k] for k in ("children", "settlement")},
+                },
+            }
+            for frame in frames
+        ]
+        keys = {contract.identity(request) for request in requests}
+        if not any(
+            e["kind"] == "broker_rpc_started" and e["data"]["key"] in keys
+            for e in self.journal.events(self.root)
+        ):
+            return None
+        return reconcile_requests(
+            self.transport, self.journal, self.descriptor(), requests, config=self.transport_config
+        )
 
     def descriptor(self):
         core = self.prepared["core"]
@@ -384,4 +439,5 @@ def reconcile(config, journal, http, operation, *, control_key):
         or operation["key"] != "target:" + contract.identity(core)
     ):
         raise PolicyError("Target recovery changed the original operation")
-    return action.perform()
+    refused = action.reconcile_refusal()
+    return refused if refused is not None else action.perform()

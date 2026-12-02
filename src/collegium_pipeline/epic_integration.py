@@ -317,6 +317,10 @@ class Actions:
             doc["native_head"] = accepted["head"]
         if json.dumps(doc, sort_keys=True) != original:
             engine.save(self.root, doc)
+        if "target_revision" in doc:
+            from .target_probe_client import synchronize
+
+            return synchronize(engine, self.root)
         return doc
 
     def probe(self, engine, *, close=False):
@@ -324,9 +328,11 @@ class Actions:
         existing = doc.get("ci_probe")
         if "target_revision" in doc and not (existing and existing["state"] == "closed"):
             if close:
-                raise PolicyError(
-                    "Revised target probe closure requires its separate accepted capability"
-                )
+                if engine.target_registry is None:
+                    raise PolicyError(
+                        "Revised target probe closure requires its separate accepted capability"
+                    )
+                return engine.target_registry.close(engine, self.root)
             _, pr = self.current_probe(engine, doc["integration_head"])
             return {
                 "state": "open",
