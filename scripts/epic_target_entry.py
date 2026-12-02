@@ -13,6 +13,7 @@ import native_github_broker as native
 
 from collegium_pipeline import epic_integration_contract as contract
 from collegium_pipeline import target_authority as authority
+from collegium_pipeline import target_probe as probe_close
 from collegium_pipeline import target_revision as target
 from collegium_pipeline.transport import JsonHttp, RemoteError
 
@@ -36,11 +37,26 @@ def reserve(directory, core):
         Path(temporary).unlink(missing_ok=True)
 
 
-def handle(policy, request, directory, key, http, *, read=None, remote=None, now=time.time):
+def handle(
+    policy,
+    request,
+    directory,
+    key,
+    http,
+    *,
+    read=None,
+    remote=None,
+    now=time.time,
+    probe_policy=None,
+):
     target.policy_checked(policy)
     prefix = "/repos/" + policy["repository"] + "/epic-target"
     if not isinstance(request, dict) or set(request) != {"method", "path", "payload"}:
         raise ValueError("Target helper requires one exact typed request")
+    if request["path"] in {prefix + "/probe-close", prefix + "/probe-close/observe"}:
+        return handle_probe_close(
+            policy, probe_policy, request, directory, key, http, read=read, now=now
+        )
     observing = request["method"] == "GET" and request["path"] == prefix + "/observe"
     if not observing and (request["method"] != "TARGET_REVISION" or request["path"] != prefix):
         raise ValueError("Target helper exposes only target revision and original readback")
@@ -95,6 +111,55 @@ def handle(policy, request, directory, key, http, *, read=None, remote=None, now
             raise native.PreEffectRefused("Target pre-effect policy refused") from exc
 
 
+def handle_probe_close(policy, probe_policy, request, directory, key, http, *, read, now):
+    prefix = "/repos/" + policy["repository"] + "/epic-target/probe-close"
+    observing = request["method"] == "GET" and request["path"] == prefix + "/observe"
+    if not observing and (request["method"] != "PROBE_CLOSE" or request["path"] != prefix):
+        raise ValueError("Only typed exact-probe closure and original observation are allowed")
+    payload = request["payload"]
+    if not isinstance(payload, dict) or set(payload) != {"proof"}:
+        raise ValueError("Probe closure needs its complete signed original proof")
+    frame = probe_close.verified(payload["proof"], probe_policy, policy, key)
+    if frame["purpose"] != ("observe" if observing else "write"):
+        raise ValueError("Probe observation cannot authorize a close write")
+    reader = read or (lambda path: native.http_request("GET", path)[1])
+
+    def apply():
+        return probe_close.apply(
+            payload["proof"], probe_policy, policy, key, http, reader, native.http_request, now=now
+        )
+
+    if observing:
+        result = apply()
+        return 200, {"observed": result is not None, **(result or {})}
+    owner = {
+        "core": frame["core"]["target_core"],
+        "purpose": "write",
+        "native_identity": frame["native_identity"],
+    }
+    authority.owner_checked(owner, policy, http, allow_resume=True)
+    if not frame["issued_at"] - 30 <= now() <= frame["expires_at"]:
+        raise native.PreEffectRefused("Probe close authority expired before reservation")
+    directory = Path(directory)
+    if directory.is_symlink():
+        raise ValueError("Probe close requires its owned state directory")
+    directory = directory / "probe-close"
+    if directory.is_symlink():
+        raise ValueError("Probe close requires its owned state directory")
+    directory.mkdir(mode=0o700, parents=True, exist_ok=True)
+    lock = directory / "writer.lock"
+    if lock.is_symlink():
+        raise ValueError("Probe close lock must be an owned state file")
+    fd = os.open(lock, os.O_CREAT | os.O_RDWR, 0o600)
+    with os.fdopen(fd, "a+") as stream:
+        fcntl.flock(stream, fcntl.LOCK_EX)
+        try:
+            reserve(directory, frame["core"])
+            return 200, apply()
+        except ValueError as exc:
+            raise native.PreEffectRefused("Probe close pre-effect policy refused") from exc
+
+
 def main():
     request = {}
     try:
@@ -108,6 +173,11 @@ def main():
             Path(os.environ.get("ARANARIUM_STATE_DIR", "/state")) / "epic-target",
             key,
             http,
+            probe_policy=(
+                json.loads(Path("target_probe_scope.json").read_text())
+                if Path("target_probe_scope.json").is_file()
+                else None
+            ),
         )
     except native.PreEffectRefused:
         status, body = 400, {"code": "broker_pre_effect_refused", "effect_not_started": True}
@@ -120,6 +190,7 @@ def main():
         subprocess.SubprocessError,
         RemoteError,
         backend.TargetOutcomeUnknown,
+        probe_close.CloseOutcomeUnknown,
     ):
         status, body = 500, {"code": "broker_operation_unresolved"}
     print(

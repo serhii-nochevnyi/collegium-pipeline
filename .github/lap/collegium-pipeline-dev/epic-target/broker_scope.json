@@ -1,0 +1,1 @@
+{"allowed_paths": ["src/collegium_pipeline/_namespace_service_parallel_first_a.py", "src/collegium_pipeline/_namespace_service_parallel_first_b.py", "tests/test_namespace_service_parallel_first.py"], "base_branch": "collegium-integration/1e3b754e-4e44-496d-a979-cb904dba1807", "repository": "serhii-nochevnyi/collegium-pipeline"}

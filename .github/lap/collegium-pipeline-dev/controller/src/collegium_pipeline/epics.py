@@ -134,6 +134,7 @@ class Epics:
         final_policy=None,
         native_identity=None,
         control_key=None,
+        target_registry=None,
     ):
         self.config, self.journal, self.github_factory, self.http = (
             config,
@@ -145,6 +146,7 @@ class Epics:
         self.clock = clock
         self.final_policy = final_policy
         self.native_actions = None
+        self.target_registry = target_registry
         self.native_identity, self.control_key = native_identity, control_key
         self.capacity = Capacity(journal, config)
         journal.connection.execute(
@@ -1002,7 +1004,22 @@ class Epics:
                 self.save(root, doc)
                 self.native_actions.probe(self, close=True)
                 doc = self.load(root)
-                doc["state"] = "ready_for_acceptance"
-                result = self.save(root, doc)
+                if "target_revision" in doc:
+                    from .epic_profile import publication_policy
+
+                    result = publish(
+                        self,
+                        root,
+                        publication_policy(
+                            self.config,
+                            root,
+                            doc,
+                            journal=self.journal,
+                            control_key=self.control_key,
+                        ),
+                    )
+                else:
+                    doc["state"] = "ready_for_acceptance"
+                    result = self.save(root, doc)
             return result
         return result

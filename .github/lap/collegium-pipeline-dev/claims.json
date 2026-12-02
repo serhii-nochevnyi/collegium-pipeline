@@ -31,5 +31,6 @@
   "automation/pipeline-investigation-recovery-v1": "aut_03bc71a48d1b4fb8ad56919b54ee1421",
   "automation/pipeline-live-control-v1": "aut_ea0cc0a169b84858b681cef980aec3a3",
   "automation/pipeline-epic-namespace-integration-1474663859-v1": "aut_1b817f448f1548b88fa6f100614b3885",
-  "automation/pipeline-epic-namespace-child-1474663859-v1": "aut_7c17eeb4004e447cb30ec35d136d29d6"
+  "automation/pipeline-epic-namespace-child-1474663859-v1": "aut_7c17eeb4004e447cb30ec35d136d29d6",
+  "automation/pipeline-epic-target-1e3b754e-v1": "aut_297d4d865aeb4e3699fb1872487a8820"
 }

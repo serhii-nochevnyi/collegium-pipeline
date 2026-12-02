@@ -404,6 +404,14 @@ class Registry(Mapping):
                 ).fetchone()[0]
             )
             accepted_target = validated(profile, journal, root, root_doc, control_key)
+        if value["operation"].get("operation") == "epic_target_probe_close":
+            from .target_probe_client import Actions as CloseActions
+
+            if not profile.get("epic_origin") or accepted_target is None:
+                raise PolicyError("Probe close checkpoint needs its authenticated adopted root")
+            close = CloseActions(profile, journal, None, root, control_key)
+            if close.descriptor() != value["operation"]:
+                raise PolicyError("Probe close checkpoint differs from its original witness")
         if profile.get("epic_origin") and origin_event is not None:
             origin = profile["epic_origin"]
             if (
@@ -457,6 +465,15 @@ class Registry(Mapping):
                 ):
                     raise PolicyError("Native decision import differs from its approved graph")
             elif operation == "refresh-final-target":
+                from .target_registry import control_stop_checked
+
+                if control_stop_checked(profile, journal, root, origin_event, value["identity"]):
+                    if value["operation"].get("kind") != "tick":
+                        raise PolicyError(
+                            "Control stop authorizes only original member checkpoints"
+                        )
+                    # Pending original effects remain unresolved in the journal.
+                    return
                 from .target_authority import event as target_event
                 from .target_revision import core_checked
 
@@ -465,6 +482,15 @@ class Registry(Mapping):
                     for e in journal.events(origin["root_id"])
                     if e["kind"] == "epic_target_prepared"
                 ]
+                if not records:
+                    from .target_registry import stale_preview_checked
+
+                    stale_preview_checked(profile, journal, root, origin_event, value["identity"])
+                    if value["operation"] != {"kind": "tick", "run_id": root}:
+                        raise PolicyError(
+                            "Stale target preview authorizes only its root checkpoint"
+                        )
+                    return
                 if len(records) != 1:
                     raise PolicyError("Target recovery lacks its original prepared witness")
                 body = records[0]["body"]
@@ -486,9 +512,16 @@ class Registry(Mapping):
                 }
                 if descriptor != original_effect:
                     if accepted_target is None:
-                        raise PolicyError(
-                            "Target progress needs its authenticated adopted revision"
+                        from .target_registry import refused_hold_checked
+
+                        refused_hold_checked(
+                            profile, journal, root, origin_event, value["identity"], control_key
                         )
+                        if descriptor != {"kind": "tick", "run_id": root}:
+                            raise PolicyError(
+                                "A refused target write authorizes only its held root checkpoint"
+                            )
+                        return
                     if descriptor["run_id"] != root:
                         row = journal.get(descriptor["run_id"])
                         packet = json.loads(json.loads(row["task"])["requirements"])
@@ -501,6 +534,11 @@ class Registry(Mapping):
                             raise PolicyError(
                                 "Target worker checkpoint belongs to another revision"
                             )
+                    elif (
+                        descriptor["kind"] == "broker"
+                        and descriptor["operation"] == "epic_target_probe_close"
+                    ):
+                        pass  # Exact signed original close descriptor checked above.
                     elif descriptor["kind"] == "broker":
                         final = root_doc.get("final_pr") or {}
                         branch = "collegium/" + root
@@ -531,6 +569,13 @@ class Registry(Mapping):
                             raise PolicyError("Target final PR changed its accepted scope")
                     elif descriptor["kind"] != "tick":
                         raise PolicyError("Unknown target progress checkpoint type")
+            elif operation == "preview-final-target":
+                if (
+                    set(origin_event) != {"action", "operation", "profile", "run_id"}
+                    or origin_event["run_id"] != root
+                    or value["operation"] != {"kind": "tick", "run_id": root}
+                ):
+                    raise PolicyError("Target preview authorizes only its original root checkpoint")
             elif (
                 operation not in {"resume", "tick", "pause", "cancel", "drain", "final-pr"}
                 or origin_event.get("run_id") != origin["root_id"]

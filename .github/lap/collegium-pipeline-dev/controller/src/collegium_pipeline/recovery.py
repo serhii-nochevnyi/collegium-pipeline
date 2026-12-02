@@ -923,6 +923,13 @@ def reconcile_broker(
 ):
     from .broker import PRBroker
 
+    if operation.get("operation") == "epic_target_probe_close":
+        from .target_probe_client import reconcile
+
+        if http is None or control_key is None:
+            raise PolicyError("Probe close recovery requires its explicit owner transport/key")
+        return reconcile(config, journal, http, operation, control_key=control_key)
+
     if operation.get("operation") == "epic_target_revision":
         from .target_client import reconcile
 
@@ -1083,6 +1090,7 @@ def restore_checkpoint(
                 "cancel",
                 "drain",
                 "final-pr",
+                "preview-final-target",
                 "export-preview",
                 "export-jira",
                 "reconcile-jira",

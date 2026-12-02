@@ -114,7 +114,7 @@ def settlement_checked(value, core, policy):
     return value
 
 
-def owner_checked(body, policy, http):
+def owner_checked(body, policy, http, *, allow_resume=False):
     """Writes require the current owner; readback may use the original ended owner."""
     identity, core = body["native_identity"], body["core"]
     prefix = "/api/automations/" + policy["owner"]
@@ -134,7 +134,20 @@ def owner_checked(body, policy, http):
         or not re.fullmatch(r"usr_[a-f0-9]{32}", actor["id"])
         or item.get("source") != "manual"
         or item.get("event", {}).get("type") != "lap.automation.manual"
-        or item["event"].get("data") != event(core, policy)
+        or item["event"].get("data")
+        not in (
+            [
+                event(core, policy),
+                {
+                    "action": "epic",
+                    "operation": "resume",
+                    "profile": "epic-template",
+                    "run_id": policy["root_id"],
+                },
+            ]
+            if allow_resume
+            else [event(core, policy)]
+        )
         or not 1 <= len(attempts) <= 2
         or attempts[0].get("n") != 1
         or len(attempts) == 2
