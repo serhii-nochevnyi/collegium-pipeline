@@ -9,7 +9,16 @@ TERMINAL = {"ready_for_acceptance", "failed", "blocked", "cancelled", "drained"}
 
 
 def policy_checked(value):
-    if value != {"schema_version": "epic-execution/v1", "parent_profile": "working-artifacts"}:
+    if (
+        not isinstance(value, dict)
+        or {k: v for k, v in value.items() if k != "validation_timeout_seconds"}
+        != {"schema_version": "epic-execution/v1", "parent_profile": "working-artifacts"}
+        or "validation_timeout_seconds" in value
+        and (
+            type(value["validation_timeout_seconds"]) is not int
+            or value["validation_timeout_seconds"] < 1
+        )
+    ):
         raise PolicyError("Epic execution requires the installed working-artifacts parent")
     return value
 
@@ -20,7 +29,19 @@ def settings(parent, definition, policy):
     policy_checked(policy)
     if not parent.get("candidate_export") or len(parent.get("validation_commands", [])) < 3:
         raise PolicyError("Epic execution needs artifact export and the current quality commands")
-    return {**profile_settings(parent, definition), "epic_execution": policy}
+    profile = {**profile_settings(parent, definition), "epic_execution": policy}
+    if "validation_timeout_seconds" in policy:
+        timeout = policy["validation_timeout_seconds"]
+        stage_ceiling = parent.get("max_stage_seconds")
+        command_ceiling = parent.get("validation_timeout_seconds", stage_ceiling)
+        if (
+            type(stage_ceiling) is not int
+            or type(command_ceiling) is not int
+            or timeout > min(stage_ceiling, command_ceiling)
+        ):
+            raise PolicyError("Template validation timeout exceeds its installed parent ceiling")
+        profile["validation_timeout_seconds"] = timeout
+    return profile
 
 
 def snapshot(engine, root):

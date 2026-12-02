@@ -823,7 +823,23 @@ class Delivery:
                 if producer is None or producer["session_id"] == result["session_id"]:
                     raise PolicyError("Review is not independent")
             if result["verdict"] != "pass":
-                if (
+                if stage == "validating" and any(
+                    row.get("timed_out") is True for row in result.get("commands", [])
+                ):
+                    doc.update(
+                        state="blocked",
+                        reason=(
+                            "Validation command timed out; inspect the installed timeout "
+                            "and environment policy before retrying"
+                        ),
+                        feedback=result,
+                    )
+                    self.journal.record(
+                        run_id,
+                        "validation_timeout_blocked",
+                        {"head": doc["head"], "job_key": result["job_key"]},
+                    )
+                elif (
                     stage in {"planning", "plan_review"}
                     and doc["plan_attempt"] < config["max_repair_attempts"]
                 ):
