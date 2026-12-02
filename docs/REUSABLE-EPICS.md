@@ -66,6 +66,21 @@ new bounded observation window without resetting token, job or repair budgets;
 restarting the same native run does not renew its deadline. Explicit cancel and
 drain remain irreversible operations.
 
+If the final target advances, `waiting_final_target_refresh` is an explicit
+paused hold, not a green final PR. `finalization_hold` reports the admitted and
+provider-observed target SHA plus the integration head. The controller checks
+this before admitting combined quality and rechecks on a publication failure.
+Both automatic and manual final publication share this boundary. It preserves
+child/worker identities, original target and quality receipts;
+unresolved effects retain their claims. A target-revision policy and fresh
+combined quality are required before publication. This hold does not grant a
+refresh capability: repeated resume cannot rewrite the target or bypass it.
+If the exact admitted target becomes accessible again, explicit resume clears
+the active hold and retains its historical event. Cancel/drain supersedes the
+obsolete target-revision action. A configured finalization remains
+`publishing_final_pr` until its own exact final PR/CI proves readiness; combined
+green alone cannot persist `ready_for_acceptance` for that flow.
+
 `--summary` is advisory and omits preflight details and nested final PR evidence.
 Observe without it or read the full receipt to assess scopes and acceptance.
 

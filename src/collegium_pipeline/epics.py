@@ -810,9 +810,24 @@ class Epics:
             doc.update(state="blocked", reason="Integration base changed; explicit replan required")
             self.settle(root, doc)
             return self.save(root, doc)
+        policy = self.final_policy
+        if "epic_delivery" in self.config:
+            from .epic_profile import publication_policy
+
+            policy = publication_policy(self.config, root, doc)
+        finalizing = bool(policy and root == policy["epic_id"])
+        if finalizing and doc["state"] == "ready_for_acceptance" and not doc.get("final_pr"):
+            # Migrate old premature readiness before any fallible provider read.
+            doc["state"] = "publishing_final_pr"
+            self.save(root, doc)
         if github.ref(self.config["base_branch"]) != head:
             doc["state"] = "waiting_base_refresh"
             return self.save(root, doc)
+        from .epic_final_pr import hold_changed_target
+
+        held = hold_changed_target(self, root, doc, github, head)
+        if held is not None:
+            return held
         stage = "validating" if not doc["validation"] else "reviewing"
         if not doc["review"]:
             self.capacity.activate(root, root)
@@ -913,7 +928,7 @@ class Epics:
         now = self.clock() if self.clock else time.time()
         doc.setdefault("integration_ci_started_at", now)
         doc["state"] = (
-            "ready_for_acceptance"
+            ("publishing_final_pr" if finalizing else "ready_for_acceptance")
             if ci["state"] == "green"
             else "waiting_integration_ci"
             if ci["state"] == "waiting"
@@ -926,12 +941,7 @@ class Epics:
         # Finished native jobs need no work/queue claim while CI is observed.
         self.capacity.release(root)
         result = self.save(root, doc)
-        policy = self.final_policy
-        if "epic_delivery" in self.config:
-            from .epic_profile import publication_policy
-
-            policy = publication_policy(self.config, root, doc)
-        if ci["state"] == "green" and policy and root == policy["epic_id"]:
+        if ci["state"] == "green" and finalizing:
             from .epic_final_pr import publish
 
             result = publish(self, root, policy)

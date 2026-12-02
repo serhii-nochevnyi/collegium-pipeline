@@ -1,5 +1,6 @@
 """Durable final epic publication, following accepted combined integration."""
 
+import re
 import time
 
 from .broker import PRBroker, commit_evidence
@@ -7,8 +8,102 @@ from .ci import inspect_ci
 from .domain import PolicyError, digest
 from .native_broker import NativeGithubApp
 
+TARGET_REASON = "Final target differs from admission; target revision requires explicit policy"
+
+
+def hold_changed_target(engine, root, doc, github, head):
+    """Expose a frozen-target mismatch without granting target-refresh authority."""
+    from .shutdown import requested
+
+    if not engine.config.get("epic_delivery") or requested(engine.journal, root):
+        return None
+    from .epic_profile import publication_policy
+
+    policy = publication_policy(engine.config, root, doc)
+    actual = github.ref(policy["base_branch"])
+    expected = policy["target_head"]
+    if actual == expected:
+        previous = doc.get("finalization_hold")
+        if previous and not doc["paused"]:
+            with engine.journal.transaction():
+                doc.pop("finalization_hold")
+                if doc.get("reason") == TARGET_REASON:
+                    doc.pop("reason")
+                if doc["state"] == "waiting_final_target_refresh":
+                    doc["state"] = "queued"
+                engine.journal.record(
+                    root,
+                    "epic_finalization_hold_cleared",
+                    {"previous_hold_digest": digest(previous), "observed_target": expected},
+                )
+                engine.save(root, doc)
+        return None
+    if actual is None and policy.get("create_target"):
+        return None  # Preserve an explicitly installed literal target-creation policy.
+    observed = actual if isinstance(actual, str) and re.fullmatch(r"[a-f0-9]{40}", actual) else None
+    hold = {
+        "schema_version": "epic-finalization-hold/v1",
+        "code": "final_target_changed" if observed else "final_target_unavailable",
+        "expected_target": expected,
+        "observed_target": observed,
+        "source_head": head,
+        "required_action": "review_target_revision" if observed else "check_target_access",
+    }
+    previous = doc.get("finalization_hold")
+    with engine.journal.transaction():
+        doc.update(
+            state="waiting_final_target_refresh",
+            finalization_hold=hold,
+            reason=TARGET_REASON,
+        )
+        engine.save(root, doc)
+        engine.pause(root, True)
+        if previous != hold:
+            engine.journal.record(root, "epic_finalization_hold", hold)
+        # Capacity checks retain unresolved effects; the separate Git lease and
+        # original admission/worker/publication witnesses are never rewritten.
+        engine.capacity.release(root)
+    return {"run_id": root, **engine.load(root)}
+
 
 def publish(engine, root, policy):
+    """All publication entry points share readiness and target-drift handling."""
+    if root != policy["epic_id"] or engine.config["repository"] != policy["repository"]:
+        raise PolicyError("No installed final PR policy for this epic")
+    doc = engine.load(root)
+    if engine.config.get("epic_delivery"):
+        from .epic_profile import publication_policy
+
+        if publication_policy(engine.config, root, doc) != policy:
+            raise PolicyError("Final policy differs from its configured epic target")
+    if doc["paused"]:
+        if doc["state"] == "waiting_final_target_refresh" and doc.get("finalization_hold"):
+            return {"run_id": root, **doc}
+        raise PolicyError("Final PR requires the accepted integrated graph and distinct target")
+    if (
+        not isinstance(doc["integration_head"], str)
+        or not re.fullmatch(r"[a-f0-9]{40}", doc["integration_head"])
+        or policy["head"] != doc["integration_head"]
+        or not all(n["merged"] and n["state"] == "merged" for n in doc["nodes"].values())
+    ):
+        raise PolicyError("Final PR requires the accepted integrated graph and distinct target")
+    doc["state"] = "publishing_final_pr"
+    engine.save(root, doc)
+    github = engine.github_factory(root)
+    github.scope()
+    held = hold_changed_target(engine, root, doc, github, doc["integration_head"])
+    if held is not None:
+        return held
+    try:
+        return _publish(engine, root, policy)
+    except PolicyError:
+        held = hold_changed_target(engine, root, engine.load(root), github, doc["integration_head"])
+        if held is not None:
+            return held
+        raise  # The persisted state remains pending, never fabricated green readiness.
+
+
+def _publish(engine, root, policy):
     doc = engine.load(root)
     if root != policy["epic_id"] or engine.config["repository"] != policy["repository"]:
         raise PolicyError("No installed final PR policy for this epic")

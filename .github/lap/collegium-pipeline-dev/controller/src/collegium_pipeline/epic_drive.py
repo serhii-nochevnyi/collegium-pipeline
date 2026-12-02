@@ -70,6 +70,7 @@ def snapshot(engine, root):
         **(
             {"observation_window": doc["observation_window"]} if "observation_window" in doc else {}
         ),
+        **({"finalization_hold": doc["finalization_hold"]} if "finalization_hold" in doc else {}),
     }
 
 

@@ -237,6 +237,24 @@ def summarize(record):
         "progress": _progress(record.get("progress")),
         **(
             {
+                "finalization_hold": {
+                    key: copy.deepcopy(result["finalization_hold"].get(key))
+                    for key in (
+                        "code",
+                        "state",
+                        "superseded_by",
+                        "expected_target",
+                        "observed_target",
+                        "source_head",
+                        "required_action",
+                    )
+                }
+            }
+            if isinstance(result.get("finalization_hold"), dict)
+            else {}
+        ),
+        **(
+            {
                 "observation_window": {
                     key: copy.deepcopy(result["observation_window"].get(key))
                     for key in ("state", "native_run", "deadline", "required_action")
