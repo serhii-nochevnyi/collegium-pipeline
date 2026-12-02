@@ -345,7 +345,13 @@ class TemplateCatalogTests(unittest.TestCase):
             root = Path(folder)
             profiles = root / "profiles"
             shutil.copytree(source / "config/dev", profiles)
-            for optional in ("epic-templates.json", "namespace-roles.json", "decision-policy.json"):
+            for optional in (
+                "epic-templates.json",
+                "namespace-roles.json",
+                "decision-policy.json",
+                "target-revisions.json",
+                "target-resources.json",
+            ):
                 (profiles / optional).unlink(missing_ok=True)
             build(
                 source / "config/dev/claude-service.json",

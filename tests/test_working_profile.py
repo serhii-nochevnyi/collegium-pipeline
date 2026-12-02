@@ -56,6 +56,10 @@ class WorkingProfileTests(unittest.TestCase):
             claims["automation/" + policy["name"]], policy["native_broker"]["automation_id"]
         )
         manifest = json.loads((self.root / "lap.yaml").read_text())
+        target_path = ROOT / "config/dev/target-resources.json"
+        targets = json.loads(target_path.read_text())["resources"] if target_path.exists() else []
+        for target in targets:
+            self.assertEqual(claims["automation/" + target["name"]], target["automation_id"])
         self.assertEqual(
             len(manifest["automations"]),
             (10 if (ROOT / "config/dev/working-epic-service.json").exists() else 8)
@@ -64,6 +68,7 @@ class WorkingProfileTests(unittest.TestCase):
             + int((ROOT / "config/dev/control-planes.json").exists())
             + int((ROOT / "config/dev/epic-native.json").exists())
             + 2 * int((ROOT / "config/dev/namespace-roles.json").exists())
+            + len(targets)
             + 3
             * int(
                 (ROOT / "config/dev/mcp-pilot.json").exists()
