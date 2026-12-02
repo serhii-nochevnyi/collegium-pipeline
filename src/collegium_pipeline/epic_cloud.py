@@ -399,6 +399,8 @@ def _dispatch(
             try:
 
                 def factory(selected):
+                    from .target_repo_registry import for_config
+
                     return Epics(
                         selected,
                         journal,
@@ -408,7 +410,7 @@ def _dispatch(
                         final_policy=final_policy,
                         native_identity=identity,
                         control_key=key,
-                        target_registry=target_registry,
+                        target_registry=for_config(selected, target_registry, event),
                     )
 
                 admitted = None

@@ -404,14 +404,29 @@ class Registry(Mapping):
                 ).fetchone()[0]
             )
             accepted_target = validated(profile, journal, root, root_doc, control_key)
+        if (
+            value["operation"].get("operation") == "epic_target_revision"
+            and profile.get("epic_execution", {}).get("target_policy") is not None
+        ):
+            from .target_repo_witness import validate_checkpoint as target_checkpoint
+
+            if not profile.get("epic_origin"):
+                raise PolicyError("Repository target checkpoint requires its admitted root")
+            target_checkpoint(profile, journal, root, value, control_key, origin_event=origin_event)
         if value["operation"].get("operation") == "epic_target_probe_close":
-            from .target_probe_client import Actions as CloseActions
+            from .target_probe_client import action_for as CloseActions
 
             if not profile.get("epic_origin") or accepted_target is None:
                 raise PolicyError("Probe close checkpoint needs its authenticated adopted root")
             close = CloseActions(profile, journal, None, root, control_key)
             if close.descriptor() != value["operation"]:
                 raise PolicyError("Probe close checkpoint differs from its original witness")
+            if profile.get("epic_execution", {}).get("target_policy") is not None:
+                from .target_repo_probe_witness import validate_checkpoint as probe_checkpoint
+
+                probe_checkpoint(
+                    profile, journal, root, value, control_key, origin_event=origin_event
+                )
         if profile.get("epic_origin") and origin_event is not None:
             origin = profile["epic_origin"]
             if (

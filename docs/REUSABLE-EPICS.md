@@ -134,3 +134,36 @@ PR65 native target-revision run completed at main f0f020cf with fresh independen
 quality, its own green CI and probe56 closed; it is historical evidence once main
 moves and is deliberately left open. A fresh complete one-start graph remains the
 next basic acceptance gate.
+
+## Opted-in repository target continuation
+
+A new trusted template may explicitly admit `epic_execution.target_policy` with
+`mode: disjoint_once`, `max_advances: 1`, an independent repository ceiling digest
+and a separately pinned helper binding. Ticket text and start payloads cannot
+supply this grant. The helper is installed paused, separate from the original
+child, integration and final-publication roles. Retained template definitions,
+helper code and historical literal target capabilities remain unchanged.
+
+For this grant, the same native snapshot/Jira start or exact-root resume can
+continue a final-target hold automatically. The controller first settles and
+accounts for original turns without dispatching or aborting them. It verifies
+canonical membership, original merged children, the original owned probe, idle
+original helpers, unresolved effects and the actual current native owner/event.
+Only one disjoint revision of this root's integration ref is allowed; conflicts,
+a second advance or an existing final-publication intent require a policy hold.
+There are no default-branch writes or final PR merges.
+
+Signed original write/readback witnesses survive executor loss. An unknown write
+is observed through the original request, never resubmitted. Only positive
+no-effect evidence permits fresh authority for that unchanged action. Adoption
+and release to fresh combined validation/review share one independent checkpoint;
+restoring it continues revalidation, while a later explicit operator pause stays
+paused. Readiness still requires current independent quality, combined CI and
+its own final-PR green CI. Probe closure uses a separate exact original-PR request;
+recovering an already closed probe does not imply current publication readiness.
+
+The builder requires the grant and exact provisioned helper resource together.
+It checks actual helper identity/name, frozen files, connection, repository and
+retained-owner/role separation. Grant-free historical admissions retain their
+previous explicit target-refresh behavior. Schedules remain paused; this policy
+adds no automatic Jira intake or merge permission.

@@ -27,6 +27,14 @@ def binding_checked(binding):
 
 def checked(proof, config, root, key):
     if (
+        isinstance(proof, dict)
+        and isinstance(proof.get("body"), dict)
+        and proof["body"].get("schema_version") == "epic-target-repo-prepared/v1"
+    ):
+        from .target_repo_witness import checked as repository_checked
+
+        return repository_checked(proof, config, root, key)
+    if (
         not key
         or not isinstance(proof, dict)
         or set(proof) != {"body", "mac"}
@@ -88,6 +96,8 @@ class Actions:
         if len(records) != 1:
             raise PolicyError("Target effect needs exactly one original prepared witness")
         self.body = checked(records[0], config, root, key)
+        if self.body["schema_version"] != "epic-target-prepared/v1":
+            raise PolicyError("Repository target witness requires its versioned action client")
         self.original_digest = contract.identity(records[0])
         self.prepared, self.policy = self.body["prepared"], self.body["policy"]
         self.write_authority = self.body["write"]
@@ -430,6 +440,18 @@ class Actions:
 
 
 def reconcile(config, journal, http, operation, *, control_key):
+    records = [
+        e["data"]
+        for e in journal.events(operation["run_id"])
+        if e["kind"] == "epic_target_prepared"
+    ]
+    if (
+        len(records) == 1
+        and records[0].get("body", {}).get("schema_version") == "epic-target-repo-prepared/v1"
+    ):
+        from .target_repo_client import reconcile as repository_reconcile
+
+        return repository_reconcile(config, journal, http, operation, control_key=control_key)
     action = Actions(config, journal, http, operation["run_id"], control_key)
     core = action.prepared["core"]
     if (

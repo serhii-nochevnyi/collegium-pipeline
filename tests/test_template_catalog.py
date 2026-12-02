@@ -398,6 +398,7 @@ class TemplateCatalogTests(unittest.TestCase):
                 "decision-policy.json",
                 "target-revisions.json",
                 "target-resources.json",
+                "target-repo-resources.json",
             ):
                 (profiles / optional).unlink(missing_ok=True)
             build(

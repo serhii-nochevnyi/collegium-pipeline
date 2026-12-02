@@ -57,6 +57,14 @@ def document(journal, root):
 
 def checked(proof, config, journal, root, key):
     if (
+        isinstance(proof, dict)
+        and isinstance(proof.get("body"), dict)
+        and proof["body"].get("schema_version") == "epic-target-repo-probe-prepared/v1"
+    ):
+        from .target_repo_probe_witness import checked as repository_checked
+
+        return repository_checked(proof, config, journal, root, key)
+    if (
         not key
         or not isinstance(proof, dict)
         or set(proof) != {"body", "mac"}
@@ -143,7 +151,7 @@ def synchronize(engine, root):
     records = [e for e in engine.journal.events(root) if e["kind"] == "epic_target_probe_prepared"]
     if not records:
         return engine.load(root)
-    action = Actions(engine.config, engine.journal, engine.http, root, engine.control_key)
+    action = action_for(engine.config, engine.journal, engine.http, root, engine.control_key)
     body, original = checked(
         records[0]["data"], engine.config, engine.journal, root, engine.control_key
     )
@@ -206,6 +214,8 @@ class Actions(target_client.Actions):
         if len(records) != 1:
             raise PolicyError("Probe closure needs exactly one original prepared witness")
         self.body, original = checked(records[0], config, journal, root, key)
+        if self.body["schema_version"] != "epic-target-probe-prepared/v1":
+            raise PolicyError("Repository probe witness requires its versioned action client")
         self.original_digest = contract.identity(records[0])
         self.prepared, self.policy = {"core": self.body["core"]}, self.body["policy"]
         self.revision_policy = original["policy"]
@@ -246,7 +256,7 @@ class Actions(target_client.Actions):
         self.path = "/repos/" + config["repository"] + "/epic-target/probe-close"
 
     @classmethod
-    def prepare(cls, engine, root, policy, identity, key, *, clock=time.time):
+    def prepare(cls, engine, root, policy, identity, key, *, clock=time.time, native_event=None):
         doc = engine.load(root)
         revision = target_state.validated(engine.config, engine.journal, root, doc, key)
         if revision is None:
@@ -350,28 +360,27 @@ class Actions(target_client.Actions):
             )
             for purpose in ("write", "observe")
         }
-        authority.owner_checked(
-            {"core": core["target_core"], "purpose": "write", "native_identity": identity},
-            original["policy"],
-            engine.http,
-            allow_resume=True,
-        )
+        cls.authorize_owner(engine, root, original, core, frames, key, native_event)
         if prior is not None:
             engine.journal.record(
                 root,
                 "epic_target_probe_retry",
-                contract.signed(
+                cls.seal_retry(
                     {
                         "schema_version": "epic-target-probe-retry/v1",
                         "original_digest": contract.identity(records[0]),
                         "no_effect_sequence": intents[-1]["sequence"] if intents else 0,
                         "write": frames["write"],
                     },
+                    engine,
+                    root,
+                    original,
                     key,
+                    native_event,
                 ),
             )
         else:
-            proof = contract.signed(
+            proof = cls.seal(
                 {
                     "schema_version": "epic-target-probe-prepared/v1",
                     "target_prepared_digest": contract.identity(prepared_event["data"]),
@@ -379,11 +388,36 @@ class Actions(target_client.Actions):
                     "core": core,
                     **frames,
                 },
+                engine,
+                root,
+                original,
                 key,
+                native_event,
             )
             checked(proof, engine.config, engine.journal, root, key)
             engine.journal.record(root, "epic_target_probe_prepared", proof)
         return cls(engine.config, engine.journal, engine.http, root, key, observation_only=False)
+
+    @classmethod
+    def authorize_owner(cls, engine, root, original, core, frames, key, native_event):
+        authority.owner_checked(
+            {
+                "core": core["target_core"],
+                "purpose": "write",
+                "native_identity": frames["write"]["body"]["native_identity"],
+            },
+            original["policy"],
+            engine.http,
+            allow_resume=True,
+        )
+
+    @classmethod
+    def seal(cls, body, engine, root, original, key, native_event):
+        return contract.signed(body, key)
+
+    @classmethod
+    def seal_retry(cls, body, engine, root, original, key, native_event):
+        return contract.signed(body, key)
 
     def payload(self, purpose):
         return {"proof": self.write_authority if purpose == "write" else self.body["observe"]}
@@ -494,8 +528,21 @@ class Actions(target_client.Actions):
 
 
 def reconcile(config, journal, http, operation, *, control_key):
-    action = Actions(config, journal, http, operation["run_id"], control_key)
+    action = action_for(config, journal, http, operation["run_id"], control_key)
     if operation != action.descriptor():
         raise PolicyError("Probe close recovery changed its original descriptor")
     refused = action.reconcile_refusal()
     return refused if refused is not None else action.perform()
+
+
+def action_for(config, journal, http, root, key, *, observation_only=True):
+    records = [e["data"] for e in journal.events(root) if e["kind"] == "epic_target_probe_prepared"]
+    cls = Actions
+    if (
+        len(records) == 1
+        and records[0].get("body", {}).get("schema_version") == "epic-target-repo-probe-prepared/v1"
+    ):
+        from .target_repo_probe_client import Actions as RepositoryActions
+
+        cls = RepositoryActions
+    return cls(config, journal, http, root, key, observation_only=observation_only)

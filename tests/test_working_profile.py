@@ -60,6 +60,16 @@ class WorkingProfileTests(unittest.TestCase):
         targets = json.loads(target_path.read_text())["resources"] if target_path.exists() else []
         for target in targets:
             self.assertEqual(claims["automation/" + target["name"]], target["automation_id"])
+        repository_path = ROOT / "config/dev/target-repo-resources.json"
+        repository_targets = (
+            json.loads(repository_path.read_text())["resources"] if repository_path.exists() else []
+        )
+        for target in repository_targets:
+            self.assertEqual(claims["automation/" + target["name"]], target["automation_id"])
+            self.assertEqual(
+                [a for a in manifest["automations"] if a["name"] == target["name"]][0]["start"],
+                "paused",
+            )
         self.assertEqual(
             len(manifest["automations"]),
             (10 if (ROOT / "config/dev/working-epic-service.json").exists() else 8)
@@ -69,6 +79,7 @@ class WorkingProfileTests(unittest.TestCase):
             + int((ROOT / "config/dev/epic-native.json").exists())
             + 2 * int((ROOT / "config/dev/namespace-roles.json").exists())
             + len(targets)
+            + len(repository_targets)
             + 3
             * int(
                 (ROOT / "config/dev/mcp-pilot.json").exists()

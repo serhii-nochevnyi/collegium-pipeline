@@ -212,6 +212,7 @@ def build(config_path, integrations_path, output=None, *, profiles_dir=None):
         "epic_namespace_cache.py",
         "namespace_package.py",
         "target_package.py",
+        "target_repo_package.py",
         "controller.py",
         "doctor.py",
         "operator.py",
@@ -1338,6 +1339,29 @@ def build(config_path, integrations_path, output=None, *, profiles_dir=None):
                 template.profile(VALIDATION_ROOT, execution=True)
                 for template in registered.templates.values()
             ],
+        )
+    from collegium_pipeline.epic_templates import VALIDATION_ROOT
+
+    repository_resources = profiles / "target-repo-resources.json"
+    granted = registered is not None and any(
+        t.profile(VALIDATION_ROOT)["epic_execution"].get("target_policy")
+        for t in registered.templates.values()
+    )
+    if repository_resources.exists() != bool(granted):
+        raise PolicyError(
+            "Repository target grants and exact helper resources must be installed together"
+        )
+    if repository_resources.exists():
+        from collegium_pipeline.target_repo_package import add_to_bundle as add_repository_target
+
+        add_repository_target(
+            ROOT,
+            settings,
+            list(registered.templates.values()),
+            json.loads(repository_resources.read_text()),
+            manifest,
+            claims,
+            write,
         )
     data("lap.yaml", manifest)
     data("claims.json", claims)
