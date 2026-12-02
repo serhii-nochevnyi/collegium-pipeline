@@ -119,12 +119,12 @@ class Capacity:
                 self.get(r[0])
                 for r in self.db.execute(
                     "SELECT run_id FROM ticket_claims WHERE run_id<>? "
-                    "AND state IN ('active','waiting','awaiting_merge') ORDER BY queue_id",
+                    "AND state IN ('active','waiting','awaiting_merge','parked') ORDER BY queue_id",
                     (root,),
                 ).fetchall()
             ]
             active = [r for r in others if r["state"] == "active"]
-            held = [r for r in others if r["state"] in {"active", "awaiting_merge"}]
+            held = [r for r in others if r["state"] in {"active", "awaiting_merge", "parked"}]
 
             def eligible(request):
                 if any(conflict(request, r) for r in held):
@@ -177,6 +177,45 @@ class Capacity:
             and not broker_unstarted(self.journal, root, e["data"]["key"], e["data"]["identity"])
             for e in events
         )
+
+    def snapshot(self):
+        """Bounded ownership diagnostics without task text, files or credentials."""
+        claims = []
+        for row in self.db.execute(
+            "SELECT run_id,state,document FROM ticket_claims "
+            "WHERE state IN ('active','awaiting_merge','parked') ORDER BY queue_id"
+        ).fetchall():
+            scope = json.loads(row["document"])
+            if (
+                scope["project"] == self.config.get("project_id", "local")
+                and scope["repository"] == self.config["repository"]
+            ):
+                claims.append(
+                    {"run_id": row["run_id"], "state": row["state"], "epic": scope["epic"]}
+                )
+                if len(claims) > 128:
+                    break
+        return {
+            "limits": limits(self.config),
+            "claims": claims[:128],
+            "truncated": len(claims) > 128,
+        }
+
+    def park(self, root, epic):
+        """Keep exact ownership while an authenticated stopped graph yields compute."""
+        with self.journal.transaction():
+            row = self.get(root)
+            if not row or row["epic"] != epic:
+                raise PolicyError("Only the original epic may park its claim")
+            if self.unresolved(root):
+                return False
+            return (
+                self.db.execute(
+                    "UPDATE ticket_claims SET state='parked' WHERE run_id=? AND state='active'",
+                    (root,),
+                ).rowcount
+                == 1
+            )
 
     def release(self, root):
         with self.journal.transaction():

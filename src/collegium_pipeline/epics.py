@@ -318,7 +318,7 @@ class Epics:
                 driver.account_usage(node["run_id"], delivery)
             used = delivery.get("tokens", 0)
             spent += used
-            if self.capacity.get(node["run_id"])["state"] == "active":
+            if self.capacity.get(node["run_id"])["state"] in {"active", "parked"}:
                 reserved += max(0, self.config["max_total_tokens"] - used)
         return spent, reserved
 
@@ -692,7 +692,11 @@ class Epics:
                     self.capacity.defer(child, root)
                     continue
                 spent, reserved = self.budget(doc)
-                if spent + reserved + self.config["max_total_tokens"] + policy.get(
+                # A parked admission retains its original remaining token reservation.
+                # Reacquire only compute; existing worker/per-ticket gates still apply.
+                if claim["state"] != "parked" and spent + reserved + self.config[
+                    "max_total_tokens"
+                ] + policy.get(
                     "integration_token_reserve", self.config["max_total_tokens"]
                 ) > policy.get(
                     "max_total_tokens", self.config["max_total_tokens"] * (len(nodes) + 1)
