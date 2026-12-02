@@ -19,7 +19,9 @@ def hold_changed_target(engine, root, doc, github, head):
         return None
     from .epic_profile import publication_policy
 
-    policy = publication_policy(engine.config, root, doc)
+    policy = publication_policy(
+        engine.config, root, doc, journal=engine.journal, control_key=engine.control_key
+    )
     actual = github.ref(policy["base_branch"])
     expected = policy["target_head"]
     if actual == expected:
@@ -49,6 +51,8 @@ def hold_changed_target(engine, root, doc, github, head):
         "source_head": head,
         "required_action": "review_target_revision" if observed else "check_target_access",
     }
+    if "target_revision" in doc:
+        hold["required_action"] = "review_new_target_policy" if observed else "check_target_access"
     previous = doc.get("finalization_hold")
     with engine.journal.transaction():
         doc.update(
@@ -74,7 +78,12 @@ def publish(engine, root, policy):
     if engine.config.get("epic_delivery"):
         from .epic_profile import publication_policy
 
-        if publication_policy(engine.config, root, doc) != policy:
+        if (
+            publication_policy(
+                engine.config, root, doc, journal=engine.journal, control_key=engine.control_key
+            )
+            != policy
+        ):
             raise PolicyError("Final policy differs from its configured epic target")
     if doc["paused"]:
         if doc["state"] == "waiting_final_target_refresh" and doc.get("finalization_hold"):
@@ -87,23 +96,46 @@ def publish(engine, root, policy):
         or not all(n["merged"] and n["state"] == "merged" for n in doc["nodes"].values())
     ):
         raise PolicyError("Final PR requires the accepted integrated graph and distinct target")
-    doc["state"] = "publishing_final_pr"
-    engine.save(root, doc)
+    completed = (
+        engine.config.get("epic_delivery", {}).get("schema_version") == "epic-delivery/v2"
+        and doc.get("ci_probe", {}).get("state") == "closed"
+        and bool(doc.get("final_pr", {}).get("pr"))
+        and doc["final_pr"].get("head") == doc["integration_head"]
+        and doc["final_pr"].get("policy_digest") == digest(policy)
+    )
+    if not completed:
+        doc["state"] = "publishing_final_pr"
+        engine.save(root, doc)
     github = engine.github_factory(root)
     github.scope()
     held = hold_changed_target(engine, root, doc, github, doc["integration_head"])
     if held is not None:
         return held
+    from .epic_integration import ProbeProjectionPending
+
     try:
+        if completed:
+            return _publish(engine, root, policy, observation_only=True)
         return _publish(engine, root, policy)
+    except ProbeProjectionPending as exc:
+        doc = engine.load(root)
+        doc.update(state="waiting_integration_probe", reason=str(exc))
+        return engine.save(root, doc)
     except PolicyError:
         held = hold_changed_target(engine, root, engine.load(root), github, doc["integration_head"])
         if held is not None:
             return held
+        if completed:
+            doc = engine.load(root)
+            doc.update(
+                state="blocked",
+                reason="Completed final publication requires current proof reconciliation",
+            )
+            engine.save(root, doc)
         raise  # The persisted state remains pending, never fabricated green readiness.
 
 
-def _publish(engine, root, policy):
+def _publish(engine, root, policy, *, observation_only=False):
     doc = engine.load(root)
     if root != policy["epic_id"] or engine.config["repository"] != policy["repository"]:
         raise PolicyError("No installed final PR policy for this epic")
@@ -130,7 +162,12 @@ def _publish(engine, root, policy):
         from .domain import Task
         from .epic_profile import publication_policy
 
-        if publication_policy(engine.config, root, doc) != policy:
+        if (
+            publication_policy(
+                engine.config, root, doc, journal=engine.journal, control_key=engine.control_key
+            )
+            != policy
+        ):
             raise PolicyError("Final policy differs from its configured epic target")
         task = Task(**json.loads(engine.journal.get(root)["task"]))
         expected = {
@@ -157,8 +194,28 @@ def _publish(engine, root, policy):
             node["run_id"], engine.driver(node["run_id"])._load(node["run_id"]), head
         ):
             raise PolicyError("Final PR child merge evidence is no longer satisfied")
-    checks, statuses = commit_evidence(original, head)
-    if (
+    if engine.config.get("epic_delivery", {}).get("schema_version") == "epic-delivery/v2":
+        from .epic_integration import Actions
+
+        actions = engine.native_actions or Actions(
+            engine.config,
+            engine.journal,
+            engine.http,
+            root,
+            engine.control_key,
+            engine.native_identity or {},
+            artifacts=engine.artifacts,
+        )
+        if observation_only:
+            # Re-observe the original owned closed object. This lane cannot
+            # create/repair resources; exact current final-PR CI is checked below.
+            actions.current_probe(engine, head, allow_closed=True)
+            checks, statuses = None, None
+        else:
+            checks, statuses = actions.combined_evidence(engine, head)
+    else:
+        checks, statuses = commit_evidence(original, head)
+    if not observation_only and (
         inspect_ci(
             checks,
             statuses,
@@ -178,7 +235,7 @@ def _publish(engine, root, policy):
     config.pop("epic_service_test", None)
     github = NativeGithubApp(config, engine.http, engine.journal, root)
     github.scope()
-    broker = PRBroker(config, engine.journal, github)
+    broker = PRBroker(config, engine.journal, github, observation_only=observation_only)
     final = doc.setdefault(
         "final_pr",
         {
@@ -326,7 +383,12 @@ def _publish(engine, root, policy):
         },
     )
     doc.update(
-        state="ready_for_acceptance"
+        state=(
+            "closing_integration_probe"
+            if engine.config.get("epic_delivery", {}).get("schema_version") == "epic-delivery/v2"
+            and doc.get("ci_probe", {}).get("state") != "closed"
+            else "ready_for_acceptance"
+        )
         if ci["state"] == "green"
         else "waiting_final_pr_ci"
         if ci["state"] == "waiting"

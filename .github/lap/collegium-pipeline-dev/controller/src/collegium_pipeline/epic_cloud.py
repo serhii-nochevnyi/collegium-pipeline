@@ -22,9 +22,21 @@ from .store import Journal
 
 
 def summary(result):
-    return {k: v for k, v in result.items() if k not in {"graph", "validation", "review"}} | {
-        "dependencies": {n["key"]: n["depends_on"] for n in result["graph"]["tickets"]}
-    }
+    value = {
+        k: v
+        for k, v in result.items()
+        if k not in {"graph", "validation", "review", "target_revision"}
+    } | {"dependencies": {n["key"]: n["depends_on"] for n in result["graph"]["tickets"]}}
+    if "target_revision" in result:
+        revision = result["target_revision"]["body"]
+        value["target_revision"] = {
+            "action_id": revision["action_id"],
+            "head": revision["result"]["sha"],
+            "base": result["base"],
+            "previous_head": revision["previous"]["integration_head"],
+            "admission_target": revision["admission"]["target_head"],
+        }
+    return value
 
 
 def read_status(state, config, root):
@@ -493,7 +505,11 @@ def _dispatch(
                         from .epic_profile import publication_policy
 
                         policy = publication_policy(
-                            execution, event["run_id"], engine.load(event["run_id"])
+                            execution,
+                            event["run_id"],
+                            engine.load(event["run_id"]),
+                            journal=journal,
+                            control_key=key,
                         )
                     if not policy or event.get("profile") not in {
                         "working",
@@ -506,7 +522,16 @@ def _dispatch(
                     result = publish(engine, event["run_id"], policy)
                     journal.checkpoint({"kind": "tick", "run_id": event["run_id"]})
                     print("COLLEGIUM_EPIC_RESULT=" + json.dumps(summary(result)))
-                    return 2 if result["state"] == "waiting_final_target_refresh" else 0
+                    return (
+                        2
+                        if result["state"]
+                        in {
+                            "waiting_final_target_refresh",
+                            "closing_integration_probe",
+                            "waiting_integration_probe",
+                        }
+                        else 0
+                    )
                 if operation in {"export-preview", "export-jira", "reconcile-jira"}:
                     from .jira_export import dispatch
 

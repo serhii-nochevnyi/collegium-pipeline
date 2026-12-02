@@ -189,14 +189,68 @@ class NativeIntegrationTests(unittest.TestCase):
         )
         self.actions.perform(core)  # Durable done, interrupted before epic-document update.
         self.assertEqual(self.engine.load(self.root)["ci_probe"]["state"], "open")
-        with patch("collegium_pipeline.epic_integration.Actions", return_value=self.actions):
+        # This fixture exercises close reconciliation, without real final publication.
+        # The shared final-publication fixture checks its read-only CI revalidation.
+        with (
+            patch("collegium_pipeline.epic_integration.Actions", return_value=self.actions),
+            patch(
+                "collegium_pipeline.epic_final_pr.publish",
+                side_effect=lambda engine, root, policy: {"run_id": root, **engine.load(root)},
+            ) as publish,
+        ):
             result = self.engine.step(self.root)
+        publish.assert_called_once()
         self.assertEqual(result["state"], "ready_for_acceptance")
         self.assertEqual(result["ci_probe"]["state"], "closed")
         self.assertEqual(self.actions.probe(self.engine)["state"], "closed")
         self.assertEqual(self.engine.load(self.root)["ci_probe"]["state"], "closed")
         self.assertEqual(self.fixture.f.http.created, 0)
         self.assertEqual(sum(m == "EPIC_ACTION" for m, _, _ in self.transport.requests), 3)
+
+    def test_recovered_close_completes_closing_state_without_another_write(self):
+        from collegium_pipeline.domain import digest
+        from collegium_pipeline.epic_profile import publication_policy
+
+        self.actions.ensure(self.engine)
+        doc = self.engine.load(self.root)
+        doc["nodes"]["A"]["native_merge"] = {"sha": self.fixture.f.base}
+        self.engine.save(self.root, doc)
+        opened = self.actions.probe(self.engine)
+        doc = self.engine.load(self.root)
+        doc.update(state="closing_integration_probe", integration_head=self.fixture.f.base)
+        policy = publication_policy(self.config, self.root, doc)
+        doc["final_pr"] = {
+            "pr": {"number": 91, "node_id": "PR_final"},
+            "head": policy["head"],
+            "target_head": policy["target_head"],
+            "policy_digest": digest(policy),
+            "ci": {"state": "green"},
+        }
+        self.engine.save(self.root, doc)
+        core = self.actions.core(
+            {
+                "kind": "probe",
+                "operation": "close",
+                "head": policy["head"],
+                "target_head": policy["target_head"],
+                "pr": opened["pr"],
+                "final_pr": doc["final_pr"]["pr"],
+            }
+        )
+        self.actions.perform(core)  # Lost process before writing the closed epic document.
+        writes = sum(m == "EPIC_ACTION" for m, _, _ in self.transport.requests)
+        with (
+            patch("collegium_pipeline.epic_integration.Actions", return_value=self.actions),
+            patch(
+                "collegium_pipeline.epic_final_pr.publish",
+                side_effect=lambda engine, root, policy: {"run_id": root, **engine.load(root)},
+            ) as publish,
+        ):
+            result = self.engine.step(self.root)
+        publish.assert_called_once()
+        self.assertEqual(result["state"], "ready_for_acceptance")
+        self.assertEqual(result["ci_probe"]["state"], "closed")
+        self.assertEqual(sum(m == "EPIC_ACTION" for m, _, _ in self.transport.requests), writes)
 
     def test_native_seed_is_checkpointed_and_repeat_uses_the_same_action(self):
         before = copy.deepcopy(self.engine.load(self.root))

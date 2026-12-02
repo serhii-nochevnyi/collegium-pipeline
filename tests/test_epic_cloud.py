@@ -11,12 +11,36 @@ from unittest.mock import Mock, patch
 
 from collegium_pipeline.config import config_digest
 from collegium_pipeline.domain import PolicyError
-from collegium_pipeline.epic_cloud import dispatch
+from collegium_pipeline.epic_cloud import dispatch, summary
 from collegium_pipeline.epics import Epics
 from collegium_pipeline.store import Journal
 
 
 class EpicCloudTests(unittest.TestCase):
+    def test_summary_bounds_target_history_without_mutating_checkpoint(self):
+        value = {
+            "graph": {"tickets": [{"key": "C", "depends_on": ["A", "B"]}]},
+            "base": "b" * 40,
+            "target_revision": {
+                "body": {
+                    "action_id": "a" * 64,
+                    "result": {"sha": "c" * 40},
+                    "admission": {"target_head": "d" * 40},
+                    "previous": {"integration_head": "e" * 40, "review": "private-history" * 5000},
+                },
+                "mac": "private-signature",
+            },
+        }
+        original = copy.deepcopy(value)
+        output = summary(value)
+        self.assertEqual(value, original)
+        self.assertEqual(output["dependencies"], {"C": ["A", "B"]})
+        self.assertEqual(
+            set(output["target_revision"]),
+            {"action_id", "head", "base", "previous_head", "admission_target"},
+        )
+        self.assertLess(len(json.dumps(output)), 600)
+
     def setUp(self):
         from test_epics import EpicTests
 

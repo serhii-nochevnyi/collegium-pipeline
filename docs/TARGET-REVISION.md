@@ -110,3 +110,37 @@ need terminal provider evidence. The absence of any root final-publication inten
 also excludes an old queued final-only action; that broker cannot write the root
 integration ref. The independently checked helper boundary covers this case
 without guessing a missing provider association.
+
+## Receipt adoption and publication consumers
+
+`target_state` verifies the original prepared witness, broker intent/attempt/done
+ordering, signed readback and independently computed canonical Git commit ID
+before adopting a revision. The admission publication record and child identities
+remain immutable. A separate signed adoption record preserves prior quality,
+state and budgets; only current combined quality is cleared. Old action replay
+cannot overwrite the authenticated effective head/base. A cancelled root stays
+cancelled; another default-target advance holds for a new policy decision.
+
+The adopted execution lane skips the old cache/bootstrap and child dispatch. It
+checks the original children, current integration and target refs, and the same
+owned probe before requesting new independent combined validation and review.
+Probe metadata lag can wait only while actual refs match and the metadata base
+is either the original admission or the adopted target. Native integration CI
+must come from that probe's PR workflow and pinned provider before publication.
+Final readiness is withheld until the owned probe closes after final-PR CI.
+
+Repeating a closed-probe final publication is observation-only. Its recorded
+head/policy must match, the actual original probe must still be closed and owned,
+and the current final PR's identity, refs, mergeability and PR-specific CI are
+read again. A temporary missing final workflow can recover on the next repeat
+without requiring an open probe or creating another branch/PR. Public status
+summaries expose only five revision identifiers; full signed history remains in
+the checkpoint. Signed checkpoint import and subsequent ticks accept this exact
+original refresh lineage without borrowing another owner's authority.
+
+The raw entry delegates existing hooks to the verified compressed runtime to
+keep the installed code.files within its platform budget. This extraction
+preserves function signatures and implementation ASTs; it adds no command.
+These consumers are still not native end-to-end acceptance. The manual route,
+literal supplemental policy/helper installation, separately scoped adopted-probe
+closure and first live fresh-quality/final-PR verification remain required.

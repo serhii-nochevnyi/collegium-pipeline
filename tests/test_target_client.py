@@ -63,6 +63,7 @@ class TargetClientTests(unittest.TestCase):
         }
         doc["epic_publication"]["bootstrap"]["state"] = "ready"
         doc.update(
+            base=original,
             integration_head=source,
             native_head=source,
             state="waiting_final_target_refresh",
@@ -237,7 +238,7 @@ class TargetClientTests(unittest.TestCase):
                 assert method == "TARGET_REVISION" and body["purpose"] == "write"
                 writes.append(body["action_id"])
                 external.update(
-                    sha="4" * 40,
+                    sha=target_revision.commit_identity(body["core"], policy, key, tree="5" * 40),
                     ref=policy["integration_branch"],
                     receipt=target_revision.receipt(body["core"], policy, key, tree="5" * 40),
                     target_current=True,
@@ -329,7 +330,9 @@ class TargetClientTests(unittest.TestCase):
             body = target_revision.verified(payload["proof"], self.policy, self.rpc.key)["body"]
             writes.append(body["action_id"])
             result.update(
-                sha="4" * 40,
+                sha=target_revision.commit_identity(
+                    body["core"], self.policy, self.rpc.key, tree="5" * 40
+                ),
                 ref=self.policy["integration_branch"],
                 receipt=target_revision.receipt(
                     body["core"], self.policy, self.rpc.key, tree="5" * 40
@@ -376,7 +379,7 @@ class TargetClientTests(unittest.TestCase):
             profiles=self.f.registry,
         )
         self.journal.before_effect = writer.save
-        self.assertEqual(renewed.perform()["sha"], "4" * 40)
+        self.assertEqual(renewed.perform()["sha"], result["sha"])
         self.assertEqual(len(writes), 1)
         with self.assertRaises(PolicyError):
             renewed.mutate("epic_target_revision", renewed.prepared["core"])

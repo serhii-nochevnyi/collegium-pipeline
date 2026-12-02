@@ -35,6 +35,8 @@ def candidate_commit(git, core, policy, key, tree):
             + "\n",
         ).stdout.strip()
     )
+    if head != target.commit_identity(core, policy, key, tree=tree):
+        raise ValueError("Git target object differs from its fixed canonical identity")
     return head, receipt
 
 

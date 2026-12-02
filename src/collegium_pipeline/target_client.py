@@ -299,6 +299,8 @@ class Actions:
         ):
             raise PolicyError("Target readback differs from the original signed effect")
         contract.sha(result["sha"])
+        if result["sha"] != target.commit_identity(core, self.policy, self.key, tree=tree):
+            raise PolicyError("Target readback changed the canonical Git object identity")
         return {k: v for k, v in result.items() if k != "observed"}
 
     def descriptor(self):

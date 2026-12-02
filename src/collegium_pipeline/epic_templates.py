@@ -384,7 +384,7 @@ class Registry(Mapping):
                 raise PolicyError("Journal run has no trusted static or derived membership")
         return origins
 
-    def validate_checkpoint(self, journal, value, *, origin_event=None):
+    def validate_checkpoint(self, journal, value, *, origin_event=None, control_key=None):
         origins = self.validate_journal(journal)
         if value.get("epic_origins", []) != origins:
             raise PolicyError("Checkpoint template origins differ from imported canonical graphs")
@@ -393,6 +393,17 @@ class Registry(Mapping):
             "epic_origin"
         ) != profile.get("epic_origin"):
             raise PolicyError("Checkpoint operation belongs to another frozen profile origin")
+        accepted_target = None
+        if profile.get("epic_origin"):
+            from .target_state import validated
+
+            root = profile["epic_origin"]["root_id"]
+            root_doc = json.loads(
+                journal.connection.execute(
+                    "SELECT document FROM epics WHERE run_id=?", (root,)
+                ).fetchone()[0]
+            )
+            accepted_target = validated(profile, journal, root, root_doc, control_key)
         if profile.get("epic_origin") and origin_event is not None:
             origin = profile["epic_origin"]
             if (
@@ -464,16 +475,62 @@ class Registry(Mapping):
                     or body["profile_digest"] != config_digest(profile)
                     or body["policy"]["root_id"] != origin["root_id"]
                     or origin_event != target_event(core, body["policy"])
-                    or descriptor
-                    != {
-                        "kind": "broker",
-                        "run_id": origin["root_id"],
-                        "key": "target:" + digest(core),
-                        "operation": "epic_target_revision",
-                        "payload": core,
-                    }
                 ):
                     raise PolicyError("Target checkpoint differs from its original native intent")
+                original_effect = {
+                    "kind": "broker",
+                    "run_id": origin["root_id"],
+                    "key": "target:" + digest(core),
+                    "operation": "epic_target_revision",
+                    "payload": core,
+                }
+                if descriptor != original_effect:
+                    if accepted_target is None:
+                        raise PolicyError(
+                            "Target progress needs its authenticated adopted revision"
+                        )
+                    if descriptor["run_id"] != root:
+                        row = journal.get(descriptor["run_id"])
+                        packet = json.loads(json.loads(row["task"])["requirements"])
+                        revision = packet.get("revision") or {}
+                        if (
+                            descriptor["kind"] not in {"tick", "session_create", "prompt"}
+                            or revision.get("head") != accepted_target["head"]
+                            or revision.get("base") != accepted_target["base"]
+                        ):
+                            raise PolicyError(
+                                "Target worker checkpoint belongs to another revision"
+                            )
+                    elif descriptor["kind"] == "broker":
+                        final = root_doc.get("final_pr") or {}
+                        branch = "collegium/" + root
+                        payload = descriptor["payload"]
+                        if (
+                            final.get("head") != accepted_target["head"]
+                            or final.get("target_head") != accepted_target["base"]
+                            or descriptor["operation"] not in {"branch", "pr"}
+                            or descriptor["key"] != descriptor["operation"]
+                        ):
+                            raise PolicyError(
+                                "Target final checkpoint lacks its accepted publication"
+                            )
+                        if descriptor["operation"] == "branch":
+                            if payload != {
+                                "ref": "refs/heads/" + branch,
+                                "sha": accepted_target["head"],
+                            }:
+                                raise PolicyError("Target final branch changed its accepted head")
+                        elif (
+                            payload.get("head") != branch
+                            or payload.get("base") != root_doc["epic_publication"]["target_branch"]
+                            or payload.get("draft") is not False
+                            or not payload.get("body", "").startswith(
+                                "<!-- collegium-run:" + root + " -->\n\n"
+                            )
+                        ):
+                            raise PolicyError("Target final PR changed its accepted scope")
+                    elif descriptor["kind"] != "tick":
+                        raise PolicyError("Unknown target progress checkpoint type")
             elif (
                 operation not in {"resume", "tick", "pause", "cancel", "drain", "final-pr"}
                 or origin_event.get("run_id") != origin["root_id"]
