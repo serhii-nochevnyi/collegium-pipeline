@@ -64,6 +64,16 @@ def run(journal, config, http, artifacts, root, mode, *, engine=None):
                 journal._event(owner, "manual_shutdown", {"mode": chosen, "scope_root": root})
         if doc:
             doc["paused"] = True
+            if "finalization_hold" in doc:
+                from .epic_final_pr import TARGET_REASON
+
+                if doc.get("reason") == TARGET_REASON:
+                    doc.pop("reason")
+                doc["finalization_hold"] = {
+                    **{k: v for k, v in doc["finalization_hold"].items() if k != "required_action"},
+                    "state": "superseded",
+                    "superseded_by": requested(journal, root)["mode"],
+                }
             if "observation_window" in doc:
                 doc["observation_window"] = {
                     **{

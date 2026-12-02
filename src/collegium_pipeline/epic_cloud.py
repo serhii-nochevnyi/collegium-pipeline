@@ -504,8 +504,9 @@ def _dispatch(
                         raise PolicyError("Final PR requires its installed working policy")
                     person_run(http, identity, event)
                     result = publish(engine, event["run_id"], policy)
+                    journal.checkpoint({"kind": "tick", "run_id": event["run_id"]})
                     print("COLLEGIUM_EPIC_RESULT=" + json.dumps(summary(result)))
-                    return 0
+                    return 2 if result["state"] == "waiting_final_target_refresh" else 0
                 if operation in {"export-preview", "export-jira", "reconcile-jira"}:
                     from .jira_export import dispatch
 
@@ -608,7 +609,9 @@ def _dispatch(
                 )
                 return (
                     2
-                    if driving and result["state"] in {"blocked", "failed", "blocked_children"}
+                    if driving
+                    and result["state"]
+                    in {"blocked", "failed", "blocked_children", "waiting_final_target_refresh"}
                     else 0
                 )
             except Exception as exc:
