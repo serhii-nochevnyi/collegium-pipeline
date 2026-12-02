@@ -987,6 +987,86 @@
           "epic-target-repo/target_repo_scope.json"
         ]
       }
+    },
+    {
+      "name": "pipeline-provider-events-v1",
+      "start": "paused",
+      "schedule": "0 0 1 1 *",
+      "notify": "none",
+      "limits": {
+        "attempt_seconds": 600
+      },
+      "script": {
+        "executor": "aranarium",
+        "environment_ref": "custom",
+        "environment": "base",
+        "size": "small",
+        "command": "python3 provider-events/entry.py",
+        "secrets": [
+          "PIPELINE_CONTROL_KEY"
+        ],
+        "files": [
+          "provider-events/collegium_pipeline/provider_checkpoint.py",
+          "provider-events/collegium_pipeline/provider_events.py",
+          "provider-events/collegium_pipeline/provider_github.py",
+          "provider-events/collegium_pipeline/provider_ingress.py",
+          "provider-events/collegium_pipeline/provider_refetch.py",
+          "provider-events/collegium_pipeline/provider_store_owner.py",
+          "provider-events/collegium_pipeline/provider_store_rpc.py",
+          "provider-events/collegium_pipeline/epic_integration_contract.py",
+          "provider-events/collegium_pipeline/credentials.py",
+          "provider-events/collegium_pipeline/domain.py",
+          "provider-events/collegium_pipeline/store.py",
+          "provider-events/collegium_pipeline/transport.py",
+          "provider-events/collegium_pipeline/__init__.py",
+          "provider-events/entry.py",
+          "provider-events/policy.json",
+          "provider-events/store-binding.json"
+        ],
+        "repositories": [
+          {
+            "url": "https://github.com/serhii-nochevnyi/collegium-pipeline",
+            "connection": "ghc_platform_app",
+            "access": "read"
+          }
+        ]
+      }
+    },
+    {
+      "name": "pipeline-provider-store-v1",
+      "start": "paused",
+      "schedule": "0 0 1 1 *",
+      "notify": "none",
+      "limits": {
+        "attempt_seconds": 180
+      },
+      "script": {
+        "executor": "aranarium",
+        "environment_ref": "custom",
+        "environment": "base",
+        "size": "small",
+        "command": "python3 provider-store/entry.py",
+        "secrets": [
+          "PIPELINE_CONTROL_KEY"
+        ],
+        "files": [
+          "provider-store/collegium_pipeline/provider_checkpoint.py",
+          "provider-store/collegium_pipeline/provider_events.py",
+          "provider-store/collegium_pipeline/provider_github.py",
+          "provider-store/collegium_pipeline/provider_ingress.py",
+          "provider-store/collegium_pipeline/provider_refetch.py",
+          "provider-store/collegium_pipeline/provider_store_owner.py",
+          "provider-store/collegium_pipeline/provider_store_rpc.py",
+          "provider-store/collegium_pipeline/epic_integration_contract.py",
+          "provider-store/collegium_pipeline/credentials.py",
+          "provider-store/collegium_pipeline/domain.py",
+          "provider-store/collegium_pipeline/store.py",
+          "provider-store/collegium_pipeline/transport.py",
+          "provider-store/collegium_pipeline/__init__.py",
+          "provider-store/entry.py",
+          "provider-store/policy.json"
+        ]
+      }
     }
   ]
 }

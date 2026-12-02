@@ -237,7 +237,9 @@ def build(config_path, integrations_path, output=None, *, profiles_dir=None):
     with zipfile.ZipFile(runtime, "w", compression=zipfile.ZIP_STORED) as archive:
         for source in sorted((ROOT / "src/collegium_pipeline").glob("*.py"), reverse=True):
             name = "controller/src/collegium_pipeline/" + source.name
-            if source.name in local_only:
+            # Provider ingestion has its own closed executors. Packing unused
+            # component modules here would exceed the core script byte ceiling.
+            if source.name in local_only or source.name.startswith("provider_"):
                 (output / name).unlink(missing_ok=True)
                 continue
             write(name, source.read_text())
@@ -1362,6 +1364,13 @@ def build(config_path, integrations_path, output=None, *, profiles_dir=None):
             manifest,
             claims,
             write,
+        )
+    provider_resources = profiles / "provider-events-resources.json"
+    if provider_resources.exists():
+        from collegium_pipeline.provider_package import add_to_bundle as add_provider_events
+
+        add_provider_events(
+            ROOT, settings, json.loads(provider_resources.read_text()), manifest, claims, write
         )
     data("lap.yaml", manifest)
     data("claims.json", claims)

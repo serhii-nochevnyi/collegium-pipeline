@@ -33,5 +33,7 @@
   "automation/pipeline-epic-namespace-integration-1474663859-v1": "aut_1b817f448f1548b88fa6f100614b3885",
   "automation/pipeline-epic-namespace-child-1474663859-v1": "aut_7c17eeb4004e447cb30ec35d136d29d6",
   "automation/pipeline-epic-target-1e3b754e-v1": "aut_297d4d865aeb4e3699fb1872487a8820",
-  "automation/pipeline-epic-target-repo-1474663859-v1": "aut_7de45034621a461f8ccbcbce831e930b"
+  "automation/pipeline-epic-target-repo-1474663859-v1": "aut_7de45034621a461f8ccbcbce831e930b",
+  "automation/pipeline-provider-events-v1": "aut_534fbddeb722484f915114010541fcff",
+  "automation/pipeline-provider-store-v1": "aut_387816df792d4d7ca8208eaa5d56a9c0"
 }

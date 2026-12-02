@@ -70,6 +70,12 @@ class WorkingProfileTests(unittest.TestCase):
                 [a for a in manifest["automations"] if a["name"] == target["name"]][0]["start"],
                 "paused",
             )
+        provider_path = ROOT / "config/dev/provider-events-resources.json"
+        if provider_path.exists():
+            resources = json.loads(provider_path.read_text())
+            for kind in ("owner", "store"):
+                target = resources[kind]
+                self.assertEqual(claims["automation/" + target["name"]], target["automation_id"])
         self.assertEqual(
             len(manifest["automations"]),
             (10 if (ROOT / "config/dev/working-epic-service.json").exists() else 8)
@@ -80,6 +86,7 @@ class WorkingProfileTests(unittest.TestCase):
             + 2 * int((ROOT / "config/dev/namespace-roles.json").exists())
             + len(targets)
             + len(repository_targets)
+            + 2 * int(provider_path.exists())
             + 3
             * int(
                 (ROOT / "config/dev/mcp-pilot.json").exists()
