@@ -601,6 +601,20 @@ class WriteAhead:
         if journal_origins(self.journal) and not isinstance(self.profiles, Registry):
             raise PolicyError("Checkpointing a derived graph needs its installed template registry")
         profile = root_profile(self.config, self.journal, operation["run_id"], self.profiles)
+        if profile.get("epic_origin"):
+            row = self.journal.connection.execute(
+                "SELECT document FROM epics WHERE run_id=?", (profile["epic_origin"]["root_id"],)
+            ).fetchone()
+            if row and "target_revision" in json.loads(row[0]):
+                from .target_state import validated
+
+                validated(
+                    profile,
+                    self.journal,
+                    profile["epic_origin"]["root_id"],
+                    json.loads(row[0]),
+                    getattr(self.checkpoints, "key", None),
+                )
         if self.journal.connection.in_transaction:
             raise PolicyError("Checkpoint cannot capture an open journal transaction")
         with tempfile.TemporaryDirectory() as folder:
@@ -657,6 +671,13 @@ class WriteAhead:
         temporary.write_bytes(canonical(self.parent))
         temporary.replace(self.local_head)
         pending_path.unlink(missing_ok=True)
+        # Ephemeral proof for adapters that require a fresh completed write-ahead
+        # boundary. It is not restored or inferred from an earlier checkpoint.
+        self.journal.durable_checkpoint = {
+            "operation": json.loads(json.dumps(operation)),
+            "identity": dict(self.identity),
+            "checkpoint": self.parent,
+        }
         return self.parent
 
 
@@ -696,7 +717,7 @@ def adopt_pending_head(
     from .epic_templates import Registry, journal_origins
 
     if isinstance(profiles, Registry):
-        profiles.validate_checkpoint(journal, value)
+        profiles.validate_checkpoint(journal, value, control_key=getattr(checkpoints, "key", None))
     elif value.get("epic_origins") or journal_origins(journal):
         raise PolicyError("Checkpoint adoption needs its installed template registry")
     root_profile(config, journal, operation["run_id"], profiles)
@@ -902,6 +923,20 @@ def reconcile_broker(
 ):
     from .broker import PRBroker
 
+    if operation.get("operation") == "epic_target_probe_close":
+        from .target_probe_client import reconcile
+
+        if http is None or control_key is None:
+            raise PolicyError("Probe close recovery requires its explicit owner transport/key")
+        return reconcile(config, journal, http, operation, control_key=control_key)
+
+    if operation.get("operation") == "epic_target_revision":
+        from .target_client import reconcile
+
+        if http is None or control_key is None:
+            raise PolicyError("Target revision recovery requires its explicit owner transport/key")
+        return reconcile(config, journal, http, operation, control_key=control_key)
+
     if operation.get("operation") == "epic_integration":
         from .epic_integration import reconcile
 
@@ -917,7 +952,9 @@ def reconcile_broker(
     ):
         from .epic_profile import reconcile_publication
 
-        return reconcile_publication(config, journal, github, operation, http=http)
+        return reconcile_publication(
+            config, journal, github, operation, http=http, control_key=control_key
+        )
     from .recovery_clients import observation_client
 
     github = observation_client(
@@ -1053,6 +1090,7 @@ def restore_checkpoint(
                 "cancel",
                 "drain",
                 "final-pr",
+                "preview-final-target",
                 "export-preview",
                 "export-jira",
                 "reconcile-jira",
@@ -1060,6 +1098,33 @@ def restore_checkpoint(
                 "pause",
             }
         )
+        target_operation = value.get("operation") or {}
+        allowed = allowed or (
+            data.get("action") == "epic"
+            and data.get("operation") == "refresh-final-target"
+            and data.get("profile") == "epic-template"
+            and set(data)
+            == {
+                "action",
+                "operation",
+                "profile",
+                "run_id",
+                "hold_digest",
+                "source_head",
+                "target_head",
+            }
+            and data["run_id"] == (value.get("epic_origin") or {}).get("root_id")
+        )  # Registry below binds progress effects to the exact authenticated adoption.
+        if target_operation.get("operation") == "epic_target_revision":
+            from .target_authority import event as target_event
+
+            allowed = allowed or (
+                target_operation.get("kind") == "broker"
+                and data
+                == target_event(
+                    target_operation["payload"], {"root_id": target_operation["run_id"]}
+                )
+            )
         allowed = allowed or (
             data.get("action") == "working-service"
             and data.get("mode") in {"run", "finalize"}
@@ -1137,7 +1202,7 @@ def restore_checkpoint(
         and (
             data.get("operation") in {"start", "start-jira", "projection-apply"}
             or data.get("action") == "epic"
-            and data.get("operation") == "resume"
+            and data.get("operation") in {"resume", "refresh-final-target"}
         )
         and prior.get("started_by", {}).get("kind") == "person"
         and prior.get("item", {}).get("source") == "manual"
@@ -1194,7 +1259,9 @@ def restore_checkpoint(
             from .epic_templates import Registry
 
             if isinstance(profiles, Registry):
-                profiles.validate_checkpoint(journal, value, origin_event=data)
+                profiles.validate_checkpoint(
+                    journal, value, origin_event=data, control_key=getattr(checkpoints, "key", None)
+                )
             elif value.get("epic_origins") or value.get("epic_origin"):
                 raise PolicyError("Derived checkpoint needs its installed template registry")
             store = Artifacts(folder / "artifacts")

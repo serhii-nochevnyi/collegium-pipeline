@@ -1,0 +1,64 @@
+{
+  "schema_version": "epic-target-resources/v1",
+  "resources": [
+    {
+      "root_id": "1e3b754e-4e44-496d-a979-cb904dba1807",
+      "name": "pipeline-epic-target-1e3b754e-v1",
+      "automation_id": "aut_297d4d865aeb4e3699fb1872487a8820",
+      "approved_digest": "6e4bae2c97c44a157449561caaa82c8f9a1a23e9146c52485a3c6069a39a5613",
+      "files_digest": "46c9faf225c374365501cc6e34fe9a5cfc0ada2fdd065c0e74af81807445f98e",
+      "provisioned": {
+        "project_id": "prj_9b04bbed49c94de99377ca21d628799f",
+        "target": {
+          "agent_id": null,
+          "agent_name": null,
+          "code": {
+            "access": null,
+            "connection": null,
+            "ref": null,
+            "repository": null,
+            "source": "files"
+          },
+          "command": "cd epic-target && python3 epic_target_entry.py",
+          "environment": "base",
+          "environment_ref": "custom",
+          "executor": "aranarium",
+          "kind": "script",
+          "mcp_servers": [],
+          "network_policy_id": null,
+          "repositories": [
+            {
+              "access": "contributor",
+              "connection": "ghc_platform_app",
+              "type": "github_repository",
+              "url": "https://github.com/serhii-nochevnyi/collegium-pipeline"
+            }
+          ],
+          "secrets": [
+            "project/PIPELINE_CONTROL_KEY"
+          ],
+          "size": "small",
+          "variables": []
+        },
+        "status": "paused",
+        "triggers": [
+          {
+            "cron": "0 0 1 1 *",
+            "event_type": null,
+            "filters": {},
+            "id": "trg_1796223637127000075_ecb4eff3bdce",
+            "kind": "schedule",
+            "next_run_at": null,
+            "timezone": "UTC"
+          }
+        ],
+        "limits": {
+          "attempt_seconds": 900,
+          "queue_depth": 10,
+          "state_bytes": 52428800
+        },
+        "notify": "none"
+      }
+    }
+  ]
+}

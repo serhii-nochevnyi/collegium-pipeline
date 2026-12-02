@@ -144,3 +144,109 @@ class ControlPlaneTests(unittest.TestCase):
         self.assertFalse(
             any(e["kind"] == "worker_completed" for e in f.journal.events(children[0][0]))
         )
+
+    def test_signed_refresh_channel_publishes_and_polls_only_its_exact_root(self):
+        from collegium_pipeline.control_plane import Channel
+        from collegium_pipeline.domain import digest
+
+        with tempfile.TemporaryDirectory() as folder:
+            root = str(uuid4())
+            owner, control = "aut_parent", "aut_control"
+            identity = {"automation_id": owner, "run_id": "run_parent", "attempt_id": "att_parent"}
+            key = "fixture-control-key"
+            files = {"control/entry.py": "reviewed control entry"}
+            binding = {"automation_id": control, "owner": owner, "files_digest": digest(files)}
+            event = {
+                "action": "epic",
+                "operation": "refresh-final-target",
+                "profile": "epic-template",
+                "run_id": root,
+                "hold_digest": "a" * 64,
+                "source_head": "b" * 40,
+                "target_head": "c" * 40,
+            }
+            native = {
+                "id": identity["run_id"],
+                "automation_id": owner,
+                "status": "running",
+                "started_by": {"kind": "person", "id": "usr_person"},
+                "attempts": [{"id": identity["attempt_id"], "n": 1, "status": "running"}],
+                "item": {
+                    "source": "manual",
+                    "event": {"type": "lap.automation.manual", "data": event},
+                },
+            }
+            scope = {"owner": owner, "project_id": "prj_fixture"}
+            responses, requests = {}, []
+
+            def request(method, path, payload=None):
+                requests.append((method, path))
+                if path == "/api/automations/" + owner + "/runs/" + identity["run_id"]:
+                    return native, {}
+                if method == "GET" and path == "/api/automations/" + control:
+                    return {
+                        "project_id": scope["project_id"],
+                        "status": "paused",
+                        "target": {
+                            "kind": "script",
+                            "command": "python3 control/entry.py",
+                            "secrets": ["project/PIPELINE_CONTROL_KEY"],
+                        },
+                    }, {}
+                if path.endswith("/code"):
+                    return {"current": {"files": files}}, {}
+                if method == "POST":
+                    result = handle(
+                        payload["data"],
+                        Path(folder),
+                        scope,
+                        key,
+                        http,
+                        {
+                            "automation_id": control,
+                            "run_id": "run_result",
+                            "attempt_id": "att_result",
+                        },
+                    )
+                    responses.update(
+                        status="succeeded",
+                        output_cut=False,
+                        output_tail=json.dumps({**result, "mac": mac(result, key)}),
+                    )
+                    return {"run": {"id": "run_result"}}, {}
+                if path.endswith("/runs/run_result"):
+                    return responses, {}
+                raise AssertionError((method, path))
+
+            http = Mock()
+            http.request.side_effect = request
+            channel = Channel(
+                binding,
+                {
+                    "server": "https://agentic-platform.infrateam-dev.xyz",
+                    "project_id": scope["project_id"],
+                },
+                http,
+                key,
+                identity,
+            )
+            channel.snapshotter = lambda: {
+                "run_id": root,
+                "state": "waiting_final_target_refresh",
+                "workers": [],
+            }
+            self.assertIsNone(channel.exchange(None, root))
+            path = Path(folder) / (root + ".json")
+            value = json.loads(path.read_text())
+            value["mode"] = "drain"
+            path.write_text(json.dumps(value))
+            self.assertEqual(channel.exchange(None, root), "drain")
+            self.assertTrue(
+                any(
+                    method == "GET" and path.endswith("/runs/run_result")
+                    for method, path in requests
+                )
+            )
+            native["item"]["event"]["data"]["run_id"] = str(uuid4())
+            with self.assertRaisesRegex(PolicyError, "manual start"):
+                channel.exchange(None, root)

@@ -112,11 +112,34 @@ def handle(event, directory, scope, key, http, identity):
         )
         attempts = native.get("attempts", [])
         data = native.get("item", {}).get("event", {}).get("data", {})
+        refresh = (
+            data.get("action") == "epic"
+            and data.get("profile") == "epic-template"
+            and data.get("operation") == "refresh-final-target"
+            and data.get("run_id") == root
+            and set(data)
+            == {
+                "action",
+                "operation",
+                "profile",
+                "run_id",
+                "hold_digest",
+                "source_head",
+                "target_head",
+            }
+        )
+        if refresh:
+            from .epic_integration_contract import sha
+
+            sha(data["hold_digest"], 64)
+            sha(data["source_head"])
+            sha(data["target_head"])
         if (
             len(attempts) not in {1, 2}
             or data.get("action") not in {"ticket", "mcp-pilot", "epic"}
             or not (
-                data.get("operation") in {"start", "start-jira", "review-findings"}
+                refresh
+                or data.get("operation") in {"start", "start-jira", "review-findings"}
                 or data.get("action") == "epic"
                 and data.get("profile") in {"epic-execution", "epic-native", "epic-template"}
                 and data.get("operation") == "resume"

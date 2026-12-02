@@ -22,9 +22,21 @@ from .store import Journal
 
 
 def summary(result):
-    return {k: v for k, v in result.items() if k not in {"graph", "validation", "review"}} | {
-        "dependencies": {n["key"]: n["depends_on"] for n in result["graph"]["tickets"]}
-    }
+    value = {
+        k: v
+        for k, v in result.items()
+        if k not in {"graph", "validation", "review", "target_revision"}
+    } | {"dependencies": {n["key"]: n["depends_on"] for n in result["graph"]["tickets"]}}
+    if "target_revision" in result:
+        revision = result["target_revision"]["body"]
+        value["target_revision"] = {
+            "action_id": revision["action_id"],
+            "head": revision["result"]["sha"],
+            "base": result["base"],
+            "previous_head": revision["previous"]["integration_head"],
+            "admission_target": revision["admission"]["target_head"],
+        }
+    return value
 
 
 def read_status(state, config, root):
@@ -96,6 +108,7 @@ def dispatch(
     final_policy=None,
     state_config_path=None,
     template_catalog=None,
+    target_registry=None,
 ):
     guard = {}
     try:
@@ -113,6 +126,7 @@ def dispatch(
             final_policy,
             state_config_path,
             template_catalog,
+            target_registry,
         )
     finally:
         if not guard.get("fenced") and event.get("operation") not in {
@@ -149,6 +163,7 @@ def _dispatch(
     final_policy=None,
     state_config_path=None,
     template_catalog=None,
+    target_registry=None,
 ):
     operation = event.get("operation")
     templated = event.get("profile") == "epic-template"
@@ -169,11 +184,17 @@ def _dispatch(
             "cancel",
             "drain",
             "final-pr",
+            "preview-final-target",
+            "refresh-final-target",
         }:
             raise PolicyError("This template intake requires explicit canonical source wiring")
         config = template_catalog.preflight_profile()
     elif template_catalog is not None:
         raise PolicyError("Template routing cannot change a literal delivery profile")
+    if operation in {"preview-final-target", "refresh-final-target"} and (
+        not templated or target_registry is None
+    ):
+        raise PolicyError("Target refresh requires its separately installed template capability")
     fields = {
         "preflight": {"action", "operation"},
         "catalog-jira": {"action", "operation"},
@@ -193,6 +214,15 @@ def _dispatch(
         "drain": {"action", "operation", "run_id"},
         "pause": {"action", "operation", "run_id"},
         "resume": {"action", "operation", "run_id"},
+        "preview-final-target": {"action", "operation", "run_id"},
+        "refresh-final-target": {
+            "action",
+            "operation",
+            "run_id",
+            "hold_digest",
+            "source_head",
+            "target_head",
+        },
     }
     if (
         operation not in fields
@@ -212,6 +242,7 @@ def _dispatch(
         "start",
         "start-jira",
         "resume",
+        "refresh-final-target",
     }
     if operation in {"start", "start-jira"} and not driving:
         raise PolicyError("Long epic start requires its installed execution profile")
@@ -377,9 +408,11 @@ def _dispatch(
                         final_policy=final_policy,
                         native_identity=identity,
                         control_key=key,
+                        target_registry=target_registry,
                     )
 
                 admitted = None
+                long_control = None
                 if templated and operation in {"prepare", "start", "import-jira", "start-jira"}:
                     after = journal.connection.execute(
                         "SELECT COALESCE(MAX(sequence),0) FROM events"
@@ -464,6 +497,13 @@ def _dispatch(
                 journal.before_effect = WriteAhead(
                     execution, journal, state / "artifacts", store, identity, profiles=profiles
                 ).save
+                if operation == "preview-final-target":
+                    from .decision_handoff import person_run
+
+                    person_run(http, identity, event)
+                    result = target_registry.preview(engine, event["run_id"])
+                    print("COLLEGIUM_EPIC_RESULT=" + json.dumps(result))
+                    return 0
                 if operation in {"cancel", "drain"}:
                     from .decision_handoff import person_run
                     from .shutdown import run as shutdown
@@ -493,7 +533,11 @@ def _dispatch(
                         from .epic_profile import publication_policy
 
                         policy = publication_policy(
-                            execution, event["run_id"], engine.load(event["run_id"])
+                            execution,
+                            event["run_id"],
+                            engine.load(event["run_id"]),
+                            journal=journal,
+                            control_key=key,
                         )
                     if not policy or event.get("profile") not in {
                         "working",
@@ -504,8 +548,18 @@ def _dispatch(
                         raise PolicyError("Final PR requires its installed working policy")
                     person_run(http, identity, event)
                     result = publish(engine, event["run_id"], policy)
+                    journal.checkpoint({"kind": "tick", "run_id": event["run_id"]})
                     print("COLLEGIUM_EPIC_RESULT=" + json.dumps(summary(result)))
-                    return 0
+                    return (
+                        2
+                        if result["state"]
+                        in {
+                            "waiting_final_target_refresh",
+                            "closing_integration_probe",
+                            "waiting_integration_probe",
+                        }
+                        else 0
+                    )
                 if operation in {"export-preview", "export-jira", "reconcile-jira"}:
                     from .jira_export import dispatch
 
@@ -544,6 +598,61 @@ def _dispatch(
                         "SELECT COALESCE(MAX(sequence),0) FROM events"
                     ).fetchone()[0]
                     result = admitted if admitted is not None else engine.admit(graph)
+                elif operation == "refresh-final-target":
+                    target_registry.authorize(engine, event["run_id"], event)
+                    from .control_plane import channel
+                    from .epic_drive import snapshot
+
+                    if state_config_path is None:
+                        raise PolicyError("Target refresh requires its independent control channel")
+                    long_control = channel(state_config_path, execution, http, key, identity)
+                    if long_control is None:
+                        raise PolicyError("Target refresh requires its installed control binding")
+                    long_control.scope()
+                    long_control.snapshotter = lambda: snapshot(engine, event["run_id"])
+                    mode = long_control.exchange(journal, event["run_id"])
+                    if mode in {"cancel", "drain"}:
+                        from .shutdown import run as shutdown
+
+                        journal.record(
+                            event["run_id"],
+                            "epic_target_control_stop",
+                            {
+                                "event": event,
+                                "identity": identity,
+                                "mode": mode,
+                                "control": dict(long_control.binding),
+                            },
+                        )
+
+                        after = journal.connection.execute(
+                            "SELECT COALESCE(MAX(sequence),0) FROM events"
+                        ).fetchone()[0]
+                        shutdown(
+                            journal,
+                            execution,
+                            http,
+                            state / "artifacts",
+                            event["run_id"],
+                            mode,
+                            engine=engine,
+                        )
+                        result = {"run_id": event["run_id"], **engine.load(event["run_id"])}
+                    else:
+                        scratch = NativeGithubApp(execution, http, journal, event["run_id"])
+                        reconcile_existing(
+                            execution,
+                            journal,
+                            http,
+                            scratch,
+                            profiles=profiles,
+                            control_key=key,
+                            artifacts=state / "artifacts",
+                        )
+                        after = journal.connection.execute(
+                            "SELECT COALESCE(MAX(sequence),0) FROM events"
+                        ).fetchone()[0]
+                        result = target_registry.refresh(engine, event["run_id"], event)
                 elif operation == "pause":
                     # An adopted journal can always stop new epic work. Unknown worker
                     # and broker effects stay recorded for recovery before execution resumes.
@@ -588,9 +697,12 @@ def _dispatch(
                         engine,
                         result["run_id"],
                         native_run=identity["run_id"],
-                        control=channel(state_config_path, execution, http, key, identity)
-                        if state_config_path
-                        else None,
+                        control=long_control
+                        or (
+                            channel(state_config_path, execution, http, key, identity)
+                            if state_config_path
+                            else None
+                        ),
                     )
                 # Admission/pauses are durable too, even though they dispatch nothing.
                 journal.checkpoint({"kind": "tick", "run_id": result["run_id"]})
@@ -608,7 +720,9 @@ def _dispatch(
                 )
                 return (
                     2
-                    if driving and result["state"] in {"blocked", "failed", "blocked_children"}
+                    if driving
+                    and result["state"]
+                    in {"blocked", "failed", "blocked_children", "waiting_final_target_refresh"}
                     else 0
                 )
             except Exception as exc:

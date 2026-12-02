@@ -80,6 +80,30 @@ def event_for(command, lane, *, payload=None, root=None, jira=None, profile=None
             event.update(payload)
         elif payload is not None:
             raise PolicyError("Export preview accepts no payload")
+    elif command in {"preview-final-target", "refresh-final-target"}:
+        if lane != "epic" or profile != "epic-template" or not root or jira or source_id:
+            raise PolicyError("Target refresh needs only its existing installed template epic")
+        event = {"action": "epic", "operation": command, "profile": profile, "run_id": root}
+        if command == "preview-final-target":
+            if payload is not None:
+                raise PolicyError("Target preview accepts no caller-supplied policy")
+        else:
+            if isinstance(payload, dict) and payload.get("status") == "succeeded":
+                payload = payload.get("result")
+            if isinstance(payload, dict) and "event" in payload:
+                payload = payload["event"]
+            if (
+                not isinstance(payload, dict)
+                or set(payload) != set(event) | {"hold_digest", "source_head", "target_head"}
+                or any(payload[k] != v for k, v in event.items())
+            ):
+                raise PolicyError("Target refresh input must be its exact succeeded preview event")
+            from .epic_integration_contract import sha
+
+            sha(payload["hold_digest"], 64)
+            sha(payload["source_head"])
+            sha(payload["target_head"])
+            event = dict(payload)
     elif command == "final-pr":
         if (
             lane != "epic"
@@ -235,6 +259,34 @@ def summarize(record):
         ),
         "quality": {stage: _quality(quality.get(stage), result) for stage in QUALITY_STAGES},
         "progress": _progress(record.get("progress")),
+        **(
+            {
+                "finalization_hold": {
+                    key: copy.deepcopy(result["finalization_hold"].get(key))
+                    for key in (
+                        "code",
+                        "state",
+                        "superseded_by",
+                        "expected_target",
+                        "observed_target",
+                        "source_head",
+                        "required_action",
+                    )
+                }
+            }
+            if isinstance(result.get("finalization_hold"), dict)
+            else {}
+        ),
+        **(
+            {
+                "observation_window": {
+                    key: copy.deepcopy(result["observation_window"].get(key))
+                    for key in ("state", "native_run", "deadline", "required_action")
+                }
+            }
+            if isinstance(result.get("observation_window"), dict)
+            else {}
+        ),
     }
 
 
@@ -417,6 +469,8 @@ def main(argv=None):
             "pause",
             "resume",
             "refresh-base",
+            "preview-final-target",
+            "refresh-final-target",
             "cancel",
             "drain",
             "observe",

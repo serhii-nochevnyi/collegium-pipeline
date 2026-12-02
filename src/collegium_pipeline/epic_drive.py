@@ -4,6 +4,7 @@ import json
 import time
 
 from .domain import PolicyError
+from .store import CheckpointError
 
 TERMINAL = {"ready_for_acceptance", "failed", "blocked", "cancelled", "drained"}
 
@@ -66,6 +67,10 @@ def snapshot(engine, root):
         "delivered": False,
         "final_pr": doc.get("final_pr", {}).get("pr"),
         "evidence_is_snapshot": True,
+        **(
+            {"observation_window": doc["observation_window"]} if "observation_window" in doc else {}
+        ),
+        **({"finalization_hold": doc["finalization_hold"]} if "finalization_hold" in doc else {}),
     }
 
 
@@ -105,7 +110,47 @@ def boundary(engine, root):
     return False
 
 
+class _WindowExpired(Exception):
+    """The observation owner cannot start another external workflow effect."""
+
+
 def drive(engine, root, *, control, native_run, pause=time.sleep, clock=time.monotonic):
+    journal = engine.journal
+    previous_hook = journal.before_effect
+    fence = {"until": None, "settling": False}
+
+    def check(operation):
+        if (
+            operation["kind"] != "tick"
+            and fence["until"] is not None
+            and not fence["settling"]
+            and clock() >= fence["until"]
+        ):
+            raise _WindowExpired()
+
+    def before_effect(operation):
+        check(operation)
+        if previous_hook is not None:
+            previous_hook(operation)
+        # A durable checkpoint can itself consume the remaining window.
+        check(operation)
+
+    journal.before_effect = before_effect
+    try:
+        return _drive(
+            engine,
+            root,
+            control=control,
+            native_run=native_run,
+            pause=pause,
+            clock=clock,
+            fence=fence,
+        )
+    finally:
+        journal.before_effect = previous_hook
+
+
+def _drive(engine, root, *, control, native_run, pause, clock, fence):
     if control is None:
         raise PolicyError("Long epic start requires its independent control channel")
     journal = engine.journal
@@ -124,6 +169,16 @@ def drive(engine, root, *, control, native_run, pause=time.sleep, clock=time.mon
             # unfinished child deadlines; same-run restarts reuse the existing event.
             doc = engine.load(root)
             if not terminal(engine, doc):
+                if (
+                    doc.get("observation_window", {}).get("state") == "exhausted"
+                    and not doc["paused"]
+                ):
+                    doc["observation_window"] = {
+                        "state": "active",
+                        "native_run": native_run,
+                        "deadline": starts[0] + engine.config.get("max_delivery_seconds", 3600),
+                    }
+                    engine.save(root, doc)
                 for node in doc["nodes"].values():
                     child = node["run_id"]
                     delivery = engine.driver(child)._load(child)
@@ -140,13 +195,12 @@ def drive(engine, root, *, control, native_run, pause=time.sleep, clock=time.mon
                     )
     remaining = engine.config.get("max_delivery_seconds", 3600) - (time.time() - starts[0])
     until = clock() + remaining
+    fence["until"] = until
     control.snapshotter = lambda: snapshot(engine, root)
     previous = None
     visited = False
     while True:
-        if clock() >= until + 120:
-            journal.checkpoint({"kind": "tick", "run_id": root})
-            raise PolicyError("Native epic settlement deadline exceeded; inspect the original run")
+        window_exhausted = False
         journal.checkpoint({"kind": "tick", "run_id": root})
         mode = control.exchange(journal, root)
         from .shutdown import requested
@@ -154,20 +208,33 @@ def drive(engine, root, *, control, native_run, pause=time.sleep, clock=time.mon
 
         local = requested(journal, root)
         if mode or local:
-            settled = shutdown(
-                journal,
-                engine.config,
-                engine.http,
-                engine.artifacts.directory,
-                root,
-                "cancel" if mode == "cancel" or local and local["mode"] == "cancel" else "drain",
-                engine=engine,
-            )
+            fence["settling"] = True
+            try:
+                settled = shutdown(
+                    journal,
+                    engine.config,
+                    engine.http,
+                    engine.artifacts.directory,
+                    root,
+                    "cancel"
+                    if mode == "cancel" or local and local["mode"] == "cancel"
+                    else "drain",
+                    engine=engine,
+                )
+            finally:
+                fence["settling"] = False
             if settled["state"] in TERMINAL:
                 latest = control.exchange(journal, root)
                 if latest == "cancel" and settled["mode"] != "cancel":
                     continue
                 return {"run_id": root, **engine.load(root)}
+            if clock() >= until + 120:
+                # This bound settles an actual person's shutdown, not ordinary
+                # window expiry or an executor returning after a slow tick.
+                journal.checkpoint({"kind": "tick", "run_id": root})
+                raise PolicyError(
+                    "Native epic settlement deadline exceeded; inspect the original run"
+                )
         elif (
             terminal(engine, engine.load(root))
             or engine.load(root)["paused"]
@@ -178,20 +245,30 @@ def drive(engine, root, *, control, native_run, pause=time.sleep, clock=time.mon
                 continue  # Re-enter the durable mailbox before releasing the native owner.
             return {"run_id": root, **engine.load(root)}
         elif clock() >= until:
-            doc = engine.load(root)
-            doc.update(state="blocked", reason="Native epic start deadline exceeded")
-            engine.save(root, doc)
-            shutdown(
-                journal,
-                engine.config,
-                engine.http,
-                engine.artifacts.directory,
-                root,
-                "cancel",
-                engine=engine,
-            )
+            # Observation time is not a request to discard already admitted work.
+            # Preserve active claims and effects for a later authenticated resume;
+            # only an explicit cancel/drain takes the irreversible shutdown path.
+            with journal.transaction():
+                engine.pause(root, True)
+                doc = engine.load(root)
+                window = {
+                    "state": "exhausted",
+                    "native_run": native_run,
+                    "deadline": starts[0] + engine.config.get("max_delivery_seconds", 3600),
+                    "required_action": "resume",
+                }
+                doc.update(state="paused", observation_window=window)
+                journal.record(root, "epic_window_exhausted", window)
+                engine.save(root, doc)
+            window_exhausted = True
         else:
-            engine.step(root)
+            try:
+                engine.step(root)
+            except CheckpointError as exc:
+                if not isinstance(exc.__cause__, _WindowExpired):
+                    raise
+                # The intent remains proven unstarted. The next loop publishes
+                # the paused graph before returning its resumable checkpoint.
             visited = True
         journal.checkpoint({"kind": "tick", "run_id": root})
         current = snapshot(engine, root)
@@ -199,5 +276,9 @@ def drive(engine, root, *, control, native_run, pause=time.sleep, clock=time.mon
         if progress != previous:
             print("COLLEGIUM_DELIVERY_PROGRESS=" + json.dumps(progress), flush=True)
             previous = progress
+        if window_exhausted:
+            if control.exchange(journal, root):
+                continue  # A person's cancel/drain still owns the final boundary.
+            return {"run_id": root, **engine.load(root)}
         # Re-enter the mailbox before terminal acceptance or another stage.
         pause(5)

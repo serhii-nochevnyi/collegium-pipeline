@@ -13,6 +13,68 @@ from collegium_pipeline.store import Journal
 
 
 class AutomaticRecoveryTests(unittest.TestCase):
+    def test_installed_supervisor_recovers_template_start_without_replacing_native_identity(self):
+        root = Path(__file__).resolve().parents[1]
+        installed = root / ".github/lap/collegium-pipeline-dev/controller/supervisor.py"
+        self.assertEqual(
+            installed.read_bytes(), (root / "scripts/start_supervisor.py").read_bytes()
+        )
+        module = runpy.run_path(str(installed))
+        with tempfile.TemporaryDirectory() as directory:
+            base = Path(directory)
+            job = base / "event.json"
+            job.write_text(
+                json.dumps(
+                    {"data": {"action": "epic", "profile": "epic-template", "operation": "start"}}
+                )
+            )
+            state = base / "collegium-pipeline"
+            state.mkdir()
+            journal = state / "journal.sqlite3"
+            journal.write_text("retained candidate and effect ledger")
+            identity = {
+                "automation_id": "aut_owner",
+                "run_id": "run_template",
+                "attempt_id": "att_template",
+            }
+            environ = {
+                "ARANARIUM_STATE_DIR": str(base),
+                "PIPELINE_CONTROL_KEY": "test-key",
+                **{"LAP_" + k.upper(): v for k, v in identity.items()},
+            }
+            launches = []
+
+            def launch(argv, env):
+                self.assertEqual(argv[1:], ["controller/entry.py"])
+                launches.append(dict(env))
+                return SimpleNamespace(wait=lambda: 75 if len(launches) == 1 else 0)
+
+            actual = Path
+            with (
+                patch.dict(
+                    module["main"].__globals__,
+                    {"Path": lambda value: actual(job if value == "/job/event.json" else value)},
+                ),
+                patch("signal.signal"),
+            ):
+                delays = []
+                self.assertEqual(
+                    module["main"]("controller/entry.py", environ, launch, delays.append), 0
+                )
+            self.assertEqual(delays, [5])
+            self.assertEqual(len(launches), 2)
+            self.assertEqual(journal.read_text(), "retained candidate and effect ledger")
+            for launch_env in launches:
+                self.assertTrue(
+                    all(launch_env["LAP_" + k.upper()] == v for k, v in identity.items())
+                )
+            witness_path = state / "automatic-restart.json"
+            self.assertEqual(launches[1]["PIPELINE_AUTOMATIC_RECOVERY"], str(witness_path))
+            witness = json.loads(witness_path.read_text())
+            signature = witness.pop("mac")
+            self.assertEqual(signature, mac(witness, "test-key"))
+            self.assertEqual(witness, {**identity, "generation": 1, "exit_code": 75})
+
     def test_supervisor_restarts_exited_child_and_discards_only_signed_fixture_cache(self):
         module = runpy.run_path(
             str(Path(__file__).resolve().parents[1] / "scripts/start_supervisor.py")

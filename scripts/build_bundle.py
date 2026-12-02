@@ -192,6 +192,7 @@ def build(config_path, integrations_path, output=None, *, profiles_dir=None):
     local_only = {
         "epic_namespace_cache.py",
         "namespace_package.py",
+        "target_package.py",
         "controller.py",
         "doctor.py",
         "operator.py",
@@ -631,6 +632,31 @@ def build(config_path, integrations_path, output=None, *, profiles_dir=None):
                 raise PolicyError("Investigation and template decision validation policy differ")
         write("controller/epic-templates.json", template_path.read_text())
         script_files.append("controller/epic-templates.json")
+    target_registry = None
+    target_path = profiles / "target-revisions.json"
+    if target_path.exists():
+        from collegium_pipeline.target_registry import Registry as TargetRegistry
+
+        target_registry = TargetRegistry(json.loads(target_path.read_text()))
+        if registered is None or any(
+            entry["policy"]["origin_digest"] not in registered.templates
+            for entry in target_registry.entries.values()
+        ):
+            raise PolicyError("Target capability requires its original installed template")
+        from collegium_pipeline.config import config_digest
+
+        if any(
+            config_digest(
+                registered.templates[entry["policy"]["origin_digest"]].profile(root, execution=True)
+            )
+            != entry["policy"]["config_digest"]
+            for root, entry in target_registry.entries.items()
+        ):
+            raise PolicyError(
+                "Target capability differs from its original derived admission profile"
+            )
+        write("controller/target-revisions.json", target_path.read_text())
+        script_files.append("controller/target-revisions.json")
     from collegium_pipeline.profile_bundle import FILE as PROFILES_FILE
     from collegium_pipeline.profile_bundle import NAMES, pack
 
@@ -1262,6 +1288,36 @@ def build(config_path, integrations_path, output=None, *, profiles_dir=None):
             claims,
             write,
             retained_profiles=[t.profile(VALIDATION_ROOT) for t in registered.templates.values()],
+        )
+    target_resources_path = profiles / "target-resources.json"
+    if target_resources_path.exists() != (target_registry is not None):
+        raise PolicyError(
+            "Target registry and exact bundle-managed helper receipt must be installed together"
+        )
+    if target_registry is not None:
+        from collegium_pipeline.target_package import add_to_bundle as add_target
+
+        literal_root, literal = next(iter(target_registry.entries.items()))
+        selected_profile = registered.templates[literal["policy"]["origin_digest"]].profile(
+            literal_root, execution=True
+        )
+        if any(
+            selected_profile[k] != settings[k]
+            for k in ("server", "project_id", "repository", "repository_id")
+        ):
+            raise PolicyError("Target resource must remain in this installation project/repository")
+        add_target(
+            ROOT,
+            selected_profile,
+            target_registry,
+            json.loads(target_resources_path.read_text()),
+            manifest,
+            claims,
+            write,
+            retained_profiles=[
+                template.profile(VALIDATION_ROOT, execution=True)
+                for template in registered.templates.values()
+            ],
         )
     data("lap.yaml", manifest)
     data("claims.json", claims)

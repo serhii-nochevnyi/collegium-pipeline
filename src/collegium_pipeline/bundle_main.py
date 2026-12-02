@@ -268,6 +268,7 @@ def main(event, root, environ, http, hooks):
         )
     if action == "epic":
         from collegium_pipeline.epic_cloud import dispatch
+        from collegium_pipeline.target_registry import Registry as TargetRegistry
         from collegium_pipeline.transport import JsonHttp
 
         key = environ.get("PIPELINE_CONTROL_KEY")
@@ -282,6 +283,10 @@ def main(event, root, environ, http, hooks):
             profiles=profiles,
             state_config_path=root / "control-plane.json",
             template_catalog=template_catalog if event.get("profile") == "epic-template" else None,
+            target_registry=TargetRegistry(json.loads((root / "target-revisions.json").read_text()))
+            if event.get("profile") == "epic-template"
+            and (root / "target-revisions.json").is_file()
+            else None,
             final_policy=json.loads((root / "epic-final-pr.json").read_text())
             if (root / "epic-final-pr.json").exists()
             else None,

@@ -139,6 +139,74 @@ class FinalEpicTests(unittest.TestCase):
         ):
             self.assertEqual(self.publish()["state"], "waiting_final_pr_ci")
 
+    def test_native_manual_publication_requires_owned_probe_ci_and_never_checkpoints_ready_open(
+        self,
+    ):
+        from collegium_pipeline.config import config_digest
+
+        self.engine.config["epic_delivery"] = {"schema_version": "epic-delivery/v2"}
+        pin = config_digest(self.engine.config)
+        self.engine.journal.connection.execute(
+            "UPDATE runs SET config_digest=? WHERE id=?", (pin, self.root)
+        )
+        doc = self.engine.load(self.root)
+        for stage in ("validation", "review"):
+            doc[stage]["revision"]["config_digest"] = pin
+        doc["ci_probe"] = {"state": "open", "pr": {"number": 12, "node_id": "PR_probe"}}
+        self.engine.save(self.root, doc)
+        actions = self.engine.native_actions = Mock()
+        actions.combined_evidence.return_value = ([], [])
+        snapshots = []
+        self.engine.journal.before_effect = lambda operation: snapshots.append(
+            (self.engine.load(self.root)["state"], self.engine.load(self.root)["ci_probe"]["state"])
+        )
+        self.runs = [
+            {
+                "head_sha": self.head,
+                "event": "pull_request",
+                "check_suite_id": 77,
+                "pull_requests": [{"number": 99}],
+            }
+        ]
+        with (
+            patch("collegium_pipeline.epic_profile.publication_policy", return_value=self.policy),
+            patch("collegium_pipeline.jira_epics.read_graph", return_value=doc["graph"]),
+        ):
+            with self.assertRaisesRegex(PolicyError, "not currently green"):
+                self.publish()  # Generic and final PR checks are green, owned graph suite absent.
+            self.assertEqual(self.writes, [])
+            actions.combined_evidence.assert_called_with(self.engine, self.head)
+            actions.combined_evidence.return_value = (self.checks, [])
+            result = self.publish()
+        self.assertEqual(result["state"], "closing_integration_probe")
+        self.assertEqual(result["final_pr"]["ci"]["state"], "green")
+        self.assertNotIn(("ready_for_acceptance", "open"), snapshots)
+        doc = self.engine.load(self.root)
+        doc["ci_probe"]["state"] = "closed"
+        doc["state"] = "ready_for_acceptance"
+        self.engine.save(self.root, doc)
+        writes = list(self.writes)
+        actions.reset_mock()
+        with (
+            patch("collegium_pipeline.epic_profile.publication_policy", return_value=self.policy),
+            patch("collegium_pipeline.jira_epics.read_graph", return_value=doc["graph"]),
+        ):
+            repeated = self.publish()
+        self.assertEqual(repeated["state"], "ready_for_acceptance")
+        self.assertEqual(repeated["final_pr"]["pr"], result["final_pr"]["pr"])
+        self.assertEqual(self.writes, writes)
+        actions.current_probe.assert_called_once_with(self.engine, self.head, allow_closed=True)
+        actions.combined_evidence.assert_not_called()
+        with (
+            patch("collegium_pipeline.epic_profile.publication_policy", return_value=self.policy),
+            patch("collegium_pipeline.jira_epics.read_graph", return_value=doc["graph"]),
+        ):
+            saved_runs, self.runs = self.runs, []
+            self.assertEqual(self.publish()["state"], "waiting_final_pr_ci")
+            self.runs = saved_runs
+            self.assertEqual(self.publish()["state"], "ready_for_acceptance")
+        self.assertEqual(self.writes, writes)
+
     def test_final_publication_refetches_configured_jira_acceptance(self):
         self.engine.config["epic"]["jira"] = {"cloud_id": "site"}
         # The fixture is already admitted; keep its frozen configuration consistent.

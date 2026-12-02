@@ -1,0 +1,62 @@
+{
+  "schema_version": "epic-target-registry/v1",
+  "entries": [
+    {
+      "policy": {
+        "schema_version": "epic-target-policy/v1",
+        "server": "https://agentic-platform.infrateam-dev.xyz",
+        "project_id": "prj_9b04bbed49c94de99377ca21d628799f",
+        "repository": "serhii-nochevnyi/collegium-pipeline",
+        "repository_id": 1474663859,
+        "owner": "aut_cd5c949c35584609b8b286ef01da9946",
+        "root_id": "1e3b754e-4e44-496d-a979-cb904dba1807",
+        "integration_branch": "collegium-integration/1e3b754e-4e44-496d-a979-cb904dba1807",
+        "final_branch": "main",
+        "origin_digest": "57a1b264e67371f74c9a12b5b05cdde7597b5554d895f59ecaa1f9cb68b5a561",
+        "config_digest": "4af0d6fff82d80ec58e125f03bc887aa72be7a3723d84895f248d5f197482823",
+        "graph_digest": "ac9050f7833f34218ac0bf1eda84b2fa39311751fe6435ee07161d6150702233",
+        "bootstrap_digest": "cbb856c4be451021c97cda02a92f4b1bc72d2cf3e2f45fe608046d7b92c3d4d0",
+        "admission_target": "8e7504e403d98cda5bd99b3d08b223cae9cffe13",
+        "children": {
+          "A": "e2fbdc1e-f1b8-4b85-ad25-e46fabba89be",
+          "B": "dda46515-8cba-4db8-a218-ee91063211e7",
+          "C": "84bb239f-be7d-4bb8-a511-5a6cff6ba972"
+        },
+        "allowed_paths": [
+          "src/collegium_pipeline/_namespace_service_parallel_first_a.py",
+          "src/collegium_pipeline/_namespace_service_parallel_first_b.py",
+          "tests/test_namespace_service_parallel_first.py"
+        ],
+        "original_helpers": [
+          "aut_1b817f448f1548b88fa6f100614b3885",
+          "aut_7c17eeb4004e447cb30ec35d136d29d6",
+          "aut_a006be23bf394c98b9cca5e25c285091"
+        ],
+        "original_helper_pins": {
+          "aut_7c17eeb4004e447cb30ec35d136d29d6": "e0c8f0f46d9afb135e1bf4f61bce86aa4708c808cf10e671e4c9069c0b9b8908",
+          "aut_1b817f448f1548b88fa6f100614b3885": "60805a955aa947d7216f2de5ba0a25f844b8bc45f48f205a57e7deea55e4b641",
+          "aut_a006be23bf394c98b9cca5e25c285091": "0e8de0fb096fe791dc89501831ab1d38fa0c88b9b23ae372bc843d29f5b72cff"
+        }
+      },
+      "probe_policy": {
+        "schema_version": "epic-target-probe-policy/v1",
+        "target_policy_digest": "b18b455d6c5b33eee85e7266ff466ac4b1a417cc9feb1208f362d5eb6cb55c0a",
+        "probe": {
+          "node_id": "PR_kwDOV-WVs88AAAABTfQt0w",
+          "number": 56
+        },
+        "creation_digest": "b80da46f50eede73c32c49e0678917989143125a468b47c70d8e21f085f7a9fc",
+        "required_checks": [
+          {
+            "name": "quality",
+            "app_slug": "github-actions"
+          }
+        ]
+      },
+      "binding": {
+        "automation_id": "aut_297d4d865aeb4e3699fb1872487a8820",
+        "approved_digest": "6e4bae2c97c44a157449561caaa82c8f9a1a23e9146c52485a3c6069a39a5613"
+      }
+    }
+  ]
+}

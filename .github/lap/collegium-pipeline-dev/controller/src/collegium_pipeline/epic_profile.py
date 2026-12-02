@@ -171,7 +171,7 @@ def integration_policy(config):
     }
 
 
-def publication_policy(config, root, doc):
+def publication_policy(config, root, doc, *, journal=None, control_key=None):
     spec = configured(config)
     binding = doc.get("epic_publication") or {}
     if (
@@ -183,13 +183,16 @@ def publication_policy(config, root, doc):
         or not re.fullmatch(r"[a-f0-9]{40}", binding["target_head"])
     ):
         raise PolicyError("Final epic target differs from frozen admission")
+    from .target_state import validated
+
+    revision = validated(config, journal, root, doc, control_key)
     return {
         "epic_id": root,
         "repository": config["repository"],
         "base_branch": spec["final_branch"],
         "source_branch": spec["integration_branch"],
         "head": doc["integration_head"],
-        "target_head": binding["target_head"],
+        "target_head": revision["base"] if revision else binding["target_head"],
         "allowed_paths": config["allowed_paths"],
         "native_broker": spec["final_broker"],
     }
@@ -216,7 +219,7 @@ def recovery_base_compatible(left, right):
     )
 
 
-def reconcile_publication(config, journal, github, operation, *, http=None):
+def reconcile_publication(config, journal, github, operation, *, http=None, control_key=None):
     """Recover a final branch/PR using the frozen epic target, never mutate."""
     from .broker import PRBroker
 
@@ -227,7 +230,9 @@ def reconcile_publication(config, journal, github, operation, *, http=None):
         raise PolicyError("Recovery final epic document is missing")
     doc = json.loads(row[0])
     final = doc.get("final_pr") or {}
-    policy = publication_policy(config, operation["run_id"], doc)
+    policy = publication_policy(
+        config, operation["run_id"], doc, journal=journal, control_key=control_key
+    )
     if (
         final.get("policy_digest") != digest(policy)
         or final.get("head") != policy["head"]

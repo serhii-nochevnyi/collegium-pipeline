@@ -134,6 +134,7 @@ class Epics:
         final_policy=None,
         native_identity=None,
         control_key=None,
+        target_registry=None,
     ):
         self.config, self.journal, self.github_factory, self.http = (
             config,
@@ -145,6 +146,7 @@ class Epics:
         self.clock = clock
         self.final_policy = final_policy
         self.native_actions = None
+        self.target_registry = target_registry
         self.native_identity, self.control_key = native_identity, control_key
         self.capacity = Capacity(journal, config)
         journal.connection.execute(
@@ -475,13 +477,53 @@ class Epics:
             return self.save(root, doc)
         if self.native_actions:
             doc = self.native_actions.synchronize(self)
+        if "target_revision" in doc:
+            from .epic_final_pr import hold_changed_target
+            from .epic_integration import ProbeProjectionPending
+            from .target_state import validated
+
+            revision = validated(self.config, self.journal, root, doc, self.control_key)
+            github.scope()
+            head = github.ref(self.config["base_branch"])
+            if head != revision["head"] or expected_base is not None and head != expected_base:
+                raise PolicyError("Adopted integration ref changed; reconcile before new work")
+            held = hold_changed_target(self, root, doc, github, head)
+            if held is not None:
+                return held
+            if doc.get("ci_probe", {}).get("state") == "closed" and doc.get("final_pr", {}).get(
+                "pr"
+            ):
+                from .epic_final_pr import publish
+                from .epic_profile import publication_policy
+
+                policy = publication_policy(
+                    self.config, root, doc, journal=self.journal, control_key=self.control_key
+                )
+                return publish(self, root, policy)
+            if not all(n["state"] == "merged" and n.get("merged") for n in doc["nodes"].values()):
+                raise PolicyError(
+                    "Adopted target requires its original accepted children; no child redispatch"
+                )
+            try:
+                self.native_actions.probe(self)
+            except ProbeProjectionPending as exc:
+                doc.update(state="waiting_integration_probe", reason=str(exc))
+                return self.save(root, doc)
+            # The signed target merge preserves every accepted child and modeled
+            # byte. Revalidate only combined work; no old cache/bootstrap/child RPC.
+            return self.integrate(root, doc, github, head, self.budget(doc)[0])
         if (
             self.native_actions
-            and doc["state"] == "ready_for_acceptance"
-            and doc.get("final_pr", {}).get("ci", {}).get("state") == "green"
             and doc.get("ci_probe", {}).get("state") == "closed"
+            and doc.get("final_pr", {}).get("pr")
         ):
-            return {"run_id": root, **doc}
+            from .epic_final_pr import publish
+            from .epic_profile import publication_policy
+
+            policy = publication_policy(
+                self.config, root, doc, journal=self.journal, control_key=self.control_key
+            )
+            return publish(self, root, policy)
         if self.native_actions:
             self.native_actions.prepare_context()
         if self.native_actions and doc["epic_publication"]["bootstrap"]["state"] != "ready":
@@ -810,9 +852,26 @@ class Epics:
             doc.update(state="blocked", reason="Integration base changed; explicit replan required")
             self.settle(root, doc)
             return self.save(root, doc)
+        policy = self.final_policy
+        if "epic_delivery" in self.config:
+            from .epic_profile import publication_policy
+
+            policy = publication_policy(
+                self.config, root, doc, journal=self.journal, control_key=self.control_key
+            )
+        finalizing = bool(policy and root == policy["epic_id"])
+        if finalizing and doc["state"] == "ready_for_acceptance" and not doc.get("final_pr"):
+            # Migrate old premature readiness before any fallible provider read.
+            doc["state"] = "publishing_final_pr"
+            self.save(root, doc)
         if github.ref(self.config["base_branch"]) != head:
             doc["state"] = "waiting_base_refresh"
             return self.save(root, doc)
+        from .epic_final_pr import hold_changed_target
+
+        held = hold_changed_target(self, root, doc, github, head)
+        if held is not None:
+            return held
         stage = "validating" if not doc["validation"] else "reviewing"
         if not doc["review"]:
             self.capacity.activate(root, root)
@@ -888,11 +947,17 @@ class Epics:
         # Existing ready evidence is rechecked without entering the dispatch queue.
         if doc["review"]["session_id"] == doc["validation"]["session_id"]:
             raise PolicyError("Epic integration review is not independent")
-        checks, statuses = (
-            self.native_actions.combined_evidence(self, head)
-            if self.native_actions
-            else commit_evidence(github, head)
-        )
+        from .epic_integration import ProbeProjectionPending
+
+        try:
+            checks, statuses = (
+                self.native_actions.combined_evidence(self, head)
+                if self.native_actions
+                else commit_evidence(github, head)
+            )
+        except ProbeProjectionPending as exc:
+            doc.update(state="waiting_integration_probe", reason=str(exc))
+            return self.save(root, doc)
         ci = inspect_ci(
             checks,
             statuses,
@@ -913,7 +978,7 @@ class Epics:
         now = self.clock() if self.clock else time.time()
         doc.setdefault("integration_ci_started_at", now)
         doc["state"] = (
-            "ready_for_acceptance"
+            ("publishing_final_pr" if finalizing else "ready_for_acceptance")
             if ci["state"] == "green"
             else "waiting_integration_ci"
             if ci["state"] == "waiting"
@@ -926,17 +991,35 @@ class Epics:
         # Finished native jobs need no work/queue claim while CI is observed.
         self.capacity.release(root)
         result = self.save(root, doc)
-        policy = self.final_policy
-        if "epic_delivery" in self.config:
-            from .epic_profile import publication_policy
-
-            policy = publication_policy(self.config, root, doc)
-        if ci["state"] == "green" and policy and root == policy["epic_id"]:
+        if ci["state"] == "green" and finalizing:
             from .epic_final_pr import publish
 
             result = publish(self, root, policy)
-            if self.native_actions and result["state"] == "ready_for_acceptance":
+            if self.native_actions and result["state"] in {
+                "ready_for_acceptance",
+                "closing_integration_probe",
+            }:
+                doc = self.load(root)
+                doc["state"] = "closing_integration_probe"
+                self.save(root, doc)
                 self.native_actions.probe(self, close=True)
-                result = {"run_id": root, **self.load(root)}
+                doc = self.load(root)
+                if "target_revision" in doc:
+                    from .epic_profile import publication_policy
+
+                    result = publish(
+                        self,
+                        root,
+                        publication_policy(
+                            self.config,
+                            root,
+                            doc,
+                            journal=self.journal,
+                            control_key=self.control_key,
+                        ),
+                    )
+                else:
+                    doc["state"] = "ready_for_acceptance"
+                    result = self.save(root, doc)
             return result
         return result

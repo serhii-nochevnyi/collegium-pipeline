@@ -448,7 +448,8 @@
           "controller/integrations.json",
           "controller/profiles.b85",
           "controller/supervisor.py",
-          "controller/control-plane.json"
+          "controller/control-plane.json",
+          "controller/target-revisions.json"
         ],
         "command": "python3 controller/supervisor.py controller/entry.py",
         "executor": "aranarium",
@@ -899,6 +900,47 @@
           "epic-namespace/integration/collegium_pipeline/transport.py",
           "epic-namespace/integration/namespace_scope.json",
           "epic-namespace/integration/broker_scope.json"
+        ]
+      }
+    },
+    {
+      "name": "pipeline-epic-target-1e3b754e-v1",
+      "start": "paused",
+      "schedule": "0 0 1 1 *",
+      "notify": "none",
+      "limits": {
+        "attempt_seconds": 900
+      },
+      "script": {
+        "executor": "aranarium",
+        "environment_ref": "custom",
+        "environment": "base",
+        "size": "small",
+        "command": "cd epic-target && python3 epic_target_entry.py",
+        "repositories": [
+          {
+            "url": "https://github.com/serhii-nochevnyi/collegium-pipeline",
+            "connection": "ghc_platform_app",
+            "access": "contributor"
+          }
+        ],
+        "secrets": [
+          "PIPELINE_CONTROL_KEY"
+        ],
+        "files": [
+          "epic-target/epic_target_entry.py",
+          "epic-target/epic_target_broker.py",
+          "epic-target/epic_integration_broker.py",
+          "epic-target/native_github_broker.py",
+          "epic-target/collegium_pipeline/__init__.py",
+          "epic-target/collegium_pipeline/epic_integration_contract.py",
+          "epic-target/collegium_pipeline/target_revision.py",
+          "epic-target/collegium_pipeline/target_authority.py",
+          "epic-target/collegium_pipeline/target_probe.py",
+          "epic-target/collegium_pipeline/transport.py",
+          "epic-target/target_scope.json",
+          "epic-target/target_probe_scope.json",
+          "epic-target/broker_scope.json"
         ]
       }
     }
