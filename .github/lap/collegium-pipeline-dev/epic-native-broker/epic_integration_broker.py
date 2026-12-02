@@ -321,10 +321,19 @@ def child_checked(body, policy, read, *, refresh=False):
         or pr["head"].get("sha") != action["head"]
         or pr["head"].get("ref") != "collegium/" + child
         or pr["base"].get("ref") != policy["integration_branch"]
-        or pr["base"].get("sha") != provider_base
         or not pr.get("body", "").startswith("<!-- collegium-run:" + child + " -->\n\n")
     ):
         raise ValueError("Child PR leaves its accepted integration revision")
+    # PR metadata may retain its creation-time base SHA after the branch advances.
+    # The exact live ref and the later Git ancestry/CAS checks supply authority;
+    # the PR's repository, branch identity, head and quality remain mandatory.
+    current = read(prefix + "/git/ref/heads/" + policy["integration_branch"])
+    if (
+        current.get("ref") != "refs/heads/" + policy["integration_branch"]
+        or (current.get("object") or {}).get("type") != "commit"
+        or current["object"].get("sha") != provider_base
+    ):
+        raise ValueError("Child integration ref differs from the accepted current revision")
     quality = action["quality"]
     if not isinstance(quality, dict) or set(quality) != {"validation", "review"}:
         raise ValueError("Independent quality receipts required")
@@ -704,7 +713,11 @@ def refresh_child(body, policy, key, read, *, remote, now, before_effect, observ
             return None
         if current != action["head"]:
             raise ValueError("Child branch moved before graph-authorized refresh")
-        node = child_checked(body, policy, read, refresh=True)
+        try:
+            node = child_checked(body, policy, read, refresh=True)
+        except ValueError as exc:
+            # No before_effect, push, API write or lease acquisition was reached.
+            raise native.PreEffectRefused(str(exc)) from exc
         integration_ref = "refs/heads/" + policy["integration_branch"]
 
         def current_base():

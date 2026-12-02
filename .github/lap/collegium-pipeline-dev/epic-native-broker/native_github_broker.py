@@ -229,6 +229,10 @@ class RefPublicationUnresolved(RuntimeError):
     """The object may exist while the provider ref has not confirmed publication."""
 
 
+class PreEffectRefused(ValueError):
+    """A pinned executor proved rejection before any external write boundary."""
+
+
 def confirm_published_ref(
     repository, branch, parent, head, expected, git_ref, *, authorize=lambda: None
 ):
@@ -396,6 +400,15 @@ def main():
     try:
         request = decode_request(event["data"])
         status, body = execute(scope, request)
+    except PreEffectRefused as exc:
+        status, body = (
+            400,
+            {
+                "code": "broker_pre_effect_refused",
+                "message": str(exc),
+                "effect_not_started": True,
+            },
+        )
     except ValueError as exc:
         status, body = 400, {"code": "broker_scope_refused", "message": str(exc)}
     except (OSError, subprocess.SubprocessError, KeyError, TypeError, RefPublicationUnresolved):

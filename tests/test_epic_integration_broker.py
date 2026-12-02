@@ -221,7 +221,6 @@ class IntegrationBrokerTests(unittest.TestCase):
     def merge(self, key, base, dependencies=None):
         number = list(self.children).index(key) + 1
         pr = self.prs[number]
-        pr["base"]["sha"] = base
         revision = {
             "head": self.heads[key],
             "base": base,
@@ -339,7 +338,7 @@ class IntegrationBrokerTests(unittest.TestCase):
         old_action = self.merge("guide", self.seed)["action"]
         refresh = {k: v for k, v in old_action.items() if k != "expected_head"}
         refresh.update(kind="refresh", old_base=self.seed, integration_head=a)
-        self.prs[2]["base"]["sha"] = a
+        self.assertEqual(self.prs[2]["base"]["sha"], self.seed)
         proof = self.native_body(refresh)
         refreshed = self.apply(proof)
         self.heads["guide"] = refreshed["sha"]
@@ -358,6 +357,42 @@ class IntegrationBrokerTests(unittest.TestCase):
         self.assertEqual(self.git("show", c + ":tests/smoke.py"), "VALUE = 'smoke'")
         self.assertEqual(
             self.read("/repos/owner/repo/git/ref/heads/main")["object"]["sha"], self.seed
+        )
+
+    def test_refresh_refusal_before_write_does_not_weaken_the_live_ref_guard(self):
+        from unittest.mock import Mock
+
+        self.apply(self.native_body(self.ensure()["action"]))
+        self.child("catalogue")
+        old = self.child("guide")
+        integrated = self.apply(self.native_body(self.merge("catalogue", self.seed)["action"]))[
+            "sha"
+        ]
+        action = {
+            k: v
+            for k, v in self.merge("guide", self.seed)["action"].items()
+            if k != "expected_head"
+        }
+        action.update(kind="refresh", old_base=self.seed, integration_head=integrated)
+        body = self.native_body(action)
+        before = Mock()
+
+        def moved(path):
+            value = self.read(path)
+            if path == "/repos/owner/repo/git/ref/heads/" + self.branch:
+                value["object"]["sha"] = self.seed
+            return value
+
+        with self.assertRaisesRegex(broker.native.PreEffectRefused, "integration ref"):
+            broker.apply(
+                body, self.policy, self.key, moved, remote=str(self.remote), before_effect=before
+            )
+        before.assert_not_called()
+        self.assertEqual(
+            self.git(
+                "ls-remote", "origin", "refs/heads/collegium/" + self.children["guide"]
+            ).split()[0],
+            old,
         )
 
     def test_seed_observation_without_ownership_holds_without_a_new_push_or_lease(self):

@@ -258,7 +258,7 @@ class NativeIntegrationTests(unittest.TestCase):
                 if path.startswith("/pulls/"):
                     value["base"].update(
                         ref=self.config["base_branch"],
-                        sha=self.fixture.f.shared.refs[self.config["base_branch"]],
+                        sha=self.fixture.f.base,
                     )
                 return value
 
@@ -295,6 +295,21 @@ class NativeIntegrationTests(unittest.TestCase):
         state = driver.step(child, epic_owner=self.root, expected_base=base)
         self.assertEqual(state["validation"]["revision"]["head"], refreshed["sha"])
         self.assertEqual(state["validation"]["revision"]["base"], base)
+
+        for _ in range(20):
+            state = driver.step(child, epic_owner=self.root, expected_base=base)
+            if state["state"] == "ready_for_acceptance":
+                break
+        self.assertEqual(state["state"], "ready_for_acceptance", state)
+        self.assertTrue(state["ci_green"])
+        self.assertEqual(driver.github.read("/pulls/1")["base"]["sha"], self.fixture.f.base)
+        observations = [
+            e["data"]
+            for e in self.fixture.f.journal.events(child)
+            if e["kind"] == "native_pr_base_observed"
+        ]
+        self.assertTrue(observations)
+        self.assertEqual(observations[-1]["sha"], base)
 
     def test_bundle_opt_in_preserves_legacy_profiles_and_fits_the_complete_code_limit(self):
         import json

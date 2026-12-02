@@ -569,4 +569,9 @@ def reconcile(config, journal, github, operation):
     core = operation["payload"]
     if operation["key"] != "integration:" + action_id(core):
         raise PolicyError("Integration recovery action identity differs")
+    from .integration_refusals import reconcile as reconcile_refusal
+
+    refused = reconcile_refusal(actions, operation)
+    if refused is not None:
+        return refused
     return actions.perform(core, observation_only=True)

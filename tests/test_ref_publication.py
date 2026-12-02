@@ -180,7 +180,7 @@ class RefPublicationTests(unittest.TestCase):
     def test_frozen_protocol_approval_is_exact_and_still_scoped_to_its_dev_role(self):
         from collegium_pipeline.broker_compatibility import UPGRADES, approved
 
-        self.assertEqual(len(UPGRADES), 2)
+        self.assertEqual(len(UPGRADES), 3)
         for entry in UPGRADES:
             role_key = "integration_broker" if entry["role"] == "integration" else "native_broker"
             config = {k: entry[k] for k in ("server", "project_id", "repository")}
