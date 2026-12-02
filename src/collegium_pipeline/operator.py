@@ -25,7 +25,7 @@ def event_for(command, lane, *, payload=None, root=None, jira=None, profile=None
     if profile is not None and not (
         profile == "working"
         and lane in {"ticket", "epic"}
-        or profile in {"epic-integration", "epic-execution", "epic-native"}
+        or profile in {"epic-integration", "epic-execution", "epic-native", "epic-template"}
         and lane == "epic"
         or profile in ("service-quality", "working-quality", "working-artifacts")
         and lane == "ticket"
@@ -83,7 +83,7 @@ def event_for(command, lane, *, payload=None, root=None, jira=None, profile=None
     elif command == "final-pr":
         if (
             lane != "epic"
-            or profile not in {"working", "epic-integration", "epic-native"}
+            or profile not in {"working", "epic-integration", "epic-native", "epic-template"}
             or not root
             or payload
             or jira
@@ -92,7 +92,14 @@ def event_for(command, lane, *, payload=None, root=None, jira=None, profile=None
             raise PolicyError("Final PR needs only an integrated working epic root")
         event = {"action": lane, "operation": command, "run_id": root}
     elif command == "handoff":
-        if lane != "epic" or profile != "working" or payload is None or root or jira or source_id:
+        if (
+            lane != "epic"
+            or profile not in {"working", "epic-template"}
+            or payload is None
+            or root
+            or jira
+            or source_id
+        ):
             raise PolicyError("Handoff requires a signed approval and the working epic lane")
         if isinstance(payload, dict) and payload.get("status") == "succeeded":
             payload = payload.get("result", {}).get("approval")
@@ -138,7 +145,10 @@ def event_for(command, lane, *, payload=None, root=None, jira=None, profile=None
                 "action": lane,
                 "operation": "start-jira"
                 if command == "start"
-                and (lane == "ticket" or profile in {"epic-execution", "epic-native"})
+                and (
+                    lane == "ticket"
+                    or profile in {"epic-execution", "epic-native", "epic-template"}
+                )
                 else "import-jira",
                 "key": jira,
             }
@@ -149,7 +159,10 @@ def event_for(command, lane, *, payload=None, root=None, jira=None, profile=None
                 "action": lane,
                 "operation": "start"
                 if command == "start"
-                and (lane == "ticket" or profile in {"epic-execution", "epic-native"})
+                and (
+                    lane == "ticket"
+                    or profile in {"epic-execution", "epic-native", "epic-template"}
+                )
                 else "prepare",
                 {"ticket": "task", "epic": "graph", "investigate": "intake"}[lane]: payload,
             }
@@ -253,7 +266,21 @@ def submit(http, path, lane, event, *, config=None):
             "working-quality": "working-quality-settings.json",
             "working-artifacts": "working-artifacts-settings.json",
         }.get(event.get("profile"), "settings.json")
-        if event.get("profile") in {"epic-execution", "epic-native"}:
+        if event.get("profile") == "epic-template":
+            from .template_catalog import Catalog
+
+            installed = json.loads(
+                installed_file(
+                    code["current"]["files"], "controller/working-artifacts-settings.json"
+                )
+            )
+            Catalog(
+                json.loads(
+                    installed_file(code["current"]["files"], "controller/epic-templates.json")
+                ),
+                {"working-artifacts": installed},
+            )
+        elif event.get("profile") in {"epic-execution", "epic-native"}:
             from .epic_drive import settings as execution_settings
 
             installed = execution_settings(
@@ -293,7 +320,7 @@ def submit(http, path, lane, event, *, config=None):
         (
             lane == "ticket"
             or lane == "epic"
-            and event.get("profile") in {"epic-execution", "epic-native"}
+            and event.get("profile") in {"epic-execution", "epic-native", "epic-template"}
         )
         and event.get("operation") in {"status", "cancel", "drain"}
         and row.get("running_run_id")
@@ -416,6 +443,7 @@ def main(argv=None):
             "epic-integration",
             "epic-execution",
             "epic-native",
+            "epic-template",
             "service-quality",
             "working-quality",
             "working-artifacts",

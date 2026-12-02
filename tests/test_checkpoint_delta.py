@@ -22,11 +22,12 @@ HANDLE = runpy.run_path(str(ROOT / "scripts/recovery_store.py"))["handle"]
 
 
 class Rpc:
-    def __init__(self, directory):
+    def __init__(self, directory, *, owner="aut_owner", project="project"):
         self.directory, self.key = directory, "test-only-checkpoint-key"
+        self.owner = owner
         self.rows, self.calls, self.lose = [], [], False
         self.row = {
-            "project_id": "project",
+            "project_id": project,
             "status": "paused",
             "triggers": [],
             "target": {
@@ -44,15 +45,15 @@ class Rpc:
                     "checkpoint_codec.py": (
                         ROOT / "src/collegium_pipeline/checkpoint_codec.py"
                     ).read_text(),
-                    "recovery_scope.json": '{"owner":"aut_owner"}',
+                    "recovery_scope.json": json.dumps({"owner": owner}, separators=(",", ":")),
                 }
             }
         }
         self.config = {
-            "project_id": "project",
+            "project_id": project,
             "recovery_store": {
                 "automation_id": "aut_store",
-                "owner": "aut_owner",
+                "owner": owner,
                 "approved_digest": binding_digest(self.row, self.code),
             },
         }
@@ -61,7 +62,7 @@ class Rpc:
         if method == "POST":
             event = payload["data"]
             self.calls.append(event["action"])
-            result = HANDLE(event, self.directory, "aut_owner", self.key)
+            result = HANDLE(event, self.directory, self.owner, self.key)
             rid = "run_" + str(len(self.rows))
             self.rows.insert(
                 0,
@@ -291,7 +292,7 @@ class CheckpointDeltaTests(unittest.TestCase):
         code["current"]["files"]["main-recovery/recovery_scope.json"] = json.dumps({"owner": owner})
         self.assertEqual(
             binding_digest(row, code),
-            "c6f861f00aaac0da1d47e755f461b6c6a07912bfaacff3c013e60948b37474c4",
+            "2f8213175b1d4e13bf09935e7eb917951fbde2d0309dbb437118f881da1d789b",
         )
         self.assertTrue(store_binding_matches(row, code, approved))
         self.rpc.row, self.rpc.code = row, code
@@ -307,9 +308,46 @@ class CheckpointDeltaTests(unittest.TestCase):
         client.scope()
         self.assertTrue(client.optimized)
         self.assertTrue(client.high_compression)
+        self.assertTrue(client.origin_metadata)
+        legacy = copy.deepcopy(code)
+        legacy["current"]["files"]["main-recovery/checkpoint_codec.py"] = (
+            ROOT / "scripts/compat/checkpoint_codec_xz_v2.py"
+        ).read_text()
+        self.assertEqual(
+            binding_digest(row, legacy),
+            "c6f861f00aaac0da1d47e755f461b6c6a07912bfaacff3c013e60948b37474c4",
+        )
+        self.assertTrue(store_binding_matches(row, legacy, approved))
         changed = copy.deepcopy(row)
         changed["target"]["repositories"] = [{"url": "https://github.com/other/repo"}]
         self.assertFalse(store_binding_matches(changed, code, approved))
         changed_code = copy.deepcopy(code)
         changed_code["current"]["files"]["main-recovery/checkpoint_codec.py"] += "\n# unreviewed\n"
         self.assertFalse(store_binding_matches(row, changed_code, approved))
+
+    def test_origin_checkpoint_requires_capable_store_and_keeps_v1_readable(self):
+        first = self.client.put(self.value, None)
+        root = "11111111-1111-4111-8111-111111111111"
+        origin = {"schema_version": "epic-origin/v1", "template_digest": "b" * 64, "root_id": root}
+        changed = {
+            **copy.deepcopy(self.value),
+            "schema_version": "checkpoint/v2",
+            "epic_origin": origin,
+            "epic_origins": [origin],
+        }
+        second = self.client.put(changed, first)
+        self.assertEqual(self.client.get(), (second, changed))
+        third = self.client.put(self.value, second)
+        self.assertEqual(self.client.get(), (third, self.value))
+        self.rpc.code["current"]["files"]["checkpoint_codec.py"] = (
+            ROOT / "scripts/compat/checkpoint_codec_xz_v2.py"
+        ).read_text()
+        legacy_config = copy.deepcopy(self.rpc.config)
+        legacy_config["recovery_store"]["approved_digest"] = binding_digest(
+            self.rpc.row, self.rpc.code
+        )
+        legacy = Checkpoints(legacy_config, self.rpc, self.rpc.key)
+        count = len(self.rpc.calls)
+        with self.assertRaisesRegex(PolicyError, "origin-capable"):
+            legacy.put(changed, third)
+        self.assertEqual(len(self.rpc.calls), count)

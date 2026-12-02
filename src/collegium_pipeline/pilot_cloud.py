@@ -226,7 +226,15 @@ def run(event, root, environ, hooks, http=None):
                         from .candidate_recovery import recover_checked
 
                         recover_checked(driver, run_id, policy, identity)
-                    reconcile_existing(scoped, journal, http, driver.github, profiles=profiles)
+                    reconcile_existing(
+                        scoped,
+                        journal,
+                        http,
+                        driver.github,
+                        profiles=profiles,
+                        control_key=environ["PIPELINE_CONTROL_KEY"],
+                        artifacts=state / "artifacts",
+                    )
                     if operation == "resume":
                         driver.retry_external_checks(run_id)
                         if policy.get("validation_timeout_recovery"):

@@ -3,6 +3,7 @@
 import json
 import sqlite3
 import time
+from collections.abc import Callable
 from contextlib import contextmanager
 from dataclasses import asdict
 from pathlib import Path
@@ -105,7 +106,22 @@ class Journal:
             (run_id, kind, json.dumps(data, sort_keys=True)),
         )
 
-    def admit(self, task: Task, config_digest: str, *, purpose="delivery") -> str:
+    def admit(
+        self,
+        task: Task,
+        config_digest: str | Callable[[str], str],
+        *,
+        purpose="delivery",
+        approved_decision=False,
+    ) -> str:
+        """Freeze settings against the canonical ID before inserting any run row.
+
+        A trusted caller may derive settings from that ID inside the admission
+        transaction. Repeated intake derives against the existing ID and must
+        reproduce its frozen digest; it never reallocates or rewrites a run.
+        """
+        if task.source_id.startswith("investigation-decision:") and approved_decision is not True:
+            raise PolicyError("Canonical decision identities require a verified approved handoff")
         if purpose not in {
             "delivery",
             "readiness",
@@ -122,6 +138,11 @@ class Journal:
                 (task.repository, task.source, task.source_id),
             ).fetchone()
             encoded = json.dumps(asdict(task), sort_keys=True)
+            run_id = existing["id"] if existing else str(uuid4())
+            if callable(config_digest):
+                config_digest = config_digest(run_id)
+                if not isinstance(config_digest, str) or not config_digest:
+                    raise PolicyError("Configuration factory must return a frozen digest")
             if existing:
                 if existing["task"] != encoded or existing["config_digest"] != config_digest:
                     raise PolicyError("Active task changed; explicit replan required")
@@ -129,7 +150,6 @@ class Journal:
                 if admitted.get("purpose", "delivery") != purpose:
                     raise PolicyError("Run purpose cannot change")
                 return existing["id"]
-            run_id = str(uuid4())
             self.connection.execute(
                 "INSERT INTO runs VALUES(?,?,?,?,?,0,?,?,NULL)",
                 (

@@ -213,7 +213,15 @@ def dispatch(
                     if config["server"] != DEV_SERVER or automation["status"] != "paused":
                         raise PolicyError("Manual start requires its paused DEV automation")
                     github = NativeGithubApp(execution, http, journal, root)
-                    reconcile_existing(execution, journal, http, github, profiles=profiles)
+                    reconcile_existing(
+                        execution,
+                        journal,
+                        http,
+                        github,
+                        profiles=profiles,
+                        control_key=key,
+                        artifacts=state / "artifacts",
+                    )
                     driver = Delivery(execution, journal, github, http, state / "artifacts")
                     if operation == "refresh-base":
                         from .base_refresh import refresh

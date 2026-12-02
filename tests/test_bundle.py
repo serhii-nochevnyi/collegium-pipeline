@@ -54,6 +54,22 @@ class PackedRuntimeTests(unittest.TestCase):
                 "0bce41c6eb1ddf52712b49b764a83a86a090221275b267def488a93dcfbad826",
             )
 
+    def test_authenticated_runtime_still_rejects_excessive_member_count(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            runtime = io.BytesIO()
+            with zipfile.ZipFile(runtime, "w") as archive:
+                for index in range(97):
+                    name = "module_" + chr(97 + index // 26) + chr(97 + index % 26)
+                    archive.writestr("collegium_pipeline/" + name + ".py", "")
+            raw = runtime.getvalue()
+            (root / "runtime.b64").write_bytes(base64.b64encode(raw))
+            module = runpy.run_path(str(ROOT / "scripts/bundle_controller.py"))
+            activate = module["activate_runtime"]
+            activate.__globals__["_BUNDLE_RUNTIME_SHA256"] = hashlib.sha256(raw).hexdigest()
+            with self.assertRaisesRegex(ValueError, "Unexpected runtime members"):
+                activate(root)
+
     def test_pinned_entry_requires_archive_and_ignores_conflicting_source(self):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)
@@ -64,6 +80,10 @@ class PackedRuntimeTests(unittest.TestCase):
             with zipfile.ZipFile(runtime, "w") as archive:
                 archive.writestr("collegium_pipeline/__init__.py", "")
                 archive.writestr("collegium_pipeline/cli.py", "main = None\n")
+                archive.writestr(
+                    "collegium_pipeline/bundle_main.py",
+                    (ROOT / "src/collegium_pipeline/bundle_main.py").read_text(),
+                )
                 archive.writestr(
                     "collegium_pipeline/config.py",
                     "def load_config(path):\n"

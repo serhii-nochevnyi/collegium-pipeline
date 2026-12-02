@@ -135,7 +135,11 @@ class RecoveryClientTests(unittest.TestCase):
             "collegium_pipeline.native_broker.NativeGithubApp", return_value=client
         ) as native:
             result = reconcile_broker(
-                config, fixture.f.journal, self.provided, operation, http=self.http
+                config,
+                fixture.f.journal,
+                self.provided,
+                operation,
+                http=self.http,
             )
         selected, http, journal, selected_root = native.call_args.args
         self.assertEqual(selected["base_branch"], "main")
@@ -153,9 +157,22 @@ class RecoveryClientTests(unittest.TestCase):
             "collegium_pipeline.epic_integration.reconcile", return_value={"observed": True}
         ) as typed:
             result = reconcile_broker(
-                self.profile, self.journal, self.provided, operation, http=self.http
+                self.profile,
+                self.journal,
+                self.provided,
+                operation,
+                http=self.http,
+                control_key="explicit-control-key",
+                artifacts="immutable-artifact-directory",
             )
-        typed.assert_called_once_with(self.profile, self.journal, self.http, operation)
+        typed.assert_called_once_with(
+            self.profile,
+            self.journal,
+            self.http,
+            operation,
+            control_key="explicit-control-key",
+            artifacts="immutable-artifact-directory",
+        )
         self.assertEqual(result, {"observed": True})
 
     def test_missing_native_http_cannot_fall_back_to_another_broker(self):

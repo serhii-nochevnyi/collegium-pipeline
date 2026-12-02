@@ -63,6 +63,7 @@ class WorkingProfileTests(unittest.TestCase):
             + 2 * int((ROOT / "config/dev/epic-delivery.json").exists())
             + int((ROOT / "config/dev/control-planes.json").exists())
             + int((ROOT / "config/dev/epic-native.json").exists())
+            + 2 * int((ROOT / "config/dev/namespace-roles.json").exists())
             + 3
             * int(
                 (ROOT / "config/dev/mcp-pilot.json").exists()

@@ -14,6 +14,15 @@ from .credentials import DEV_SERVER
 from .domain import PolicyError
 
 
+def frozen_checkpoint_codec(root):
+    from .recovery import OPTIMIZED_CODEC_SHA
+
+    source = (root / "scripts/compat/checkpoint_codec_xz_v2.py").read_text()
+    if hashlib.sha256(source.encode()).hexdigest() != OPTIMIZED_CODEC_SHA:
+        raise PolicyError("Legacy stores require their exact frozen XZ checkpoint codec")
+    return source
+
+
 def add_pilot(
     root, profiles, output, manifest, claims, write, data, *, project_id=None, namespace="mcp"
 ):
@@ -110,7 +119,7 @@ def add_pilot(
     write(prefix + "recovery_store.py", (root / "scripts/recovery_store.py").read_text())
     write(
         prefix + "checkpoint_codec.py",
-        (root / "src/collegium_pipeline/checkpoint_codec.py").read_text(),
+        frozen_checkpoint_codec(root),
     )
     write(prefix + "recovery_scope.json", json.dumps({"owner": owner}, sort_keys=True))
     automation(

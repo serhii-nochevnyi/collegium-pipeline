@@ -561,11 +561,16 @@ class RecoveryTests(unittest.TestCase):
         new = copy.deepcopy(old)
         new["current"]["files"]["recovery_store.py"] = source
         new["current"]["files"]["checkpoint_codec.py"] = (
-            ROOT / "src/collegium_pipeline/checkpoint_codec.py"
+            ROOT / "scripts/compat/checkpoint_codec_xz_v2.py"
         ).read_text()
         self.assertTrue(store_binding_matches(row, old, approved))
         self.assertTrue(store_binding_matches(row, new, approved))
         self.assertNotEqual(binding_digest(row, new), approved)
+        origin = copy.deepcopy(new)
+        origin["current"]["files"]["checkpoint_codec.py"] = (
+            ROOT / "src/collegium_pipeline/checkpoint_codec.py"
+        ).read_text()
+        self.assertFalse(store_binding_matches(row, origin, approved))
         for field, value in [
             ("project_id", "other"),
             ("status", "active"),
