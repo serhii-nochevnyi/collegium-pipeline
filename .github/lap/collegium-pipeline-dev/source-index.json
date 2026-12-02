@@ -116,7 +116,7 @@
     "controller/src/collegium_pipeline/transport.py": "43399066e4264bf24b7b84cbef8ba942beb74798cacf63d37a12233473bb9690",
     "controller/src/collegium_pipeline/working_epic.py": "3fa56b379ddd149e299854b72dadc523f4fdbf1b424682f730aabe25bbcc1f10",
     "controller/src/collegium_pipeline/working_service.py": "1716d7329f1ab55ec4ba31706e74f4f14cc29829c2956b892c688ade928a020f",
-    "controller/supervisor.py": "a19299544ed1032e5be11ba5369e91ff26ed4ab673b1072560b40bba7bf45fb1",
+    "controller/supervisor.py": "3c6d577f77ea6e4bb56394896258d7b7a29bf45f212a677f786dcd044e529bc4",
     "controller/working-artifacts-settings.json": "c991ac403ce78de0bd51c7d7151faa44a2ef0d0df1900fa061cb37788d4dde1b",
     "controller/working-epic-service.json": "0005fb197346e2e720198cf0bcbe5b6f063b9de9b4ab541fcfd2c7a22fa4000f",
     "controller/working-quality-settings.json": "d8d8f9f9fc7315d42332fe60402c628f494b02f8632782e2b1f15f62119cb564",
