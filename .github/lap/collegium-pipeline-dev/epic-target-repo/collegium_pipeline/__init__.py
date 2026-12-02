@@ -1,0 +1,1 @@
+"""Pinned repository target support."""

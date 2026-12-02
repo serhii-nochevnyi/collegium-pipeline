@@ -1,0 +1,108 @@
+{
+  "schema_version": "epic-target-repo-resources/v1",
+  "resources": [
+    {
+      "name": "pipeline-epic-target-repo-1474663859-v1",
+      "automation_id": "aut_7de45034621a461f8ccbcbce831e930b",
+      "approved_digest": "0f66166116d4f5f2ced490d6ec2a0f2dccf1020a5c5bcec8ab81887c1b44f9a5",
+      "files_digest": "55a4ae4d99e83a4fb3b3f2ce9b41c34d7086f9ea9145a841f5cd6740c822ed5d",
+      "policy": {
+        "schema_version": "epic-target-repo-policy/v1",
+        "namespace": {
+          "schema_version": "epic-namespace-policy/v1",
+          "role": "child",
+          "server": "https://agentic-platform.infrateam-dev.xyz",
+          "project_id": "prj_9b04bbed49c94de99377ca21d628799f",
+          "repository": "serhii-nochevnyi/collegium-pipeline",
+          "repository_id": 1474663859,
+          "allowed_paths": [
+            "src/collegium_pipeline/",
+            "tests/",
+            "docs/",
+            "README.md",
+            "pyproject.toml",
+            "uv.lock"
+          ],
+          "owner": "aut_cd5c949c35584609b8b286ef01da9946",
+          "final_branch": "main",
+          "integration_namespace": "collegium-integration/",
+          "required_checks": [
+            {
+              "name": "quality",
+              "app_slug": "github-actions"
+            }
+          ]
+        },
+        "original_roles": {
+          "final_broker": {
+            "approved_digest": "0e8de0fb096fe791dc89501831ab1d38fa0c88b9b23ae372bc843d29f5b72cff",
+            "automation_id": "aut_a006be23bf394c98b9cca5e25c285091"
+          },
+          "integration_broker": {
+            "approved_digest": "60805a955aa947d7216f2de5ba0a25f844b8bc45f48f205a57e7deea55e4b641",
+            "automation_id": "aut_1b817f448f1548b88fa6f100614b3885"
+          },
+          "native_broker": {
+            "approved_digest": "e0c8f0f46d9afb135e1bf4f61bce86aa4708c808cf10e671e4c9069c0b9b8908",
+            "automation_id": "aut_7c17eeb4004e447cb30ec35d136d29d6"
+          }
+        }
+      },
+      "provisioned": {
+        "id": "aut_7de45034621a461f8ccbcbce831e930b",
+        "name": "pipeline-epic-target-repo-1474663859-v1",
+        "project_id": "prj_9b04bbed49c94de99377ca21d628799f",
+        "status": "paused",
+        "running_run_id": null,
+        "target": {
+          "agent_id": null,
+          "agent_name": null,
+          "code": {
+            "access": null,
+            "connection": null,
+            "ref": null,
+            "repository": null,
+            "source": "files"
+          },
+          "command": "cd epic-target-repo && python3 epic_target_repo_entry.py",
+          "environment": "base",
+          "environment_ref": "custom",
+          "executor": "aranarium",
+          "kind": "script",
+          "mcp_servers": [],
+          "network_policy_id": null,
+          "repositories": [
+            {
+              "access": "contributor",
+              "connection": "ghc_platform_app",
+              "type": "github_repository",
+              "url": "https://github.com/serhii-nochevnyi/collegium-pipeline"
+            }
+          ],
+          "secrets": [
+            "project/PIPELINE_CONTROL_KEY"
+          ],
+          "size": "small",
+          "variables": []
+        },
+        "triggers": [
+          {
+            "cron": "0 0 1 1 *",
+            "event_type": null,
+            "filters": {},
+            "id": "trg_1796235947958001087_8159eb9bb593",
+            "kind": "schedule",
+            "next_run_at": null,
+            "timezone": "UTC"
+          }
+        ],
+        "limits": {
+          "attempt_seconds": 900,
+          "queue_depth": 10,
+          "state_bytes": 52428800
+        },
+        "notify": "none"
+      }
+    }
+  ]
+}

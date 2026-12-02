@@ -155,6 +155,7 @@ class EpicServiceTests(unittest.TestCase):
         import contextlib
         import hashlib
         import io
+        import os
         import shutil
         import subprocess
 
@@ -173,6 +174,9 @@ class EpicServiceTests(unittest.TestCase):
             return actual_run(argv, **kwargs)
 
         with (
+            # Measure captured validation output, independently of the host's
+            # arbitrarily long PATH (which is intentionally returned to workers).
+            patch.dict(os.environ, {"PATH": os.defpath}),
             patch("subprocess.run", side_effect=execute),
             patch("subprocess.check_output", return_value="a" * 40),
             contextlib.redirect_stdout(output),

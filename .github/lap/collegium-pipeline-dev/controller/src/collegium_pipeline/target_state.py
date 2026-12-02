@@ -299,10 +299,12 @@ def validated(config, journal, root, doc, key, *, check_native=True):
     }
 
 
-def adopt(engine, root, result):
+def adopt(engine, root, result, *, continue_revalidation=False):
     """Keep the physical release even if cancellation or target drift now holds."""
     from .shutdown import requested
 
+    if type(continue_revalidation) is not bool:
+        raise PolicyError("Target continuation choice must be boolean")
     doc = engine.load(root)
     if "target_revision" in doc:
         accepted = validated(engine.config, engine.journal, root, doc, engine.control_key)
@@ -312,6 +314,8 @@ def adopt(engine, root, result):
         return {"run_id": root, **doc, "target_adoption": accepted["action_id"]}
     prepared, body, done = released(engine.config, engine.journal, root, engine.control_key)
     core, policy = body["prepared"]["core"], body["policy"]
+    if continue_revalidation and body["schema_version"] != "epic-target-repo-prepared/v1":
+        raise PolicyError("Automatic revalidation requires the admitted repository target policy")
     stopped = requested(engine.journal, root)
     if result != done["data"]["result"] or doc.get("final_pr"):
         raise PolicyError("Target adoption cannot replace an existing final publication")
@@ -391,6 +395,11 @@ def adopt(engine, root, result):
                     else "check_target_access",
                 },
             )
+    if continue_revalidation and not stopped and doc["state"] == "waiting_integration_revalidation":
+        # Save the policy-owned continuation in the same adoption transaction and
+        # independent checkpoint. A later explicit pause is never auto-undone.
+        doc["paused"] = False
+        doc.pop("target_policy_hold", None)
     with engine.journal.transaction():
         engine.journal.record(
             root,

@@ -15,7 +15,8 @@ def policy_checked(value):
         or {
             k: v
             for k, v in value.items()
-            if k not in {"validation_timeout_seconds", "observation_window_seconds"}
+            if k
+            not in {"validation_timeout_seconds", "observation_window_seconds", "target_policy"}
         }
         != {"schema_version": "epic-execution/v1", "parent_profile": "working-artifacts"}
         or "observation_window_seconds" in value
@@ -30,6 +31,13 @@ def policy_checked(value):
         )
     ):
         raise PolicyError("Epic execution requires the installed working-artifacts parent")
+    if "target_policy" in value:
+        from .target_repo import grant_checked
+
+        try:
+            grant_checked(value["target_policy"])
+        except ValueError as exc:
+            raise PolicyError(str(exc)) from exc
     return value
 
 
@@ -47,6 +55,13 @@ def settings(parent, definition, policy):
     if not parent.get("candidate_export") or len(parent.get("validation_commands", [])) < 3:
         raise PolicyError("Epic execution needs artifact export and the current quality commands")
     profile = {**profile_settings(parent, definition), "epic_execution": policy}
+    if "target_policy" in policy:
+        from .target_repo import grant_checked, policy_for_config
+
+        try:
+            grant_checked(policy["target_policy"], policy_for_config(profile))
+        except ValueError as exc:
+            raise PolicyError(str(exc)) from exc
     if "validation_timeout_seconds" in policy:
         timeout = policy["validation_timeout_seconds"]
         stage_ceiling = parent.get("max_stage_seconds")
@@ -251,6 +266,8 @@ def _drive(engine, root, *, control, native_run, pause, clock, fence):
                 raise PolicyError(
                     "Native epic settlement deadline exceeded; inspect the original run"
                 )
+        elif clock() < until and _advance_target(engine, root):
+            visited = True
         elif (
             terminal(engine, engine.load(root))
             or engine.load(root)["paused"]
@@ -298,3 +315,16 @@ def _drive(engine, root, *, control, native_run, pause, clock, fence):
             return {"run_id": root, **engine.load(root)}
         # Re-enter the mailbox before terminal acceptance or another stage.
         pause(5)
+
+
+def _advance_target(engine, root):
+    registry = getattr(engine, "target_registry", None)
+    automatic = getattr(registry, "automatic", None)
+    if not callable(automatic):
+        return False
+    try:
+        return automatic(engine, root)
+    except CheckpointError as exc:
+        if not isinstance(exc.__cause__, _WindowExpired):
+            raise
+        return True  # Original effect remains unstarted; next loop owns the boundary.
