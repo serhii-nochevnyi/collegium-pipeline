@@ -34,6 +34,17 @@ LEGACY_OPTIMIZED_CODEC_SHA = "0bce41c6eb1ddf52712b49b764a83a86a090221275b267def4
 
 XZ_V2_CODEC_SHA = "bdf5adcd06c43c84068408e9410df8d71d509239fe9ee86d662d085ecc20445e"
 OPTIMIZED_CODEC_SHA = "4f6b00d976a168a3be3bcf5499670234b62f47ce4579226f5b10221c793988e8"
+ORIGIN_CODEC_SHA = "4bb54e2b9700409350109a4317d2f23d45a93057472852ea1940f39d6072ee3c"
+ORIGIN_STORE_UPGRADES = {
+    # Main DEV only: unchanged full target/owner/grants/files except the exact
+    # reviewed origin-capable codec. Legacy stores retain their frozen codec.
+    "078c52039c0eea66ebba21e977a5bc7be48a15c17da959125fdc86e517ae891d": (
+        "2f8213175b1d4e13bf09935e7eb917951fbde2d0309dbb437118f881da1d789b"
+    ),
+    "c6f861f00aaac0da1d47e755f461b6c6a07912bfaacff3c013e60948b37474c4": (
+        "2f8213175b1d4e13bf09935e7eb917951fbde2d0309dbb437118f881da1d789b"
+    ),
+}
 QA_STORE_BINDING_V1 = "83424ccd4406c084ecfbfc4f6379e7a06765925b1317040420566a3d692cfc69"
 QA_STORE_BINDING_V2 = "b569050a5133359f09ef3b3dbfe996f49d58a07f97df5a50e1b63075b2519d34"
 QA_STORE_BINDING_V3 = "6ca9a6db76e28aeb0137013a2f8f976f5e46f4d0f479c2eb177bb335ab1c64f8"
@@ -54,7 +65,7 @@ def optimized_store_files(files):
     return len(scripts) == len(codecs) == 1 and (
         hashlib.sha256(scripts[0].encode()).hexdigest() == OPTIMIZED_SCRIPT_SHA
         and hashlib.sha256(codecs[0].encode()).hexdigest()
-        in {LEGACY_OPTIMIZED_CODEC_SHA, XZ_V2_CODEC_SHA, OPTIMIZED_CODEC_SHA}
+        in {LEGACY_OPTIMIZED_CODEC_SHA, XZ_V2_CODEC_SHA, OPTIMIZED_CODEC_SHA, ORIGIN_CODEC_SHA}
     )
 
 
@@ -64,11 +75,20 @@ def store_binding_matches(row, code, approved):
     Owner, target, permissions and every other byte stay pinned. Frozen admissions
     can read their existing store without changing configuration or checkpoint IDs.
     """
-    if binding_digest(row, code) == approved or APPROVED_STORE_UPGRADES.get(
-        approved
-    ) == binding_digest(row, code):
+    actual = binding_digest(row, code)
+    if actual == approved or actual in {
+        APPROVED_STORE_UPGRADES.get(approved),
+        ORIGIN_STORE_UPGRADES.get(approved),
+    }:
         return True
     files = dict(code["current"]["files"])
+    if any(
+        Path(n).name == "checkpoint_codec.py"
+        and hashlib.sha256(body.encode()).hexdigest() == ORIGIN_CODEC_SHA
+        for n, body in files.items()
+    ):
+        # Never normalize an origin-capable codec into another legacy grant.
+        return False
     changed = False
     if optimized_store_files(files):
         for name, body in list(files.items()):
@@ -121,11 +141,19 @@ def recovery_profiles(*configs):
     }
 
 
-def resolve_recovery_profile(config, admitted_digest, profiles=None):
+def resolve_recovery_profile(config, admitted_digest, profiles=None, *, origin=None):
+    from .epic_templates import Registry
+
+    if origin is not None and not isinstance(profiles, Registry):
+        raise PolicyError("Derived recovery needs its installed template registry")
     if profiles is None:
         profile = config
+    elif isinstance(profiles, Registry):
+        profile = profiles.resolve(admitted_digest, origin=origin)
     else:
         profile = profiles.get(admitted_digest)
+    if profile is not None and profile.get("epic_origin") and not isinstance(profiles, Registry):
+        raise PolicyError("Derived recovery needs its installed template registry")
     if profile is None or config_digest(profile) != admitted_digest:
         raise PolicyError("Recovery admission has a different frozen configuration")
     scope = (
@@ -145,7 +173,24 @@ def resolve_recovery_profile(config, admitted_digest, profiles=None):
     if profile.get("base_branch") != config.get("base_branch"):
         from .epic_profile import recovery_base_compatible
 
-        if profiles is None or not recovery_base_compatible(profile, config):
+        template_scope = False
+        if (
+            isinstance(profiles, Registry)
+            and profile.get("epic_origin")
+            and config.get("epic_origin")
+        ):
+            # Both versions are exact installed authority, not a journal-supplied
+            # settings blob. Resolve the anchor too before permitting a shared
+            # final branch across independently pinned template broker versions.
+            anchor = profiles.resolve(config_digest(config), origin=config["epic_origin"])
+            if anchor != config:
+                raise PolicyError("Recovery scope anchor is not an installed template profile")
+            from .epic_profile import configured
+
+            template_scope = (
+                configured(profile)["final_branch"] == configured(anchor)["final_branch"]
+            )
+        if profiles is None or not (template_scope or recovery_base_compatible(profile, config)):
             raise PolicyError("Frozen recovery profile has a different base scope")
     # Only exact installed profiles in the trusted registry may differ in path/broker
     # authority. Recovery uses the originating profile and remains observation-only.
@@ -162,16 +207,37 @@ def recovery_owner(config, identity):
 def checkpoint_origin_profile(config, checkpoint_data, profiles=None):
     _, value = checkpoint_data
     admitted_digest = value.get("config_digest")
-    if not isinstance(admitted_digest, str) or value.get("schema_version") != "checkpoint/v1":
+    if not isinstance(admitted_digest, str) or value.get("schema_version") not in {
+        "checkpoint/v1",
+        "checkpoint/v2",
+    }:
         raise PolicyError("Invalid recovery checkpoint configuration")
-    profile = resolve_recovery_profile(config, admitted_digest, profiles)
+    from .checkpoint_codec import metadata_checked
+
+    if value["schema_version"] == "checkpoint/v2":
+        try:
+            metadata_checked({k: v for k, v in value.items() if k not in {"journal", "artifacts"}})
+        except (ValueError, KeyError, TypeError) as exc:
+            raise PolicyError("Invalid versioned checkpoint metadata") from exc
+    elif value.get("epic_origins") or value.get("epic_origin"):
+        raise PolicyError("Derived origins require a versioned checkpoint")
+    profile = resolve_recovery_profile(
+        config, admitted_digest, profiles, origin=value.get("epic_origin")
+    )
+    if profile.get("epic_origin") != value.get("epic_origin"):
+        raise PolicyError("Checkpoint is missing its derived profile origin")
     recovery_owner(profile, value["identity"])
     return profile
 
 
 def root_profile(config, journal, root, profiles):
+    from .epic_templates import Registry
+
     run = journal.get(root)
-    profile = resolve_recovery_profile(config, run["config_digest"], profiles)
+    origin = None
+    if isinstance(profiles, Registry):
+        origin = profiles.for_run(journal, root).get("epic_origin")
+    profile = resolve_recovery_profile(config, run["config_digest"], profiles, origin=origin)
     if run["repository"] != profile["repository"]:
         raise PolicyError("Recovery admission repository differs from its frozen configuration")
     return profile
@@ -251,7 +317,12 @@ class Checkpoints:
         self.optimized = optimized_store_files(code["current"]["files"])
         self.high_compression = self.optimized and any(
             Path(n).name == "checkpoint_codec.py"
-            and hashlib.sha256(body.encode()).hexdigest() == OPTIMIZED_CODEC_SHA
+            and hashlib.sha256(body.encode()).hexdigest() in {OPTIMIZED_CODEC_SHA, ORIGIN_CODEC_SHA}
+            for n, body in code["current"]["files"].items()
+        )
+        self.origin_metadata = self.optimized and any(
+            Path(n).name == "checkpoint_codec.py"
+            and hashlib.sha256(body.encode()).hexdigest() == ORIGIN_CODEC_SHA
             for n, body in code["current"]["files"].items()
         )
 
@@ -333,6 +404,10 @@ class Checkpoints:
     def put(self, value, parent):
         if hasattr(self, "scope"):
             self.scope()
+        if value.get("schema_version") == "checkpoint/v2" and not getattr(
+            self, "origin_metadata", False
+        ):
+            raise PolicyError("Derived checkpoint requires the reviewed origin-capable store codec")
         raw = canonical(value)
         if len(raw) > MAX_RAW:
             raise PolicyError("Recovery state exceeds the uncompressed checkpoint bound")
@@ -342,7 +417,10 @@ class Checkpoints:
         if len(data) > MAX_COMPRESSED:
             raise PolicyError("Recovery state exceeds the compressed checkpoint bound")
         identity = hashlib.sha256(data).hexdigest()
-        if getattr(self, "optimized", False) and value.get("schema_version") == "checkpoint/v1":
+        if getattr(self, "optimized", False) and value.get("schema_version") in {
+            "checkpoint/v1",
+            "checkpoint/v2",
+        }:
             from . import checkpoint_codec as codec
 
             known = self.remote_index
@@ -492,6 +570,7 @@ class WriteAhead:
     def __init__(self, config, journal, artifacts, checkpoints, identity, *, profiles=None):
         recovery_owner(config, identity)
         self.config, self.journal = config, journal
+        self.profiles = profiles
         self.artifacts, self.checkpoints, self.identity = Path(artifacts), checkpoints, identity
         head = checkpoints.head()
         self.parent = head["checkpoint"] if head else None
@@ -504,7 +583,12 @@ class WriteAhead:
                 checkpoint_data = checkpoints.get()
                 origin = checkpoint_origin_profile(config, checkpoint_data, profiles)
             adopted = adopt_pending_head(
-                origin, journal, self.artifacts, checkpoints, checkpoint_data=checkpoint_data
+                origin,
+                journal,
+                self.artifacts,
+                checkpoints,
+                checkpoint_data=checkpoint_data,
+                profiles=profiles,
             )
             if not adopted:
                 raise PolicyError(
@@ -512,7 +596,11 @@ class WriteAhead:
                 )
 
     def save(self, operation):
-        root_profile(self.config, self.journal, operation["run_id"], None)
+        from .epic_templates import Registry, journal_origins
+
+        if journal_origins(self.journal) and not isinstance(self.profiles, Registry):
+            raise PolicyError("Checkpointing a derived graph needs its installed template registry")
+        profile = root_profile(self.config, self.journal, operation["run_id"], self.profiles)
         if self.journal.connection.in_transaction:
             raise PolicyError("Checkpoint cannot capture an open journal transaction")
         with tempfile.TemporaryDirectory() as folder:
@@ -537,11 +625,17 @@ class WriteAhead:
         value = {
             "schema_version": "checkpoint/v1",
             "identity": self.identity,
-            "config_digest": config_digest(self.config),
+            "config_digest": config_digest(profile),
             "operation": operation,
             "journal": data,
             "artifacts": artifacts,
         }
+        if isinstance(self.profiles, Registry):
+            origins = self.profiles.validate_journal(self.journal)
+            if origins:
+                value["schema_version"] = "checkpoint/v2"
+                value["epic_origins"] = origins
+                value["epic_origin"] = profile.get("epic_origin")
         from .checkpoint_codec import pack
 
         expected = hashlib.sha256(
@@ -551,7 +645,7 @@ class WriteAhead:
             "checkpoint": expected,
             "parent": self.parent,
             "identity": self.identity,
-            "config_digest": config_digest(self.config),
+            "config_digest": config_digest(profile),
             "operation_digest": digest(operation),
         }
         pending_path = self.artifacts.parent / "checkpoint-pending.json"
@@ -566,7 +660,9 @@ class WriteAhead:
         return self.parent
 
 
-def adopt_pending_head(config, journal, artifacts, checkpoints, *, checkpoint_data=None):
+def adopt_pending_head(
+    config, journal, artifacts, checkpoints, *, checkpoint_data=None, profiles=None
+):
     """Adopt only our exact committed upload whose actual effect was never called."""
     state = Path(artifacts).parent
     pending_path = state / "checkpoint-pending.json"
@@ -597,7 +693,13 @@ def adopt_pending_head(config, journal, artifacts, checkpoints, *, checkpoint_da
     ):
         return False
     operation = value["operation"]
-    root_profile(config, journal, operation["run_id"], None)
+    from .epic_templates import Registry, journal_origins
+
+    if isinstance(profiles, Registry):
+        profiles.validate_checkpoint(journal, value)
+    elif value.get("epic_origins") or journal_origins(journal):
+        raise PolicyError("Checkpoint adoption needs its installed template registry")
+    root_profile(config, journal, operation["run_id"], profiles)
     if already_adopted:
         pending_path.unlink()
         return True
@@ -654,7 +756,7 @@ def session_name(intent):
     return "pipeline-" + intent.replace("-", "")
 
 
-def reconcile_workers(config, journal, http, *, run_ids=None):
+def reconcile_workers(config, journal, http, *, run_ids=None, profiles=None):
     """Observe identities only. No new session, prompt or quality acceptance."""
     from .domain import Selection
     from .platform import Collegium, WorkerBinding, agent_digest
@@ -664,7 +766,7 @@ def reconcile_workers(config, journal, http, *, run_ids=None):
     ).fetchall()
     selected = [root for (root,) in pending if run_ids is None or root in run_ids]
     for root in selected:
-        root_profile(config, journal, root, None)
+        root_profile(config, journal, root, profiles)
     sessions = None
     recovered = []
     for root in selected:
@@ -795,7 +897,9 @@ def reconcile_workers(config, journal, http, *, run_ids=None):
     return recovered
 
 
-def reconcile_broker(config, journal, github, operation, *, http=None):
+def reconcile_broker(
+    config, journal, github, operation, *, http=None, control_key=None, artifacts=None
+):
     from .broker import PRBroker
 
     if operation.get("operation") == "epic_integration":
@@ -803,7 +907,9 @@ def reconcile_broker(config, journal, github, operation, *, http=None):
 
         if http is None:
             raise PolicyError("Integration recovery needs explicit platform HTTP")
-        return reconcile(config, journal, http, operation)
+        return reconcile(
+            config, journal, http, operation, control_key=control_key, artifacts=artifacts
+        )
 
     if (
         config.get("epic_delivery")
@@ -814,7 +920,18 @@ def reconcile_broker(config, journal, github, operation, *, http=None):
         return reconcile_publication(config, journal, github, operation, http=http)
     from .recovery_clients import observation_client
 
-    github = observation_client(config, journal, operation["run_id"], http=http, provided=github)
+    github = observation_client(
+        config,
+        journal,
+        operation["run_id"],
+        http=http,
+        provided=github,
+        control_key=control_key,
+        artifacts=artifacts,
+    )
+    refused = github.observe_action(operation)
+    if refused is not None:
+        return refused
     broker = PRBroker(config, journal, github, observation_only=True)
     root, payload = operation["run_id"], operation["payload"]
     kind = operation["operation"]
@@ -1049,6 +1166,10 @@ def restore_checkpoint(
             raise PolicyError("Recovery receipt has no imported journal")
         restored = Journal(state / "journal.sqlite3")
         try:
+            from .epic_templates import Registry
+
+            if isinstance(profiles, Registry):
+                profiles.validate_journal(restored)
             validate_import_receipt(restored, receipt)
         finally:
             restored.close()
@@ -1070,25 +1191,44 @@ def restore_checkpoint(
         try:
             if journal.connection.execute("PRAGMA integrity_check").fetchone()[0] != "ok":
                 raise PolicyError("Recovered SQLite integrity check failed")
+            from .epic_templates import Registry
+
+            if isinstance(profiles, Registry):
+                profiles.validate_checkpoint(journal, value, origin_event=data)
+            elif value.get("epic_origins") or value.get("epic_origin"):
+                raise PolicyError("Derived checkpoint needs its installed template registry")
             store = Artifacts(folder / "artifacts")
             for artifact, content in value["artifacts"].items():
                 if store.put(content) != artifact:
                     raise PolicyError("Recovery artifact digest differs")
             operation = value["operation"]
-            root_profile(config, journal, operation["run_id"], None)
+            if operation["kind"] == "epic_context" and (
+                not isinstance(profiles, Registry) or not config.get("epic_origin")
+            ):
+                raise PolicyError("Context checkpoint requires its trusted derived profile")
+            root_profile(config, journal, operation["run_id"], profiles)
             if operation["kind"] not in {
                 "broker",
                 "session_create",
                 "prompt",
                 "tick",
                 "jira_projection",
+                "epic_context",
             }:
                 raise PolicyError("Unknown checkpoint effect type")
             broker = None
             if profiles is None:
                 workers = reconcile_workers(config, journal, http)
                 if operation["kind"] == "broker":
-                    broker = reconcile_broker(config, journal, github, operation, http=http)
+                    broker = reconcile_broker(
+                        config,
+                        journal,
+                        github,
+                        operation,
+                        http=http,
+                        control_key=checkpoints.key,
+                        artifacts=store,
+                    )
                 elif operation["kind"] == "jira_projection":
                     from .jira_projection_apply import not_started, operation_checked, reconcile
 
@@ -1100,10 +1240,17 @@ def restore_checkpoint(
                     )
             else:
                 workers, brokers = _reconcile_effects(
-                    config, journal, http, github, profiles, checkpoint_operation=operation
+                    config,
+                    journal,
+                    http,
+                    github,
+                    profiles,
+                    checkpoint_operation=operation,
+                    control_key=getattr(checkpoints, "key", None),
+                    artifacts=store,
                 )
                 workers = workers or []
-                if operation["kind"] in {"broker", "jira_projection"}:
+                if operation["kind"] in {"broker", "jira_projection", "epic_context"}:
                     broker = brokers.get((operation["run_id"], operation["key"]))
             journal.record(
                 value["operation"]["run_id"],
@@ -1156,10 +1303,32 @@ def restore_checkpoint(
         return receipt
 
 
-def _reconcile_effects(config, journal, http, github, profiles, *, checkpoint_operation=None):
+def _reconcile_effects(
+    config,
+    journal,
+    http,
+    github,
+    profiles,
+    *,
+    checkpoint_operation=None,
+    control_key=None,
+    artifacts=None,
+):
+    from .epic_templates import Registry
     from .jira_projection_apply import pending as jira_pending
     from .jira_projection_apply import reconcile as reconcile_jira
 
+    if isinstance(profiles, Registry):
+        profiles.validate_journal(journal)
+    from .namespace_client import pending as context_pending
+
+    contexts = context_pending(journal)
+    if (
+        checkpoint_operation
+        and checkpoint_operation["kind"] == "epic_context"
+        and checkpoint_operation not in contexts
+    ):
+        contexts.append(checkpoint_operation)
     projections = jira_pending(journal)
     if (
         checkpoint_operation
@@ -1187,10 +1356,10 @@ def _reconcile_effects(config, journal, http, github, profiles, *, checkpoint_op
         and checkpoint_operation not in unresolved
     ):
         unresolved.append(checkpoint_operation)
-    if not pending and not unresolved and not projections:
+    if not pending and not unresolved and not projections and not contexts:
         return None, {}
     roots = dict.fromkeys(
-        [row[0] for row in pending] + [op["run_id"] for op in unresolved + projections]
+        [row[0] for row in pending] + [op["run_id"] for op in unresolved + projections + contexts]
     )
     admitted = {root: root_profile(config, journal, root, profiles) for root in roots}
     worker_groups = {}
@@ -1199,15 +1368,40 @@ def _reconcile_effects(config, journal, http, github, profiles, *, checkpoint_op
     workers = []
     for run_ids in worker_groups.values():
         profile = admitted[next(iter(run_ids))]
-        workers.extend(reconcile_workers(profile, journal, http, run_ids=run_ids))
+        workers.extend(
+            reconcile_workers(
+                profile,
+                journal,
+                http,
+                run_ids=run_ids,
+                **({"profiles": profiles} if isinstance(profiles, Registry) else {}),
+            )
+        )
     broker = {}
+    for operation in contexts:
+        from .namespace_client import reconcile as reconcile_context
+
+        broker[(operation["run_id"], operation["key"])] = reconcile_context(
+            admitted[operation["run_id"]],
+            journal,
+            http,
+            operation,
+            key=control_key,
+            artifacts=artifacts,
+        )
     for operation in unresolved:
         key = (operation["run_id"], operation["key"])
         if journal.effect_not_started(operation):
             broker[key] = {"key": operation["key"], "not_started": True}
         else:
             broker[key] = reconcile_broker(
-                admitted[operation["run_id"]], journal, github, operation, http=http
+                admitted[operation["run_id"]],
+                journal,
+                github,
+                operation,
+                http=http,
+                control_key=control_key,
+                artifacts=artifacts,
             )
     for operation in projections:
         from .jira_projection_apply import not_started, operation_checked
@@ -1222,9 +1416,13 @@ def _reconcile_effects(config, journal, http, github, profiles, *, checkpoint_op
     return workers, broker
 
 
-def reconcile_existing(config, journal, http, github, *, profiles=None):
+def reconcile_existing(
+    config, journal, http, github, *, profiles=None, control_key=None, artifacts=None
+):
     """Reconcile an adopted journal; return None when only a lost snapshot can help."""
-    workers, broker = _reconcile_effects(config, journal, http, github, profiles)
+    workers, broker = _reconcile_effects(
+        config, journal, http, github, profiles, control_key=control_key, artifacts=artifacts
+    )
     if workers is None:
         return None
     return {

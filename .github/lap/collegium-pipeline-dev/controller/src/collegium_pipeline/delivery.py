@@ -612,6 +612,8 @@ class Delivery:
 
     def graph_base_observation(self, run_id, doc, pr, base):
         """Use a live ref only for the canonical graph-authorized refreshed child."""
+        if self.config.get("epic_origin"):
+            return self.github.namespace_base_observation(doc, pr, base)
         if pr["base"]["sha"] == base:
             return None
         receipt = doc.get("native_refresh")
@@ -692,6 +694,8 @@ class Delivery:
             raise PolicyError("Base changed after prerequisite verification; no dispatch")
         if not base:
             raise PolicyError("Configured base branch is unavailable")
+        if config.get("epic_origin"):
+            base = self.github.model_base(doc, base)
         if doc is None:
             doc = {
                 "state": "planning",

@@ -132,7 +132,7 @@ def read_ticket(key, config, connection=None):
     return task
 
 
-def read_graph(key, config, connection=None):
+def read_graph(key, config, connection=None, *, with_intake=False):
     policy = config.get("epic", {})
     jira = policy.get("jira")
     if (
@@ -222,7 +222,7 @@ def read_graph(key, config, connection=None):
                 "resources": scope.get("resources"),
             }
         )
-    return graph_checked(
+    graph = graph_checked(
         {
             "schema_version": "epic/v1",
             "version": 1,
@@ -232,3 +232,11 @@ def read_graph(key, config, connection=None):
         },
         config,
     )
+    if with_intake:
+        return graph, {"source": "jira", "key": key, "issue_id": epic_task.source_id}
+    return graph
+
+
+def read_graph_binding(key, config, connection=None):
+    """Fetch graph plus the same response's canonical key and immutable epic ID."""
+    return read_graph(key, config, connection, with_intake=True)

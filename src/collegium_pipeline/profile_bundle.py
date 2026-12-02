@@ -11,6 +11,7 @@ FILE = "profiles.b85"
 NAMES = frozenset(
     {
         "epic-settings.json",
+        "epic-templates.json",
         "epic-service-settings.json",
         "epic-service-v1-settings.json",
         "working-settings.json",

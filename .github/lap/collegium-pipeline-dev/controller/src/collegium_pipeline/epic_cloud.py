@@ -7,7 +7,7 @@ from contextlib import closing
 from .config import config_digest
 from .delivery import serial_lock
 from .domain import PolicyError
-from .epics import Epics
+from .epics import Epics, graph_checked
 from .jira_epics import read_graph
 from .native_broker import NativeGithubApp
 from .recovery import (
@@ -95,6 +95,7 @@ def dispatch(
     export_policy=None,
     final_policy=None,
     state_config_path=None,
+    template_catalog=None,
 ):
     guard = {}
     try:
@@ -111,6 +112,7 @@ def dispatch(
             export_policy,
             final_policy,
             state_config_path,
+            template_catalog,
         )
     finally:
         if not guard.get("fenced") and event.get("operation") not in {
@@ -146,8 +148,32 @@ def _dispatch(
     export_policy=None,
     final_policy=None,
     state_config_path=None,
+    template_catalog=None,
 ):
     operation = event.get("operation")
+    templated = event.get("profile") == "epic-template"
+    if templated:
+        if template_catalog is None or profiles is None:
+            raise PolicyError("Epic template is not installed with its trusted Registry")
+        if operation not in {
+            "preflight",
+            "prepare",
+            "start",
+            "start-jira",
+            "import-jira",
+            "import-decision",
+            "status",
+            "tick",
+            "pause",
+            "resume",
+            "cancel",
+            "drain",
+            "final-pr",
+        }:
+            raise PolicyError("This template intake requires explicit canonical source wiring")
+        config = template_catalog.preflight_profile()
+    elif template_catalog is not None:
+        raise PolicyError("Template routing cannot change a literal delivery profile")
     fields = {
         "preflight": {"action", "operation"},
         "catalog-jira": {"action", "operation"},
@@ -174,11 +200,15 @@ def _dispatch(
         or (
             "profile" in event
             and event["profile"]
-            not in {"working", "epic-integration", "epic-execution", "epic-native"}
+            not in {"working", "epic-integration", "epic-execution", "epic-native", "epic-template"}
         )
     ):
         raise PolicyError("Unknown epic operation or event fields")
-    driving = event.get("profile") in {"epic-execution", "epic-native"} and operation in {
+    driving = event.get("profile") in {
+        "epic-execution",
+        "epic-native",
+        "epic-template",
+    } and operation in {
         "start",
         "start-jira",
         "resume",
@@ -267,6 +297,12 @@ def _dispatch(
             from .epic_profile import verify_scopes
 
             route = verify_scopes(config, http)
+            if templated:
+                route.update(
+                    integration_branch="collegium-integration/{canonical root UUID}",
+                    template_digest=template_catalog.current.digest,
+                    reference_check="canonical root admission before worker dispatch",
+                )
         print(
             "COLLEGIUM_EPIC_PREFLIGHT="
             + json.dumps(
@@ -297,6 +333,8 @@ def _dispatch(
     execution = intended_execution(config)
     # Read-only status does not dispatch, reconcile, or acquire capacity.
     if operation == "status":
+        if templated:
+            execution = template_catalog.read_profile(state, profiles, event["run_id"])
         print(
             "COLLEGIUM_EPIC_RESULT="
             + json.dumps(summary(read_status(state, execution, event["run_id"])))
@@ -308,16 +346,17 @@ def _dispatch(
     if not key or http is None:
         raise PolicyError("Epic persistence requires the controller Vault key")
     state.mkdir(mode=0o700, parents=True, exist_ok=True)
+    recovery_config = template_catalog.recovery_profile() if templated else execution
     if driving:
         from .automatic_recovery import prepare
 
-        prepare(event, state, execution, environ, http, hooks, profiles=profiles)
+        prepare(event, state, recovery_config, environ, http, hooks, profiles=profiles)
     try:
         receipt_path, receipt = hooks["cloud_fence"](
             event, state, environ, http, **({"recoverable": True} if driving else {})
         )
     except ExternalRecoveryRequired:
-        hooks["reconcile_controller"](execution, state, http, key, profiles=profiles)
+        hooks["reconcile_controller"](recovery_config, state, http, key, profiles=profiles)
         receipt_path, receipt = hooks["cloud_fence"](
             event, state, environ, http, **({"recoverable": True} if driving else {})
         )
@@ -327,20 +366,104 @@ def _dispatch(
             journal = Journal(state / "journal.sqlite3")
             after = None
             try:
+
+                def factory(selected):
+                    return Epics(
+                        selected,
+                        journal,
+                        lambda root: NativeGithubApp(selected, http, journal, root),
+                        http,
+                        state / "artifacts",
+                        final_policy=final_policy,
+                        native_identity=identity,
+                        control_key=key,
+                    )
+
+                admitted = None
+                if templated and operation in {"prepare", "start", "import-jira", "start-jira"}:
+                    after = journal.connection.execute(
+                        "SELECT COALESCE(MAX(sequence),0) FROM events"
+                    ).fetchone()[0]
+                    from .epic_templates import VALIDATION_ROOT
+
+                    if operation in {"start-jira", "import-jira"}:
+                        from .jira_epics import read_graph_binding
+
+                        selected = template_catalog.jira_template(journal, profiles, event["key"])
+                        supplied, intake = read_graph_binding(
+                            event["key"], selected.profile(VALIDATION_ROOT)
+                        )
+                        template_catalog.jira_template(
+                            journal, profiles, event["key"], intake=intake
+                        )
+                        verified, existing_profile = template_catalog.selected(
+                            journal, profiles, graph=supplied
+                        )
+                        if existing_profile is not None and verified.digest != selected.digest:
+                            raise PolicyError(
+                                "Jira intake does not match the retained template mapping"
+                            )
+                    else:
+                        selected, _ = template_catalog.selected(
+                            journal, profiles, graph=event["graph"]
+                        )
+                        supplied = graph_checked(event["graph"], selected.profile(VALIDATION_ROOT))
+                        from .epic_namespace import snapshot_task
+
+                        if any(
+                            not snapshot_task(task)
+                            for task in [
+                                supplied["epic"],
+                                *[node["task"] for node in supplied["tickets"]],
+                            ]
+                        ):
+                            raise PolicyError(
+                                "Snapshot template tasks require text sources; "
+                                "canonical Jira intake and decision intake are separate"
+                            )
+                        intake = {"source": "snapshot"}
+                    engine, admitted = selected.admit(journal, supplied, factory, intake=intake)
+                    execution = engine.config
+                    config = selected.profile(admitted["run_id"])
+                elif templated and operation == "import-decision":
+                    if not decision_owner:
+                        raise PolicyError(
+                            "Template decision import needs its installed investigation owner"
+                        )
+                    from .template_decision import import_graph as import_template
+
+                    after = journal.connection.execute(
+                        "SELECT COALESCE(MAX(sequence),0) FROM events"
+                    ).fetchone()[0]
+                    engine, admitted = import_template(
+                        template_catalog,
+                        profiles,
+                        journal,
+                        factory,
+                        event["decision"],
+                        http,
+                        identity,
+                        event,
+                        key,
+                        decision_owner,
+                    )
+                    execution = engine.config
+                    selected, _ = template_catalog.selected(
+                        journal, profiles, root=admitted["run_id"]
+                    )
+                    config = selected.profile(admitted["run_id"])
+                elif templated:
+                    selected, execution = template_catalog.selected(
+                        journal, profiles, root=event["run_id"]
+                    )
+                    config = selected.profile(event["run_id"])
+                    engine = factory(execution)
+                else:
+                    engine = factory(execution)
                 store = Checkpoints(execution, http, key)
                 journal.before_effect = WriteAhead(
                     execution, journal, state / "artifacts", store, identity, profiles=profiles
                 ).save
-                engine = Epics(
-                    execution,
-                    journal,
-                    lambda root: NativeGithubApp(execution, http, journal, root),
-                    http,
-                    state / "artifacts",
-                    final_policy=final_policy,
-                    native_identity=identity,
-                    control_key=key,
-                )
                 if operation in {"cancel", "drain"}:
                     from .decision_handoff import person_run
                     from .shutdown import run as shutdown
@@ -376,6 +499,7 @@ def _dispatch(
                         "working",
                         "epic-integration",
                         "epic-native",
+                        "epic-template",
                     }:
                         raise PolicyError("Final PR requires its installed working policy")
                     person_run(http, identity, event)
@@ -386,7 +510,9 @@ def _dispatch(
                     from .jira_export import dispatch
 
                     return dispatch(engine, event, export_policy, journal, http, identity)
-                if operation == "import-decision":
+                if operation == "import-decision" and templated:
+                    result = admitted
+                elif operation == "import-decision":
                     from .decision_handoff import import_graph
 
                     if event.get("profile") != "working" or not decision_owner:
@@ -406,14 +532,18 @@ def _dispatch(
                     )
                 elif operation in {"prepare", "import-jira", "start", "start-jira"}:
                     graph = (
-                        event["graph"]
-                        if operation in {"prepare", "start"}
-                        else read_graph(event["key"], config)
+                        admitted["graph"]
+                        if admitted is not None
+                        else (
+                            event["graph"]
+                            if operation in {"prepare", "start"}
+                            else read_graph(event["key"], config)
+                        )
                     )
                     after = journal.connection.execute(
                         "SELECT COALESCE(MAX(sequence),0) FROM events"
                     ).fetchone()[0]
-                    result = engine.admit(graph)
+                    result = admitted if admitted is not None else engine.admit(graph)
                 elif operation == "pause":
                     # An adopted journal can always stop new epic work. Unknown worker
                     # and broker effects stay recorded for recovery before execution resumes.
@@ -434,12 +564,22 @@ def _dispatch(
                                     "Jira acceptance/dependencies changed; pause and replan"
                                 )
                     scratch = NativeGithubApp(execution, http, journal, root)
-                    reconcile_existing(execution, journal, http, scratch, profiles=profiles)
+                    reconcile_existing(
+                        execution,
+                        journal,
+                        http,
+                        scratch,
+                        profiles=profiles,
+                        control_key=key,
+                        artifacts=state / "artifacts",
+                    )
                     after = journal.connection.execute(
                         "SELECT COALESCE(MAX(sequence),0) FROM events"
                     ).fetchone()[0]
                     journal.checkpoint({"kind": "tick", "run_id": root})
                     result = engine.step(root) if operation == "tick" else engine.pause(root, False)
+                if templated and admitted is not None:
+                    journal.checkpoint({"kind": "tick", "run_id": result["run_id"]})
                 if driving:
                     from .control_plane import channel
                     from .epic_drive import drive

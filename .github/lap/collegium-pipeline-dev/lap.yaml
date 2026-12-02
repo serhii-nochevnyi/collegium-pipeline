@@ -728,7 +728,8 @@
           "controller/settings.json",
           "controller/investigation-settings.json",
           "controller/investigation-mcp.json",
-          "controller/working-settings.json"
+          "controller/profiles.b85",
+          "controller/decision-policy.json"
         ],
         "command": "python3 controller/investigation_entry.py",
         "mcp_servers": [
@@ -822,6 +823,82 @@
             "connection": "ghc_platform_app",
             "access": "contributor"
           }
+        ]
+      }
+    },
+    {
+      "name": "pipeline-epic-namespace-child-1474663859-v1",
+      "start": "paused",
+      "schedule": "0 0 1 1 *",
+      "notify": "none",
+      "limits": {
+        "attempt_seconds": 300
+      },
+      "script": {
+        "executor": "aranarium",
+        "environment_ref": "custom",
+        "environment": "base",
+        "size": "small",
+        "command": "cd epic-namespace/child && python3 epic_namespace_broker.py",
+        "repositories": [
+          {
+            "url": "https://github.com/serhii-nochevnyi/collegium-pipeline",
+            "connection": "ghc_platform_app",
+            "access": "contributor"
+          }
+        ],
+        "secrets": [
+          "PIPELINE_CONTROL_KEY"
+        ],
+        "files": [
+          "epic-namespace/child/native_github_broker.py",
+          "epic-namespace/child/epic_integration_broker.py",
+          "epic-namespace/child/epic_namespace_broker.py",
+          "epic-namespace/child/collegium_pipeline/__init__.py",
+          "epic-namespace/child/collegium_pipeline/epic_integration_contract.py",
+          "epic-namespace/child/collegium_pipeline/epic_namespace.py",
+          "epic-namespace/child/collegium_pipeline/epic_namespace_cache.py",
+          "epic-namespace/child/collegium_pipeline/transport.py",
+          "epic-namespace/child/namespace_scope.json",
+          "epic-namespace/child/broker_scope.json"
+        ]
+      }
+    },
+    {
+      "name": "pipeline-epic-namespace-integration-1474663859-v1",
+      "start": "paused",
+      "schedule": "0 0 1 1 *",
+      "notify": "none",
+      "limits": {
+        "attempt_seconds": 300
+      },
+      "script": {
+        "executor": "aranarium",
+        "environment_ref": "custom",
+        "environment": "base",
+        "size": "small",
+        "command": "cd epic-namespace/integration && python3 epic_namespace_broker.py",
+        "repositories": [
+          {
+            "url": "https://github.com/serhii-nochevnyi/collegium-pipeline",
+            "connection": "ghc_platform_app",
+            "access": "contributor"
+          }
+        ],
+        "secrets": [
+          "PIPELINE_CONTROL_KEY"
+        ],
+        "files": [
+          "epic-namespace/integration/native_github_broker.py",
+          "epic-namespace/integration/epic_integration_broker.py",
+          "epic-namespace/integration/epic_namespace_broker.py",
+          "epic-namespace/integration/collegium_pipeline/__init__.py",
+          "epic-namespace/integration/collegium_pipeline/epic_integration_contract.py",
+          "epic-namespace/integration/collegium_pipeline/epic_namespace.py",
+          "epic-namespace/integration/collegium_pipeline/epic_namespace_cache.py",
+          "epic-namespace/integration/collegium_pipeline/transport.py",
+          "epic-namespace/integration/namespace_scope.json",
+          "epic-namespace/integration/broker_scope.json"
         ]
       }
     }

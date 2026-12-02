@@ -8,6 +8,7 @@ from collegium_pipeline.config import load_config
 from collegium_pipeline.credentials import local_platform
 from collegium_pipeline.domain import PolicyError
 from collegium_pipeline.native_broker import binding_digest
+from collegium_pipeline.pilot_bundle import frozen_checkpoint_codec
 
 ROOT = Path(__file__).resolve().parents[1]
 OWNER = "aut_2ea6d08b772f41d5a9fa236cb19f93d8"
@@ -27,7 +28,7 @@ def main():
         owner = OWNER
     files = {
         "recovery_store.py": (ROOT / "scripts/recovery_store.py").read_text(),
-        "checkpoint_codec.py": (ROOT / "src/collegium_pipeline/checkpoint_codec.py").read_text(),
+        "checkpoint_codec.py": frozen_checkpoint_codec(ROOT),
         "recovery_scope.json": json.dumps({"owner": owner}, sort_keys=True),
     }
     body = {

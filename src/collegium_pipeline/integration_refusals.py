@@ -12,10 +12,41 @@ LEGACY_FILES = "98771d63dfc4c93f7d38bb56c59140c8c9fa52fc92da3c4e0831d78f70cc1896
 def reconcile(actions, operation):
     """Never infer no effect from an ordinary HTTP 400 or a missing Git marker."""
     core = operation["payload"]
-    if core["action"]["kind"] != "refresh":
+    namespaced = bool(getattr(actions, "namespaced", False))
+    if core["action"]["kind"] != "refresh" and not namespaced:
         return None
     actions._proof(core)
-    journal, root = actions.journal, actions.root
+    requests = []
+    for event in actions.journal.events(actions.root):
+        if (
+            event["kind"] != "epic_integration_authority"
+            or event["data"]["action_id"] != core["action_id"]
+        ):
+            continue
+        requests.append(
+            {
+                "method": "NS_ACTION" if namespaced else "EPIC_ACTION",
+                "path": actions.path,
+                "payload": actions._proof(core, event["data"]["authority"], purpose="write"),
+            }
+        )
+    return reconcile_requests(
+        actions.transport,
+        actions.journal,
+        operation,
+        requests,
+        config=actions.config,
+        legacy_allowed=not namespaced,
+    )
+
+
+def reconcile_requests(
+    transport, journal, operation, requests, *, config=None, legacy_allowed=False
+):
+    """Only a pinned typed receipt for the latest exact attempt proves no effect."""
+    root = operation["run_id"]
+    config = config or {}
+    core = operation["payload"]
     events = journal.events(root)
     intents = [
         e for e in events if e["kind"] == "broker_intent" and e["data"]["key"] == operation["key"]
@@ -25,7 +56,6 @@ def reconcile(actions, operation):
     )
     if not intents or intents[-1]["data"]["identity"] != expected:
         raise PolicyError("Refusal does not match the canonical integration intent")
-    transport = actions.transport
     transport.scope()  # Current exact role/code pin and ordinary scope checks still apply.
     approved_files_digest = transport.approved_files_digest
     intent_sequence = intents[-1]["sequence"]
@@ -39,16 +69,7 @@ def reconcile(actions, operation):
     if not attempts:
         return None
     cutoff = attempts[-1]["sequence"]
-    requests = {}
-    for event in events:
-        if (
-            event["kind"] != "epic_integration_authority"
-            or event["data"]["action_id"] != core["action_id"]
-        ):
-            continue
-        proof = actions._proof(core, event["data"]["authority"], purpose="write")
-        request = {"method": "EPIC_ACTION", "path": actions.path, "payload": proof}
-        requests[digest(request)] = request
+    requests = {digest(request): request for request in requests}
     submissions = [
         e
         for e in events
@@ -72,9 +93,7 @@ def reconcile(actions, operation):
     ):
         return None  # Another or unknown dispatch can never inherit an older refusal.
     key = starts[0]["data"]["key"]
-    wire = encode_request(
-        requests[key], compress=actions.config.get("broker_compress_requests", False)
-    )
+    wire = encode_request(requests[key], compress=config.get("broker_compress_requests", False))
     for rid in [starts[0]["data"]["remote_run"]]:
         native, _ = transport.http.request("GET", transport.path + "/runs/" + rid)
         code_ref = native.get("code_ref", "")
@@ -107,10 +126,11 @@ def reconcile(actions, operation):
         # Narrow migration for the immutable v2 code whose unique message is
         # emitted in child_checked before before_effect or any remote write.
         legacy = (
-            transport.binding["automation_id"] == "aut_b0ebbd72f1bc4363b27e3fc4a0913019"
-            and actions.config["server"] == "https://agentic-platform.infrateam-dev.xyz"
-            and actions.config["project_id"] == "prj_9b04bbed49c94de99377ca21d628799f"
-            and actions.config["repository"] == "serhii-nochevnyi/collegium-pipeline"
+            legacy_allowed
+            and transport.binding["automation_id"] == "aut_b0ebbd72f1bc4363b27e3fc4a0913019"
+            and config["server"] == "https://agentic-platform.infrateam-dev.xyz"
+            and config["project_id"] == "prj_9b04bbed49c94de99377ca21d628799f"
+            and config["repository"] == "serhii-nochevnyi/collegium-pipeline"
             and code_ref == "v2"
             and files_digest == LEGACY_FILES
             and body

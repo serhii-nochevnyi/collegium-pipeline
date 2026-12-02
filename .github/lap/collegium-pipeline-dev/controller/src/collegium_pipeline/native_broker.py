@@ -104,6 +104,9 @@ class ScriptTransport:
         self.path = "/api/automations/" + self.binding["automation_id"]
 
     def scope(self):
+        from .namespace_client import namespace_policy, role_for_config
+
+        role = role_for_config(self.config)
         row, _ = self.http.request("GET", self.path)
         code, _ = self.http.request("GET", self.path + "/code")
         if not binding_matches(row, code, self.config):
@@ -126,7 +129,7 @@ class ScriptTransport:
             or target.get("secrets", [])
             != (
                 ["project/PIPELINE_CONTROL_KEY"]
-                if self.control_key or self.config.get("epic_service_test")
+                if self.control_key or role is not None or self.config.get("epic_service_test")
                 else []
             )
             or any(target.get(k) for k in ("variables", "mcp_servers"))
@@ -141,6 +144,17 @@ class ScriptTransport:
             raise PolicyError("Native broker needs one unambiguous pinned scope file")
         scope = json.loads(code["current"]["files"][scope_files[0]])
         expected_scope = {k: self.config[k] for k in ("repository", "base_branch", "allowed_paths")}
+        if role is not None:
+            expected_scope["base_branch"] = self.config["epic_delivery"]["final_branch"]
+            namespace_files = [
+                p
+                for p in code["current"]["files"]
+                if p == "namespace_scope.json" or p.endswith("/namespace_scope.json")
+            ]
+            if len(namespace_files) != 1 or json.loads(
+                code["current"]["files"][namespace_files[0]]
+            ) != namespace_policy(self.config, role):
+                raise PolicyError("Native namespace broker role or ceiling differs")
         if self.config.get("pr_draft"):
             expected_scope["pr_draft"] = True
         if scope != expected_scope:
@@ -157,7 +171,14 @@ class ScriptTransport:
         self.approved_files_digest = digest(code["current"]["files"])
         return {"kind": "github_app", "credential_location": "native_egress_proxy"}
 
-    def request(self, method, path, payload=None):
+    def request(self, method, path, payload=None, *, idempotent_context=False):
+        from .namespace_client import idempotent_cache_request, role_for_config
+
+        role = role_for_config(self.config)
+        if role is not None and method != "GET" and method not in {"NS_CONTEXT", "NS_ACTION"}:
+            raise PolicyError("Namespace repository writes require their explicit signed authority")
+        if idempotent_context:
+            idempotent_cache_request(self.config, method, path, payload)
         if method != "GET" and (
             self.config.get("execution_enabled") is not True
             or self.config.get("broker_enabled") is not True
@@ -173,7 +194,9 @@ class ScriptTransport:
             )
         wire = encode_request(request, compress=self.config.get("broker_compress_requests", False))
         key = digest(request)
-        mutation = method != "GET"
+        # This opt-in is accepted only for the pinned helper's typed cache route.
+        # Its own immutable-key protocol permits replay; GitHub writes never do.
+        mutation = method != "GET" and not idempotent_context
         events = self.journal.events(self.run_id)
         prior = (
             [
@@ -291,8 +314,22 @@ class ScriptTransport:
         )
 
 
+def mutation_request(repository, operation, payload):
+    prefix = "/repos/" + repository
+    routes = {
+        "commit": ("GIT_COMMIT", "/git/commit-on-branch"),
+        "branch": ("POST", "/git/refs"),
+        "pr": ("POST", "/pulls"),
+    }
+    if operation not in routes:
+        raise PolicyError("Native egress cannot use GraphQL draft/ready mutations")
+    method, path = routes[operation]
+    return {"method": method, "path": prefix + path, "payload": payload}
+
+
 class NativeGithubApp(GithubApp):
-    def __init__(self, config, http, journal, run_id):
+    def __init__(self, config, http, journal, run_id, *, namespace_authority=None):
+        self.config, self.namespace_authority = config, namespace_authority
         # Read authority is explicit in the admitted config. Mutations never use
         # this client or fall back to a person's credential.
         self.reader = (
@@ -344,15 +381,103 @@ class NativeGithubApp(GithubApp):
             raise PolicyError("Native App repository identity differs")
         return evidence
 
+    def observe_action(self, descriptor):
+        from .namespace_client import role_for_config
+
+        if role_for_config(self.config) == "child":
+            if self.namespace_authority is None:
+                raise PolicyError("Child recovery needs its original publication witness")
+            events = [
+                e
+                for e in self.http.journal.events(descriptor["run_id"])
+                if e["kind"] == "broker_intent" and e["data"]["key"] == descriptor["key"]
+            ]
+            if not events:
+                raise PolicyError("Child recovery lacks its original intent")
+            sequence = events[-1]["sequence"]
+            self.namespace_authority.intent_checked(descriptor, sequence)
+            proof = self.namespace_authority.witness(descriptor, sequence)
+            if proof is None:
+                raise PolicyError("Child recovery lacks its immutable publication witness")
+            from .integration_refusals import reconcile_requests
+
+            return reconcile_requests(
+                self.http,
+                self.http.journal,
+                descriptor,
+                [
+                    {
+                        "method": "NS_ACTION",
+                        "path": "/repos/" + self.repository + "/epic-namespace",
+                        "payload": proof,
+                    }
+                ],
+                config=self.config,
+            )
+
+    def ci_identity(self, pr):
+        from .namespace_client import role_for_config
+
+        if role_for_config(self.config) != "child":
+            return super().ci_identity(pr)
+        # Only the cached base SHA may catch up during exact-head CI collection.
+        # The post-read namespace proof still checks it against owned graph history.
+        return (
+            pr.get("number"),
+            pr.get("node_id"),
+            pr.get("state"),
+            pr.get("draft"),
+            pr["head"]["sha"],
+            pr["head"]["ref"],
+            pr["head"]["repo"]["id"],
+            pr["base"]["ref"],
+            pr["base"]["repo"]["id"],
+        )
+
+    def model_base(self, doc, live_base):
+        from .namespace_client import role_for_config
+
+        if role_for_config(self.config) != "child":
+            return live_base
+        if self.namespace_authority is None:
+            raise PolicyError("Child model revision needs explicit graph authority")
+        from .namespace_revisions import model_base
+
+        return model_base(self.namespace_authority, self, doc, live_base)
+
+    def namespace_base_observation(self, doc, pr, base):
+        from .namespace_revisions import pr_base_observation
+
+        if self.namespace_authority is None:
+            raise PolicyError("Child CI needs its original publication authority")
+        return pr_base_observation(self.namespace_authority, self, doc, pr, base)
+
+    def prepare_action(self, descriptor, sequence):
+        from .namespace_client import role_for_config
+
+        if role_for_config(self.config) == "child":
+            if self.namespace_authority is None:
+                raise PolicyError("Namespace child writes require explicit controller authority")
+            self.namespace_authority.prepare(self, descriptor, sequence)
+
+    def publication_base(self, branch, head, source_base):
+        from .namespace_client import role_for_config
+
+        if role_for_config(self.config) != "child":
+            return source_base
+        if self.namespace_authority is None:
+            raise PolicyError("Namespace child PR needs its frozen publication target")
+        return self.namespace_authority.target_for_pr(self, branch, head, source_base)
+
     def mutate(self, operation, payload):
-        prefix = "/repos/" + self.repository
-        if operation == "commit":
-            return self.http.request("GIT_COMMIT", prefix + "/git/commit-on-branch", payload)[0]
-        if operation == "branch":
-            return self.http.request("POST", prefix + "/git/refs", payload)[0]
-        if operation == "pr":
-            return self.http.request("POST", prefix + "/pulls", payload)[0]
-        raise PolicyError("Native egress cannot use GraphQL draft/ready mutations")
+        from .namespace_client import role_for_config
+
+        if role_for_config(self.config) == "child":
+            if self.namespace_authority is None:
+                raise PolicyError("Namespace child writes require explicit controller authority")
+            return self.namespace_authority.mutate(self.http, operation, payload)
+        request = mutation_request(self.repository, operation, payload)
+        return self.http.request(request["method"], request["path"], request["payload"])[0]
 
 
 def github_broker(config, http, journal, run_id):

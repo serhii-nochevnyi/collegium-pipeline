@@ -606,6 +606,8 @@ def _run(event, state, config, environ, http, hooks, guard, legacy, final_policy
                         http,
                         NativeGithubApp(scoped, http, journal, None),
                         profiles=profiles,
+                        control_key=key,
+                        artifacts=state / "artifacts",
                     )
                     result = retire_legacy(journal, archived, http, state)
                     print("COLLEGIUM_EPIC_SERVICE_RESULT=" + json.dumps(result), flush=True)
@@ -770,6 +772,8 @@ def _run(event, state, config, environ, http, hooks, guard, legacy, final_policy
                     http,
                     NativeGithubApp(scoped, http, journal, root),
                     profiles=profiles,
+                    control_key=key,
+                    artifacts=state / "artifacts",
                 )
                 if event["mode"] == "crash" and inspect(engine, root)["workers"]:
                     raise PolicyError("Crash probe already started; resume original run")

@@ -8,6 +8,7 @@ from pathlib import Path
 from collegium_pipeline.config import load_config
 from collegium_pipeline.credentials import DEV_SERVER
 from collegium_pipeline.domain import PolicyError
+from collegium_pipeline.pilot_bundle import frozen_checkpoint_codec
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -55,7 +56,7 @@ def build(output):
         ),
     )
     write("recovery_store.py", (ROOT / "scripts/recovery_store.py").read_text())
-    write("checkpoint_codec.py", (ROOT / "src/collegium_pipeline/checkpoint_codec.py").read_text())
+    write("checkpoint_codec.py", frozen_checkpoint_codec(ROOT))
     write(
         "recovery_scope.json",
         json.dumps({"owner": config["recovery_store"]["owner"]}, sort_keys=True),
