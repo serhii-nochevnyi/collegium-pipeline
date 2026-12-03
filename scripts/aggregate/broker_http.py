@@ -77,24 +77,98 @@ def namespace_request(config, journal, operation, authority, *, native=None):
     }
 
 
+def literal_integration_checked(config, journal, actions):
+    """The literal profile has its own complete canonical membership contract."""
+    from collegium_pipeline.config import config_digest
+    from collegium_pipeline.epic_integration_contract import uuid
+    from collegium_pipeline.epic_profile import configured, integration_policy
+    from collegium_pipeline.epic_templates import _admitted
+    from collegium_pipeline.epics import graph_checked
+
+    from .ledger import digest
+
+    spec, root = configured(config), uuid(actions.root)
+    if (
+        config.get("epic_origin")
+        or actions.namespaced
+        or actions.contexts is not None
+        or spec["schema_version"] != "epic-delivery/v2"
+        or spec["child_merges"] != "signed_integration"
+        or config["base_branch"] != spec["integration_branch"]
+        or config["server"] != origin.DEV
+        or actions.policy != integration_policy(config)
+        or origin.canonical_epic(journal.connection, root) != root
+    ):
+        raise Denied("literal_integration_profile_or_root_differ")
+    tables = {
+        r[0]
+        for r in journal.connection.execute("SELECT name FROM sqlite_master WHERE type='table'")
+    }
+    if (
+        "epic_profile_origins" in tables
+        and journal.connection.execute(
+            "SELECT 1 FROM epic_profile_origins WHERE run_id=?", (root,)
+        ).fetchone()
+    ):
+        raise Denied("literal_integration_cannot_borrow_derived_origin")
+    doc = actions.document()
+    graph = graph_checked(doc["graph"], config)
+    publication = doc["epic_publication"]
+    if (
+        graph != doc["graph"]
+        or publication["graph_digest"] != digest(graph)
+        or publication["integration_branch"] != spec["integration_branch"]
+        or publication["target_branch"] != spec["final_branch"]
+        or set(doc["nodes"]) != {n["key"] for n in graph["tickets"]}
+    ):
+        raise Denied("literal_integration_graph_or_publication_differ")
+    expected = config_digest(config)
+    _admitted(journal, root, graph["epic"], expected, "epic")
+    children, members = {}, {root}
+    for node in graph["tickets"]:
+        child = uuid(doc["nodes"][node["key"]]["run_id"])
+        if child in members:
+            raise Denied("literal_integration_repeated_member")
+        _admitted(journal, child, node["task"], expected, "delivery")
+        owners = journal.connection.execute(
+            "SELECT epic_id,ticket_key FROM epic_nodes WHERE run_id=?", (child,)
+        ).fetchall()
+        if [tuple(row) for row in owners] != [(root, node["key"])]:
+            raise Denied("literal_integration_child_owner_differ")
+        members.add(child)
+        children[node["key"]] = child
+    if (
+        dict(
+            journal.connection.execute(
+                "SELECT ticket_key,run_id FROM epic_nodes WHERE epic_id=?", (root,)
+            )
+        )
+        != children
+    ):
+        raise Denied("literal_integration_membership_differ")
+    return doc
+
+
 def integration_checked(config, journal, operation, actions):
     from collegium_pipeline.epic_integration import Actions, action_id
     from collegium_pipeline.epic_templates import validate_membership
 
     if (
         type(actions) is not Actions
-        or not actions.namespaced
-        or actions.contexts is None
         or actions.config != config
         or actions.journal is not journal
         or actions.root != operation.get("run_id")
-        or actions.root != config["epic_origin"]["root_id"]
         or operation.get("kind") != "broker"
         or operation.get("operation") != "epic_integration"
         or operation.get("key") != "integration:" + action_id(operation["payload"])
     ):
         raise Denied("integration_requires_exact_root_actions")
-    validate_membership(journal, config)
+    if actions.namespaced:
+        if actions.contexts is None or actions.root != config.get("epic_origin", {}).get("root_id"):
+            raise Denied("integration_namespace_origin_differ")
+        validate_membership(journal, config)
+    else:
+        literal_integration_checked(config, journal, actions)
     actions._proof(operation["payload"])
 
 
@@ -118,27 +192,47 @@ def prepare_integration_witness(context, operation, actions):
         for e in journal.events(root)
         if e["kind"] == "aggregate_integration_witness" and e["data"].get("identity") == original
     ]
-    if not previous:
-        request = {
-            "method": "NS_ACTION",
-            "path": actions.path,
-            "payload": actions._proof(
-                operation["payload"], actions.write_authority, purpose="write"
-            ),
+    request = {
+        "method": "NS_ACTION" if actions.namespaced else "EPIC_ACTION",
+        "path": actions.path,
+        "payload": actions._proof(operation["payload"], actions.write_authority, purpose="write"),
+    }
+    artifacts = (
+        actions.artifacts
+        if isinstance(actions.artifacts, Artifacts)
+        else Artifacts(actions.artifacts)
+    )
+    prior_request = (
+        integration_witness(context.config, journal, operation, actions.key, artifacts)
+        if previous
+        else None
+    )
+    # A new owner cannot reuse an old attempt's authority. Renew only with
+    # positive pre-submission proof; any consumed/uncertain effect keeps its wire.
+    renew = prior_request is not None and (
+        prior_request["payload"]["body"]["native_identity"] != context.client.native
+        or prior_request["payload"]["body"]["expires_at"] <= request["payload"]["body"]["issued_at"]
+    )
+    if not previous or renew:
+        value = {
+            "descriptor_digest": digest(operation),
+            "request_digest": digest(request),
+            "config_digest": config_digest(context.config),
         }
-        seal = contract.signed(
-            {
-                "descriptor_digest": digest(operation),
-                "request_digest": digest(request),
-                "config_digest": config_digest(context.config),
-            },
-            actions.key,
-        )
-        artifacts = (
-            actions.artifacts
-            if isinstance(actions.artifacts, Artifacts)
-            else Artifacts(actions.artifacts)
-        )
+        if renew:
+            prior = previous[-1]
+            prior_seal = artifacts.get(prior["data"]["artifact_digest"])["seal"]
+            value.update(
+                previous=digest(prior_seal),
+                unstarted_sequence=integration_unstarted(
+                    journal,
+                    operation,
+                    prior,
+                    prior_seal,
+                    before=max(e["sequence"] for e in journal.events(root)) + 1,
+                ),
+            )
+        seal = contract.signed(value, actions.key)
         artifact = artifacts.put({"request": request, "seal": seal})
         journal.record(
             root,
@@ -150,56 +244,147 @@ def prepare_integration_witness(context, operation, actions):
     )
 
 
-def integration_request(config, journal, operation, actions, *, native=None):
-    from collegium_pipeline import epic_namespace as namespace
+def integration_witness(config, journal, operation, key, artifacts):
+    """Authenticate the durable original envelope without a live action adapter."""
+    from pathlib import Path
+
     from collegium_pipeline.artifacts import Artifacts
-    from collegium_pipeline.namespace_client import namespace_policy
     from collegium_pipeline.namespace_publication import signed_checked
 
     from .ledger import digest
 
-    integration_checked(config, journal, operation, actions)
+    if not isinstance(artifacts, Artifacts) and (artifacts is None or not Path(artifacts).is_dir()):
+        raise Denied("integration_original_artifacts_missing")
     original = consumption._broker_identity(operation)
     saved = [
         e["data"]
         for e in journal.events(operation["run_id"])
         if e["kind"] == "aggregate_integration_witness" and e["data"].get("identity") == original
     ]
-    if len(saved) != 1:
+    if not saved:
         raise Denied("integration_original_witness_missing")
-    artifacts = (
-        actions.artifacts
-        if isinstance(actions.artifacts, Artifacts)
-        else Artifacts(actions.artifacts)
-    )
-    value = artifacts.get(saved[0]["artifact_digest"])
-    if set(value) != {"request", "seal"}:
-        raise Denied("integration_original_witness_differ")
-    request = value["request"]
-    if signed_checked(value["seal"], actions.key) != {
-        "descriptor_digest": digest(operation),
-        "request_digest": digest(request),
-        "config_digest": config_digest(config),
-    }:
-        raise Denied("integration_original_seal_differ")
-    body = namespace.verified_request(
-        request["payload"], namespace_policy(config, "integration"), actions.key
-    )
-    if (
-        set(request) != {"method", "path", "payload"}
-        or request["method"] != "NS_ACTION"
-        or request["path"] != actions.path
-        or body["operation"] != "integration-action"
-        or body["purpose"] != "write"
-        or body["ref"] != actions.contexts.ref
-        or body["payload"] != operation["payload"]
-    ):
+    artifacts = artifacts if isinstance(artifacts, Artifacts) else Artifacts(artifacts)
+    events = [
+        e
+        for e in journal.events(operation["run_id"])
+        if e["kind"] == "aggregate_integration_witness" and e["data"].get("identity") == original
+    ]
+    prior = prior_seal = request = None
+    for event in events:
+        value = artifacts.get(event["data"]["artifact_digest"])
+        if set(value) != {"request", "seal"}:
+            raise Denied("integration_original_witness_differ")
+        request = value["request"]
+        expected = {
+            "descriptor_digest": digest(operation),
+            "request_digest": digest(request),
+            "config_digest": config_digest(config),
+        }
+        if prior is not None:
+            expected.update(
+                previous=digest(prior_seal),
+                unstarted_sequence=integration_unstarted(
+                    journal, operation, prior, prior_seal, before=event["sequence"]
+                ),
+            )
+        if signed_checked(value["seal"], key) != expected:
+            raise Denied("integration_original_seal_differ")
+        prior, prior_seal = event, value["seal"]
+    return request
+
+
+def integration_unstarted(journal, operation, prior, seal, *, before):
+    """Share the target adapter's full no-submission/non-consumption proof."""
+    from collegium_pipeline.aggregate_targets import _unstarted
+
+    return _unstarted(journal, operation, {**prior, "data": {"seal": seal}}, before=before)
+
+
+def integration_request(config, journal, operation, actions, *, native=None):
+    from collegium_pipeline import epic_namespace as namespace
+    from collegium_pipeline.namespace_client import namespace_policy
+
+    integration_checked(config, journal, operation, actions)
+    request = integration_witness(config, journal, operation, actions.key, actions.artifacts)
+    if set(request) != {"method", "path", "payload"} or request["path"] != actions.path:
+        raise Denied("integration_original_request_differ")
+    if actions.namespaced:
+        body = namespace.verified_request(
+            request["payload"], namespace_policy(config, "integration"), actions.key
+        )
+        if (
+            request["method"] != "NS_ACTION"
+            or body["operation"] != "integration-action"
+            or body["ref"] != actions.contexts.ref
+            or body["payload"] != operation["payload"]
+        ):
+            raise Denied("integration_original_request_differ")
+    else:
+        from collegium_pipeline import epic_integration_contract as contract
+
+        body = contract.verified(request["payload"], actions.policy, actions.key)
+        doc = literal_integration_checked(config, journal, actions)
+        if (
+            request["method"] != "EPIC_ACTION"
+            or {k: body[k] for k in operation["payload"]} != operation["payload"]
+            or body["graph"] != doc["graph"]
+            or body["children"] != {k: n["run_id"] for k, n in doc["nodes"].items()}
+        ):
+            raise Denied("integration_original_literal_request_differ")
+    if body["purpose"] != "write":
         raise Denied("integration_original_request_differ")
     if native is not None:
         if actions.identity != native or body["native_identity"] != native:
             raise Denied("integration_current_writer_differ")
         namespace.current_authority(body)
     return request
+
+
+def reconcile_integration(config, journal, http, operation, key, artifacts):
+    """DEV-only literal recovery stays outside the legacy runtime archive."""
+    from collegium_pipeline import epic_integration_contract as contract
+    from collegium_pipeline.domain import PolicyError
+    from collegium_pipeline.epic_integration import Actions
+    from collegium_pipeline.epic_profile import integration_policy
+    from collegium_pipeline.integration_refusals import reconcile_requests
+
+    from .broker_observation import verify
+
+    if not key:
+        raise PolicyError("Literal aggregate recovery requires its explicit control key")
+    request = integration_witness(config, journal, operation, key, artifacts)
+    if (
+        set(request) != {"method", "path", "payload"}
+        or request["method"] != "EPIC_ACTION"
+        or request["path"] != "/repos/" + config["repository"] + "/epic-integration"
+    ):
+        raise PolicyError("Literal recovery original helper route differs")
+    body = contract.verified(request["payload"], integration_policy(config), key)
+    if body["purpose"] != "write":
+        raise PolicyError("Literal recovery needs its original write authority")
+    actions = Actions(
+        config,
+        journal,
+        http,
+        operation["run_id"],
+        key,
+        body["native_identity"],
+        artifacts=artifacts,
+    )
+    integration_checked(config, journal, operation, actions)
+    refused = reconcile_requests(
+        actions.transport,
+        journal,
+        operation,
+        [request],
+        config=config,
+        observation_only=True,
+    )
+    if refused is not None:
+        return refused
+    return verify(config, journal, actions.transport, operation, integration_actions=actions)[
+        "result"
+    ]
 
 
 def final_checked(context, operation, authority):

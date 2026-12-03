@@ -7,7 +7,7 @@ from unittest.mock import Mock
 
 from collegium_pipeline.broker import broker_unstarted
 from collegium_pipeline.domain import Task, digest
-from collegium_pipeline.integration_refusals import reconcile
+from collegium_pipeline.integration_refusals import reconcile, reconcile_requests
 from collegium_pipeline.native_broker import MARKER
 from collegium_pipeline.store import Journal
 
@@ -90,6 +90,32 @@ class RefusalTests(unittest.TestCase):
         if "/runs/" in path:
             return {**self.native, "output_tail": MARKER + json.dumps(self.response)}, {}
         return self.code, {}
+
+    def test_readonly_refusal_does_not_record_evidence_or_release_intent(self):
+        self.native["id"] = "run_refused"
+        before = self.journal.events(self.root)
+        for _ in range(2):
+            result = reconcile_requests(
+                self.transport,
+                self.journal,
+                self.operation,
+                [self.request],
+                observation_only=True,
+            )
+            self.assertTrue(result["not_started"])
+            self.assertEqual(result["evidence"]["native_run"], "run_refused")
+        self.assertEqual(self.journal.events(self.root), before)
+        self.assertFalse(self.journal.effect_not_started(self.operation))
+        self.native["id"] = "run_unrelated"
+        self.assertIsNone(
+            reconcile_requests(
+                self.transport,
+                self.journal,
+                self.operation,
+                [self.request],
+                observation_only=True,
+            )
+        )
 
     def test_confirmed_pre_write_refusal_releases_only_the_original_intent(self):
         result = reconcile(self.actions, self.operation)

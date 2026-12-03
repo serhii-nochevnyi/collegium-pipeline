@@ -715,6 +715,10 @@ def reconcile(config, journal, http, operation, *, control_key=None, artifacts=N
 
     if operation["operation"] != "epic_integration":
         raise PolicyError("Unknown native integration recovery operation")
+    if "aggregate_admission" in config and not config.get("epic_origin"):
+        from scripts.aggregate.broker_http import reconcile_integration
+
+        return reconcile_integration(config, journal, http, operation, control_key, artifacts)
     identity = {
         k: os.environ.get(env, "")
         for k, env in (

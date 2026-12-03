@@ -108,3 +108,35 @@ branch + candidate commit + draft PR + ready + draft requires five slots, before
 any later repair commits or mode transitions. Readonly recovery of the original
 successful helper response does not consume another slot or issue GraphQL again.
 The visible mode alone is insufficient to settle an uncertain original action.
+
+### Literal integration profiles
+
+An explicit `epic-delivery/v2` profile with `child_merges: signed_integration`
+uses the canonical epic root budget for a fixed integration branch. Admission
+validates its complete root/child task map, frozen profile, integration/final
+branches and `epic_nodes` ownership separately from namespace-derived profiles.
+The literal helper receives the original signed `EPIC_ACTION` envelope.
+
+Each integration helper mutation consumes one root write slot. For example,
+bootstrap + one accepted child merge + CI-probe creation needs three root slots;
+child branch/commit/PR publication has its own child accounting. Reserve later
+refreshes and other actions before starting the root.
+
+Readonly recovery validates the original sealed wire and successful native helper
+producer. The public recovery entry obtains the original native identity from
+that authenticated artifact, so it needs no live controller or session identity
+environment. Pass its explicit control key and original artifacts. Recovery does
+not allocate another permit, post another helper mutation or change the journal;
+a resumed controller can subsequently synchronize the observed result.
+
+A later native attempt may append a linked, signed witness only after an exact
+`broker_not_started` proof and verification that the previous wire has neither
+submission intent nor consumed permit. Historical seals remain immutable and are
+validated on recovery. Unknown, submitted or consumed effects cannot use renewal
+as replay permission.
+
+Read-only literal recovery also recognizes the pinned original helper's exact
+`broker_pre_effect_refused` receipt. It returns the no-effect evidence without
+recording journal events or releasing aggregate reservations. The resumed owner
+must persist and account for that evidence separately; an ordinary HTTP 400 or
+current Git absence is insufficient.
