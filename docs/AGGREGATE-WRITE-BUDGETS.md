@@ -172,3 +172,31 @@ journal. Namespace role/ref/payload and literal graph/children remain separately
 validated. Other non-integration publication adapters still need their own
 owner-side retirement integration. Installed native acceptance remains a separate
 gate.
+
+### Read-only source registration preflight
+
+Working and epic preflight include an `aggregate_admission` snapshot when the
+profile uses aggregate admission. It reads the pinned paused source and authority
+code through GET only, checks the native authority command/secret boundary and
+its `aggregate/settings.json`, then matches the exact policy, registered source
+pin, repository ID and recovery store. The actor and diagnostic share the same
+source-registration validator. Signed integration requires a registered
+`write_abandonment_guard` matching that reviewed source digest.
+
+Public ticket driving actions and epic start/resume/tick paths repeat this check
+before initializing paid-worker admission. Missing or changed registration fails
+explicitly. Cancel/drain and observation paths retain their existing owner and
+reconciliation checks; fresh-admission readiness does not disable them.
+
+The returned `ready` is scoped to `aggregate_source_registration`. It is not a
+reservation, native grant or full delivery-readiness verdict. No session, model,
+helper run, checkpoint or external write is created by the diagnostic. Key
+visibility remains unverified, billed USD enforcement remains false, and the
+configured unknown-cost mode is reported explicitly. Native usage, consumption,
+quality, current-owner and settlement gates still apply independently.
+
+Correct missing registration through reviewed source/authority deployment,
+matching pins and an explicit migration when an existing journal's binding changes. Installation and native combined acceptance remain
+separate gates. The existing namespace observation-identity decoder now resides
+in the DEV aggregate closure; native namespace profiles are DEV-only, and legacy
+namespace recovery behavior and archive bounds are unchanged.

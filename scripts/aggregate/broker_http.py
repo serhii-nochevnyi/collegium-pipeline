@@ -340,6 +340,29 @@ def integration_request(config, journal, operation, actions, *, native=None):
     return request
 
 
+def namespace_observation_identity(config, journal, operation, control_key):
+    """Existing namespace recovery is DEV-only, like its v2 profile contract."""
+    from collegium_pipeline.domain import PolicyError
+
+    references = [
+        e["data"]
+        for e in journal.events(operation["run_id"])
+        if e["kind"] == "epic_context_reference"
+    ]
+    if not references or not control_key:
+        raise PolicyError("Namespace observation requires its frozen context and explicit key")
+    # Read authority remains valid after its original owner has stopped.
+    from collegium_pipeline import epic_namespace as namespace
+    from collegium_pipeline.namespace_client import namespace_policy
+
+    frame = namespace.verified_request(
+        references[-1]["observations"]["integration"],
+        namespace_policy(config, "integration"),
+        control_key,
+    )
+    return frame["native_identity"]
+
+
 def reconcile_integration(config, journal, http, operation, key, artifacts):
     """Pure original-producer recovery for both canonical integration contracts."""
     from collegium_pipeline import epic_integration_contract as contract

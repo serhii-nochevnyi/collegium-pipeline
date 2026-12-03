@@ -112,6 +112,53 @@ def current_source(http, path, source, origin, *, allow_inactive=False):
     return current
 
 
+def registered(sources, owner):
+    """The actor and readonly preflight use one exact registration contract."""
+    if not isinstance(sources, list) or any(not isinstance(s, dict) for s in sources):
+        raise Denied("source_registry_differ")
+    matches = [
+        s
+        for s in sources
+        if s.get("automation_id") == owner["automation_id"]
+        and s.get("project_id") == owner["project_id"]
+    ]
+    if len(matches) != 1:
+        raise Denied("source_not_uniquely_registered")
+    source = matches[0]
+    if (
+        set(source) - {"job_abandonment_guard", "write_abandonment_guard"}
+        != {
+            "automation_id",
+            "project_id",
+            "approved_digest",
+            "recovery_store",
+            "namespace",
+            "repositories",
+        }
+        or source["namespace"] != "delivery"
+        or source["recovery_store"].get("owner") != owner["automation_id"]
+        or not isinstance(source["repositories"], dict)
+        or (
+            "job_abandonment_guard" in source
+            and source["job_abandonment_guard"]
+            != {
+                "schema_version": "aggregate-job-abandonment/v1",
+                "approved_digest": source["approved_digest"],
+            }
+        )
+        or (
+            "write_abandonment_guard" in source
+            and source["write_abandonment_guard"]
+            != {
+                "schema_version": "aggregate-write-retirement/v1",
+                "approved_digest": source["approved_digest"],
+            }
+        )
+    ):
+        raise Denied("source_registry_differ")
+    return source
+
+
 def authorize(
     command,
     policy,
@@ -139,46 +186,7 @@ def authorize(
     origin = _ack["origin"] if _ack is not None else command["origin"]
     if any(origin[k] != command["origin"][k] for k in ("automation_id", "project_id")):
         raise Denied("ack_source_owner_differ")
-    matches = [
-        s
-        for s in sources
-        if s.get("automation_id") == origin["automation_id"]
-        and s.get("project_id") == origin["project_id"]
-    ]
-    if len(matches) != 1:
-        raise Denied("source_not_uniquely_registered")
-    source = matches[0]
-    if (
-        set(source) - {"job_abandonment_guard", "write_abandonment_guard"}
-        != {
-            "automation_id",
-            "project_id",
-            "approved_digest",
-            "recovery_store",
-            "namespace",
-            "repositories",
-        }
-        or source["namespace"] != "delivery"
-        or source["recovery_store"].get("owner") != origin["automation_id"]
-        or not isinstance(source["repositories"], dict)
-        or (
-            "job_abandonment_guard" in source
-            and source["job_abandonment_guard"]
-            != {
-                "schema_version": "aggregate-job-abandonment/v1",
-                "approved_digest": source["approved_digest"],
-            }
-        )
-        or (
-            "write_abandonment_guard" in source
-            and source["write_abandonment_guard"]
-            != {
-                "schema_version": "aggregate-write-retirement/v1",
-                "approved_digest": source["approved_digest"],
-            }
-        )
-    ):
-        raise Denied("source_registry_differ")
+    source = registered(sources, origin)
     path = "/api/automations/" + origin["automation_id"]
     current = current_source(http, path, source, origin, allow_inactive=denial_only)
     strict = command["operation"] == "absent_job" or (
