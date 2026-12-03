@@ -542,7 +542,15 @@ def _dispatch(
                         raise PolicyError("Aggregate epic action is not integrated")
                     from scripts.aggregate.controller import configure
 
-                    aggregate = configure(execution, journal, environ, http, identity)
+                    aggregate = configure(
+                        execution,
+                        journal,
+                        environ,
+                        http,
+                        identity,
+                        control_key=key,
+                        artifacts=state / "artifacts",
+                    )
                     engine.worker_initializer = aggregate.initialize
                 if operation == "preview-final-target":
                     from .decision_handoff import person_run

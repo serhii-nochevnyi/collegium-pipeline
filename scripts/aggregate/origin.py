@@ -149,7 +149,7 @@ def authorize(
         raise Denied("source_not_uniquely_registered")
     source = matches[0]
     if (
-        set(source) - {"job_abandonment_guard"}
+        set(source) - {"job_abandonment_guard", "write_abandonment_guard"}
         != {
             "automation_id",
             "project_id",
@@ -166,6 +166,14 @@ def authorize(
             and source["job_abandonment_guard"]
             != {
                 "schema_version": "aggregate-job-abandonment/v1",
+                "approved_digest": source["approved_digest"],
+            }
+        )
+        or (
+            "write_abandonment_guard" in source
+            and source["write_abandonment_guard"]
+            != {
+                "schema_version": "aggregate-write-retirement/v1",
                 "approved_digest": source["approved_digest"],
             }
         )
@@ -258,6 +266,7 @@ def authorize(
         "requires_current_source_head": True,
         "strict_negative": strict if _ack is None else False,
         "job_abandonment_guard": source.get("job_abandonment_guard"),
+        "write_abandonment_guard": source.get("write_abandonment_guard"),
         **({"ack": _ack} if _ack is not None else {}),
         "command": command,
         "authority_binding": dict(authority_binding),
@@ -440,7 +449,12 @@ def fence(authorization, policy, sources, http, read_snapshot):
     permanent_job = (authorization.get("settlement_evidence") or {}).get(
         "kind"
     ) == "source_job_permanent_absence" and authorization.get("job_abandonment_guard") is not None
-    if not authorization["strict_negative"] or permanent_job:
+    permanent_write = (authorization.get("settlement_evidence") or {}).get(
+        "kind"
+    ) == "source_write_permanent_absence" and authorization.get(
+        "write_abandonment_guard"
+    ) is not None
+    if not authorization["strict_negative"] or permanent_job or permanent_write:
         latest = authorize(
             authorization["command"],
             policy,
@@ -459,6 +473,11 @@ def fence(authorization, policy, sources, http, read_snapshot):
             latest[k] != authorization[k] for k in ("settlement_evidence", "job_abandonment_guard")
         ):
             raise Denied("source_job_abandonment_changed_before_settlement")
+        if permanent_write and any(
+            latest[k] != authorization[k]
+            for k in ("settlement_evidence", "write_abandonment_guard")
+        ):
+            raise Denied("source_write_retirement_changed_before_settlement")
         return
     origin = authorization["origin"]
     source = next(

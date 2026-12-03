@@ -109,6 +109,9 @@ def _scope(client, root, document, operation, *, first_prompt=False):
                 "payload": operation["payload"],
             }
         )
+        from .writes import guard
+
+        guard(client.journal, root, original)
         if (
             document["action_digest"] != original
             or origin.budget_action(client.policy["epoch"], root, original) != identity

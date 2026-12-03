@@ -243,10 +243,8 @@ class AggregateSettlementTests(unittest.TestCase):
             },
         )
         op["arguments"]["outcome"] = "absent"
-        self.assertEqual(
-            self.authorize(fx, op, original)["settlement_evidence"]["kind"],
-            "source_broker_before_effect_refusal",
-        )
+        with self.assertRaisesRegex(Denied, "settlement_write_guard_required"):
+            self.authorize(fx, op, original)
         self.record(
             db,
             root,
@@ -264,6 +262,89 @@ class AggregateSettlementTests(unittest.TestCase):
             self.authorize(fx, op, original)["settlement_evidence"]["kind"],
             "source_broker_observed",
         )
+
+    def test_permanent_write_guard_keeps_absence_stable_across_receipt_ticks(self):
+        from scripts.aggregate import writes
+
+        fx = self.fixture()
+        db, p, _, _, root, _, source, *_ = fx
+        descriptor = {
+            "kind": "broker",
+            "run_id": root,
+            "key": "branch",
+            "operation": "branch",
+            "payload": {"ref": "service"},
+        }
+        original = writes.identity(root, descriptor)
+        op = command(
+            "settle_write",
+            action=origin.budget_action(p["epoch"], root, original),
+            outcome="absent",
+        )
+        intent = self.record(
+            db,
+            root,
+            "broker_intent",
+            {"key": "branch", "identity": original, "operation": "branch"},
+        )
+        self.record(
+            db,
+            root,
+            "broker_not_started",
+            {
+                "key": "branch",
+                "identity": original,
+                "intent_sequence": intent,
+                "descriptor_digest": digest(descriptor),
+            },
+        )
+        before = self.record(
+            db, root, "aggregate_write_retirement_ready", {"action_digest": original}
+        )
+        absence = settlements.write(db, op, root, before)
+        binding = json.loads(
+            db.execute("SELECT document FROM aggregate_client_binding WHERE id=1").fetchone()[0]
+        )
+        document = {
+            "schema_version": "aggregate-write-retirement/v1",
+            "root": root,
+            "identity": original,
+            "descriptor": descriptor,
+            "config_digest": db.execute(
+                "SELECT config_digest FROM runs WHERE id=?", (root,)
+            ).fetchone()[0],
+            "binding_digest": digest(binding),
+            "owner": {k: source[k] for k in ("project_id", "automation_id")},
+            "absence": absence,
+            "evidence": {"fixture": "positive_source_refusal"},
+        }
+        db.execute(
+            "CREATE TABLE aggregate_write_retirements "
+            "(root TEXT,identity TEXT,document TEXT,PRIMARY KEY(root,identity))"
+        )
+        db.execute(
+            "INSERT INTO aggregate_write_retirements VALUES(?,?,?)",
+            (root, original, encoded(document).decode()),
+        )
+        self.record(db, root, "aggregate_write_permanently_retired", document)
+        source["write_abandonment_guard"] = {
+            "schema_version": "aggregate-write-retirement/v1",
+            "approved_digest": source["approved_digest"],
+        }
+        authorized = self.authorize(fx, op, original)
+        self.assertEqual(
+            authorized["settlement_evidence"]["kind"], "source_write_permanent_absence"
+        )
+        self.record(db, root, "aggregate_rpc_receipt", {"fixture": True})
+        origin.fence(authorized, p, [source], fx[7], fx[8])
+        self.record(
+            db,
+            root,
+            "broker_done",
+            {"key": "branch", "identity": original, "result": {"sha": "f" * 40}},
+        )
+        with self.assertRaisesRegex(Denied, "settlement_write_proof_differ"):
+            origin.fence(authorized, p, [source], fx[7], fx[8])
 
     def test_cache_normalization_preserves_known_zero_without_double_counting(self):
         self.assertEqual(

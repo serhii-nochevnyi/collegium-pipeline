@@ -59,16 +59,21 @@ def settings_checked(config):
     return json.loads(encoded(settings))
 
 
-def configure(config, journal, environ, http, identity):
+def configure(config, journal, environ, http, identity, *, control_key=None, artifacts=None):
     if "aggregate_admission" not in config:
         return None
-    return Controller(config, journal, environ, http, identity)
+    return Controller(
+        config, journal, environ, http, identity, control_key=control_key, artifacts=artifacts
+    )
 
 
 class Controller:
-    def __init__(self, config, journal, environ, http, identity):
+    def __init__(
+        self, config, journal, environ, http, identity, *, control_key=None, artifacts=None
+    ):
         if getattr(journal, "aggregate_native_controller", None) is not None:
             raise Denied("aggregate_native_controller_already_configured")
+        self.http, self.key, self.artifacts = http, control_key, artifacts
         self.config = json.loads(encoded(config))
         self.settings = settings_checked(config)
         if journal.connection.in_transaction or http.origin != origin.DEV:
@@ -219,6 +224,7 @@ class Controller:
         elif role is not None:
             raise Denied("aggregate_namespace_write_not_integrated")
         root = operation["run_id"]
+        writes.guard(self.client.journal, root, writes.identity(root, operation))
         self.prepare_root(root)
         prior = writes.flush(self.flow, root, exclude=writes.identity(root, operation))
         result = writes.prepare(self.flow, root, operation) if prior["state"] == "ready" else prior
