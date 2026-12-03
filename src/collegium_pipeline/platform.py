@@ -189,14 +189,16 @@ class Collegium:
             if not isinstance(turn_id, str) or not turn_id:
                 raise RemoteError("Turn response omitted its ID", unknown_outcome=True)
             journal.record_launch(run_id, intent, session_id, turn_id)
-            if continuation is not None:
-                journal.checkpoint({"kind": "tick", "run_id": run_id})
-            return {"intent": intent, "session_id": session_id, "turn_id": turn_id}
         except (RemoteError, OSError, ValueError, KeyError):
             # Conservative even for an explicit refusal: retain the launch
             # identity rather than silently creating a second session.
             journal.unknown_launch(run_id, intent)
             raise
+        # A confirmed launch remains known if persistence fails afterwards. The
+        # next tick observes this exact session/turn instead of quarantining it.
+        if continuation is not None:
+            journal.checkpoint({"kind": "tick", "run_id": run_id})
+        return {"intent": intent, "session_id": session_id, "turn_id": turn_id}
 
     def resume_dispatch(
         self,
@@ -338,3 +340,47 @@ class Collegium:
         if events.get("has_more"):
             raise PolicyError("Incomplete event history; refusing partial runtime evidence")
         return {"turn": turn, "session": session, "events": events["data"]}
+
+
+def scope_turn_observation(observed):
+    """Select one completed execution from authenticated cumulative session events."""
+    trace = observed["turn"].get("trace_id")
+    events = observed["events"]
+    users = [
+        n
+        for n, event in enumerate(events)
+        if event.get("type") == "user.message"
+        and trace
+        and event.get("traceparent", "").startswith("00-" + trace + "-")
+    ]
+    if len(users) != 1:
+        raise PolicyError("Worker turn trace is missing or ambiguous")
+    start = users[0]
+    running = next(
+        (
+            n
+            for n in range(start + 1, len(events))
+            if events[n].get("type") == "session.status_running"
+        ),
+        None,
+    )
+    if running is None or not events[running].get("execution_id"):
+        raise PolicyError("Worker turn has no correlated execution start")
+    execution = events[running]["execution_id"]
+    end = next(
+        (
+            n
+            for n in range(running + 1, len(events))
+            if events[n].get("type") == "session.status_idle"
+            and events[n].get("execution_id") == execution
+        ),
+        None,
+    )
+    if end is None:
+        raise PolicyError("Worker turn has no correlated execution end")
+    scoped = events[start : end + 1]
+    if sum(e.get("type") == "user.message" for e in scoped) != 1 or any(
+        e.get("conversation_lost") is True for e in scoped
+    ):
+        raise PolicyError("Worker execution lost context or interleaved another message")
+    return {**observed, "events": scoped}

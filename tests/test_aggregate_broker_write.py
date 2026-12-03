@@ -4,6 +4,7 @@ import copy
 import json
 import tempfile
 import unittest
+from contextlib import contextmanager
 from pathlib import Path
 from unittest.mock import patch
 
@@ -271,6 +272,42 @@ class AggregateBrokerWriteTests(unittest.TestCase):
         self.assertEqual(
             len([e for e in journal.events(root) if e["kind"] == "aggregate_permit_consumed"]), 1
         )
+
+    def test_scope_entry_refusal_is_proven_unstarted_and_retries_the_same_action(self):
+        _, journal, root, _, _, native, broker, context = self.setup_broker()
+        original = context.broker_scope
+
+        @contextmanager
+        def fail_entry(*args, **kwargs):
+            raise PolicyError("original witness could not be saved")
+            yield  # Scope entry fails before any checkpoint or mutation.
+
+        with patch.object(context, "broker_scope", side_effect=fail_entry):
+            for _ in range(16):
+                try:
+                    self.action(broker, root, native)
+                except AdmissionHeld:
+                    continue
+                except PolicyError as exc:
+                    self.assertIn("witness could not be saved", str(exc))
+                    break
+            else:
+                self.fail("No scope entry failure observed")
+        self.assertEqual(native.mutations, 0)
+        self.assertEqual(sum(e["kind"] == "broker_not_started" for e in journal.events(root)), 1)
+        self.assertEqual(context.broker_scope, original)
+        for _ in range(16):
+            try:
+                result = self.action(broker, root, native)
+                break
+            except AdmissionHeld:
+                pass
+        else:
+            self.fail("Proven unstarted action did not recover")
+        self.assertEqual(result["head"], "a" * 40)
+        self.assertEqual(native.mutations, 1)
+        self.assertEqual(self.action(broker, root, native), result)
+        self.assertEqual(native.mutations, 1)
 
     def test_commit_pr_and_mode_results_settle_and_repeat_without_a_second_write(self):
         for operation in ("commit", "pr", "draft", "ready"):

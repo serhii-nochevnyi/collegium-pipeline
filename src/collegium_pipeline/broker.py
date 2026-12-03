@@ -310,13 +310,17 @@ class PRBroker:
                 run_id, "broker_intent", {"key": key, "identity": identity, "operation": operation}
             )
             sequence = self.journal.events(run_id)[-1]["sequence"]
-            with aggregate_scope:
-                try:
+            mutation_started = False
+            try:
+                with aggregate_scope:
                     self.github.scope()
                     if self.namespace_child(operation):
                         self.github.prepare_action(descriptor, sequence)
                     self.journal.checkpoint(descriptor)
-                except Exception:
+                    mutation_started = True
+                    self.github.mutate(operation, payload)
+            except Exception:
+                if not mutation_started:
                     self.journal.record(
                         run_id,
                         "broker_not_started",
@@ -327,8 +331,7 @@ class PRBroker:
                             "descriptor_digest": digest(descriptor),
                         },
                     )
-                    raise
-                self.github.mutate(operation, payload)
+                raise
             found = observe()
             if found is None:
                 raise RemoteError("External write not yet observable", unknown_outcome=True)

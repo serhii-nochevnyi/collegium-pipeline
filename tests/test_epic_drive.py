@@ -7,7 +7,7 @@ from unittest.mock import Mock, patch
 
 import test_epics
 
-from collegium_pipeline.domain import PolicyError
+from collegium_pipeline.domain import AdmissionHeld, PolicyError
 from collegium_pipeline.epic_drive import drive, snapshot
 from collegium_pipeline.operator import event_for, summarize
 
@@ -91,6 +91,36 @@ class EpicDriveTests(unittest.TestCase):
         self.assertEqual(self.f.http.created, count)
         self.assertIn("COLLEGIUM_DELIVERY_PROGRESS=", output.getvalue())
         self.assertTrue(all("graph" not in s for s in mailbox.snapshots))
+
+    def test_held_broker_admission_keeps_one_start_in_the_mailbox_loop(self):
+        mailbox = Mailbox()
+        original = self.f.engine.step
+        held = []
+
+        def step(root):
+            if len(held) < 3:
+                held.append(root)
+                raise AdmissionHeld("original broker admission pending")
+            return original(root)
+
+        with (
+            patch.object(self.f.engine, "step", side_effect=step),
+            contextlib.redirect_stdout(io.StringIO()),
+        ):
+            result = drive(
+                self.f.engine,
+                self.f.root,
+                native_run="run_held",
+                control=mailbox,
+                pause=lambda _: None,
+            )
+        self.assertEqual(result["state"], "awaiting_external_merge")
+        self.assertEqual(held, [self.f.root] * 3)
+        self.assertGreater(len(mailbox.snapshots), 3)
+        self.assertEqual(
+            len([e for e in self.f.journal.events(self.f.root) if e["kind"] == "epic_start"]),
+            1,
+        )
 
     def test_active_cancel_closes_all_children_and_prevents_replacement_workers(self):
         def running(packet, observed):

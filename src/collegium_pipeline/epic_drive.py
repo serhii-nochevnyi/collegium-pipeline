@@ -3,7 +3,7 @@
 import json
 import time
 
-from .domain import PolicyError
+from .domain import AdmissionHeld, PolicyError
 from .store import CheckpointError
 
 TERMINAL = {"ready_for_acceptance", "failed", "blocked", "cancelled", "drained"}
@@ -457,6 +457,8 @@ def _drive(engine, root, *, control, native_run, pause, clock, fence):
         else:
             try:
                 engine.step(root)
+            except AdmissionHeld:
+                pass  # The same request advances/ACKs on later mailbox ticks.
             except Exception as exc:
                 if not window_expired(exc):
                     raise

@@ -94,7 +94,15 @@ class PoolPlatform:
         return Collegium(self.http).observe(session_id, turn_id)
 
     def observations(self, session_id, turn_id):
-        return Collegium(self.http).observations(session_id, turn_id)
+        observed = Collegium(self.http).observations(session_id, turn_id)
+        if (
+            self.pool.config.get("reuse_worker_sessions") is True
+            and observed["turn"].get("status") == "completed"
+        ):
+            from collegium_pipeline.platform import scope_turn_observation
+
+            observed = scope_turn_observation(observed)
+        return observed
 
 
 def attach(pool, admissions, *, prepare_root=None):

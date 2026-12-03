@@ -1,6 +1,8 @@
 """Distinct paid jobs retain one session, with actual SDK receipts and turn usage."""
 
 import copy
+import json
+import shlex
 import tempfile
 import unittest
 from pathlib import Path
@@ -10,6 +12,9 @@ import test_aggregate_job_settlement as base
 from collegium_pipeline.artifacts import Artifacts
 from collegium_pipeline.delivery_workers import NativeJobs
 from collegium_pipeline.domain import PolicyError, Task
+from collegium_pipeline.effort import MARKER, PROBE_COMMAND
+from collegium_pipeline.platform import confirmed_pending_launch
+from collegium_pipeline.store import CheckpointError
 from collegium_pipeline.transport import RemoteError as PlatformRemoteError
 from scripts.aggregate import pool_route
 from scripts.aggregate.transport import RemoteError
@@ -24,7 +29,7 @@ class AggregateContinuationTests(unittest.TestCase):
     jobs = base.AggregateJobSettlementTests.jobs
     settle = base.AggregateJobSettlementTests.settle
 
-    def prepared(self, *, lost=False):
+    def prepared(self, *, lost=False, packet_factory=None):
         f, journal, root, first, flow, posts, workers, native, launch, args = self.worker()
         flow.client.continuations_enabled = True
         path = "/session/" + launch["session_id"]
@@ -65,11 +70,20 @@ class AggregateContinuationTests(unittest.TestCase):
             return old(method, url, payload, headers=headers)
 
         f.http.request.side_effect = http
+        packet = packet_factory(root) if packet_factory else None
         second = journal.admit(
-            Task("text", root + ":1:implementing:0", "org/repo", "Next", "Continue"),
+            Task(
+                "text",
+                root + ":1:implementing:0",
+                "org/repo",
+                "Delivery worker" if packet else "Next",
+                json.dumps(packet, sort_keys=True) if packet else "Continue",
+            ),
             journal.get(root)["config_digest"],
             purpose="delivery_worker",
         )
+        if packet:
+            journal.record(second, "job_started", {"at": 0})
         folder = Path(self.enterContext(tempfile.TemporaryDirectory()))
         pool = NativeJobs(
             {"repository": "org/repo", "reuse_worker_sessions": True},
@@ -90,7 +104,7 @@ class AggregateContinuationTests(unittest.TestCase):
             native,
             launch,
             route,
-            {**args, "prompt": "Continue service"},
+            {**args, "prompt": json.dumps(packet) if packet else "Continue service"},
         )
 
     def start(self, journal, job, route, args):
@@ -138,6 +152,136 @@ class AggregateContinuationTests(unittest.TestCase):
             e["data"]["request"] for e in journal.events(second) if e["kind"] == "dispatch_request"
         )
         self.assertEqual(request["continuation"]["source_job"], first)
+
+    def test_confirmed_continuation_checkpoint_failure_does_not_quarantine_or_relaunch(self):
+        _, journal, _, _, second, _, _, workers, _, original, route, args = self.prepared()
+        previous = journal.before_effect
+
+        def fail_saved_launch(operation):
+            if operation == {"kind": "tick", "run_id": second} and confirmed_pending_launch(
+                journal, second
+            ):
+                raise OSError("service checkpoint unavailable after confirmed launch")
+            if callable(previous):
+                previous(operation)
+
+        journal.before_effect = fail_saved_launch
+        with self.assertRaises(CheckpointError):
+            self.start(journal, second, route, args)
+        launch = confirmed_pending_launch(journal, second)
+        self.assertEqual(launch["session_id"], original["session_id"])
+        self.assertNotEqual(journal.get(second)["state"], "reconciling")
+        count = len(workers)
+        journal.before_effect = previous
+        self.assertEqual(
+            route.resume_dispatch(journal, second, **args)["turn_id"], launch["turn_id"]
+        )
+        self.assertEqual(len(workers), count)
+
+    def test_reused_worker_completes_from_only_its_current_prompt_and_execution(self):
+        head = "a" * 40
+
+        def packet_for(root):
+            return {
+                "result_schema": {
+                    "schema_version": "delivery-result/v1",
+                    "run_id": root,
+                    "job_key": "1:implementing:0",
+                    "stage": "implementing",
+                    "revision": {"head": head, "base": head},
+                },
+                "checkout_command": "service checked checkout",
+            }
+
+        _, journal, root, _, second, _, _, workers, native, original, route, args = self.prepared(
+            packet_factory=packet_for
+        )
+        launch = self.start(journal, second, route, args)
+        self.assertEqual(launch["session_id"], original["session_id"])
+        packet = json.loads(args["prompt"])
+        path = "/session/" + launch["session_id"]
+        result = {
+            **packet["result_schema"],
+            "verdict": "pass",
+            "blocking_findings": [],
+            "payload": {"changes": {"src/app.py": "value = 1\n"}},
+        }
+        native[path].update(harness_release="codex-service", harness="codex")
+        native[path + "/turns/" + launch["turn_id"]].update(
+            status="completed", cut_off=False, error=None, answer=json.dumps(result)
+        )
+        events = native[path + "/runtime_events/list"]["data"]
+        user = next(
+            n for n, e in enumerate(events) if e.get("traceparent", "").startswith("00-" + "c" * 32)
+        )
+        events[user]["content"] = [{"type": "text", "text": args["prompt"]}]
+        events[user + 1]["execution_id"] = events[-1]["execution_id"] = "exec_current"
+        tools = []
+        probe = MARKER + json.dumps(
+            [
+                {
+                    "pid": 1,
+                    "harness": "codex",
+                    "model": args["binding"].api_model,
+                    "effort": args["selection"].effort,
+                }
+            ]
+        )
+        for i, (command, output) in enumerate(
+            [
+                (PROBE_COMMAND, probe),
+                (packet["checkout_command"], "COLLEGIUM_CHECKOUT=" + json.dumps({"head": head})),
+            ]
+        ):
+            tools.extend(
+                [
+                    {
+                        "type": "agent.tool_use",
+                        "tool_use_id": str(i),
+                        "input": {"command": "/bin/bash -c " + shlex.quote(command)},
+                    },
+                    {
+                        "type": "agent.tool_result",
+                        "id": "result" + str(i),
+                        "tool_use_id": str(i),
+                        "is_error": False,
+                        "exit_code": 0,
+                        "output": output,
+                    },
+                ]
+            )
+        events[-1:-1] = tools
+        count = len(workers)
+        completed = route.pool.execute_packet(
+            root,
+            "1:implementing:0",
+            "implementing",
+            head,
+            head,
+            packet,
+            args["binding"],
+            args["selection"],
+            packet["checkout_command"],
+        )
+        self.assertEqual(completed["verdict"], "pass")
+        self.assertEqual(journal.get(second)["state"], "worker_completed")
+        self.assertEqual(completed["runtime_evidence"]["turn_id"], launch["turn_id"])
+        self.assertEqual(len(workers), count)
+        self.assertEqual(
+            route.pool.execute_packet(
+                root,
+                "1:implementing:0",
+                "implementing",
+                head,
+                head,
+                packet,
+                args["binding"],
+                args["selection"],
+                packet["checkout_command"],
+            ),
+            completed,
+        )
+        self.assertEqual(len(workers), count)
 
     def test_unknown_continued_prompt_never_replaces_session_or_reposts(self):
         _, journal, _, _, second, _, _, workers, _, _, route, args = self.prepared(lost=True)
