@@ -29,6 +29,7 @@ class WorkingProfileTests(unittest.TestCase):
             ROOT / "config/dev/claude-service.json",
             ROOT / "config/dev/integrations.json",
             self.root,
+            runtime_cutover=True,
         )
         self.controller = self.root / "controller"
 
@@ -84,6 +85,7 @@ class WorkingProfileTests(unittest.TestCase):
             + int((ROOT / "config/dev/control-planes.json").exists())
             + int((ROOT / "config/dev/epic-native.json").exists())
             + 2 * int((ROOT / "config/dev/namespace-roles.json").exists())
+            + sum(a["name"].startswith("runtime-") for a in manifest["automations"])
             + len(targets)
             + len(repository_targets)
             + 2 * int(provider_path.exists())

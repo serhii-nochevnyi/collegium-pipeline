@@ -43,7 +43,12 @@ class PackedRuntimeTests(unittest.TestCase):
         self.assertEqual(seconds(None), 4200)
         self.assertEqual(seconds(catalog), 7200)
         with tempfile.TemporaryDirectory() as output:
-            BUILD(folder / "claude-service.json", folder / "integrations.json", Path(output))
+            BUILD(
+                folder / "claude-service.json",
+                folder / "integrations.json",
+                Path(output),
+                runtime_cutover=True,
+            )
             manifest = json.loads((Path(output) / "lap.yaml").read_text())
             controller = next(
                 a for a in manifest["automations"] if a["name"] == "pipeline-controller"
@@ -55,7 +60,10 @@ class PackedRuntimeTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)
             BUILD(
-                ROOT / "config/dev/claude-service.json", ROOT / "config/dev/integrations.json", root
+                ROOT / "config/dev/claude-service.json",
+                ROOT / "config/dev/integrations.json",
+                root,
+                runtime_cutover=True,
             )
             manifest = json.loads((root / "lap.yaml").read_text())
             stores = {a["name"]: a["script"] for a in manifest["automations"] if "script" in a}
@@ -166,7 +174,10 @@ class BundleTests(unittest.TestCase):
         self.folder = tempfile.TemporaryDirectory()
         self.path = Path(self.folder.name)
         self.result = BUILD(
-            ROOT / "config/claude-service.json", ROOT / "config/integrations.json", self.path
+            ROOT / "config/claude-service.json",
+            ROOT / "config/integrations.json",
+            self.path,
+            runtime_cutover=True,
         )
         self.manifest = json.loads((self.path / "lap.yaml").read_text())
 
@@ -324,6 +335,7 @@ class BundleTests(unittest.TestCase):
                         ROOT / "config/claude-service.json",
                         ROOT / "config/integrations.json",
                         self.path,
+                        runtime_cutover=True,
                     )
 
     def test_cloud_inspect_before_admission_reports_policy_failure_without_creating_task(self):

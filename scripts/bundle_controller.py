@@ -11,8 +11,8 @@ _BUNDLE_RUNTIME_ENCODING = "zip"
 _BUNDLE_RUNTIME_TEXT_ENCODING = "base64"
 
 
-def activate_runtime(root):
-    """Load the exact bounded source archive; no downloads or extraction."""
+def activate_runtime(root, *, environ=None):
+    """Load exact bounded bytes, inline or from the pinned native carrier."""
     global _BUNDLE_RUNTIME
     archive = root / "runtime.b64"
     import base64
@@ -22,11 +22,26 @@ def activate_runtime(root):
     import tempfile
     import zipfile
 
-    try:
-        with archive.open("rb") as stream:
-            encoded = stream.read(2_000_001)
-    except FileNotFoundError as exc:
-        raise ValueError("Bundle runtime archive is required") from exc
+    source = root / "runtime-source.json"
+    if source.is_file():
+        import runpy
+
+        with source.open("rb") as stream:
+            data = stream.read(4097)
+        if len(data) > 4096:
+            raise ValueError("Oversized runtime carrier specification")
+        spec = json.loads(data)
+        if not isinstance(spec, dict) or spec.get("archive_sha256") != _BUNDLE_RUNTIME_SHA256:
+            raise ValueError("Runtime carrier differs from the parent archive")
+        fetch = runpy.run_path(str(root / "runtime_source.py"))["fetch"]
+        environment = os.environ if environ is None else environ
+        encoded = fetch(spec, environment.get("PIPELINE_CONTROL_KEY"))
+    else:
+        try:
+            with archive.open("rb") as stream:
+                encoded = stream.read(2_000_001)
+        except FileNotFoundError as exc:
+            raise ValueError("Bundle runtime archive is required") from exc
     if len(encoded) > 2_000_000:
         raise ValueError("Oversized bundle runtime")
     if _BUNDLE_RUNTIME_TEXT_ENCODING == "base85":
@@ -183,7 +198,7 @@ def main(event=None, *, root=None, environ=None, http=None):
     environ = os.environ if environ is None else environ
     root = Path(root or Path(__file__).resolve().parent)
     if _BUNDLE_RUNTIME_SHA256:
-        activate_runtime(root)
+        activate_runtime(root, environ=environ)
     else:
         sys.path.insert(0, str(root / "src"))
     from collegium_pipeline.bundle_main import main as dispatch
@@ -200,6 +215,10 @@ if __name__ == "__main__":
             json.dumps({"error": type(exc).__name__, "outcome": "inspect_run_and_journal"}),
             file=sys.stderr,
         )
+        if _BUNDLE_RUNTIME is None and _BUNDLE_RUNTIME_SHA256:
+            raise SystemExit(
+                75 if type(exc).__name__ == "RuntimeSourceUnavailable" else 2
+            ) from None
         from collegium_pipeline.automatic_recovery import temporary_failure
 
         temporary = temporary_failure(exc)

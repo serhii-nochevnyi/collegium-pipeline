@@ -54,7 +54,10 @@ def add_pilot(
     }
 
     def automation(name, aid, files, command, **extra):
-        if sum((output / f).stat().st_size for f in files) > 256000:
+        if (
+            "controller/runtime.b64" not in files
+            and sum((output / f).stat().st_size for f in files) > 256000
+        ):
             raise PolicyError("MCP pilot exceeds code.files budget")
         claims["automation/" + name] = aid
         manifest["automations"].append(
@@ -169,7 +172,16 @@ def add_pilot(
         )
 
 
-def standalone(root, profiles, base_bundle, output, *, namespace="mcp"):
+def _standalone(
+    root,
+    profiles,
+    base_bundle,
+    output,
+    *,
+    namespace="mcp",
+    retained_bundle=None,
+    runtime_cutover=False,
+):
     """An independently installed project bundle; no shared controller/store ownership."""
     root, profiles, base_bundle, output = map(Path, (root, profiles, base_bundle, output))
     output.mkdir(parents=True, exist_ok=True)
@@ -178,6 +190,15 @@ def standalone(root, profiles, base_bundle, output, *, namespace="mcp"):
         target = output / path
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text(value)
+
+    from .runtime_package import require_retained_bundle, retained_generations
+
+    require_retained_bundle(retained_bundle)
+    retained_runtime = retained_generations(
+        output,
+        [base_bundle, *([retained_bundle] if retained_bundle is not None else []), output],
+        write,
+    )
 
     def data(path, value):
         write(path, json.dumps(value, indent=2) + "\n")
@@ -328,6 +349,24 @@ def standalone(root, profiles, base_bundle, output, *, namespace="mcp"):
                 },
             }
         )
+    from .runtime_package import ensure_script_budget
+
+    ensure_script_budget(
+        root,
+        output,
+        manifest,
+        write,
+        project=config["project_id"],
+        server=config["server"],
+        retained=retained_runtime,
+        allow_cutover=runtime_cutover,
+    )
+    for row in manifest["automations"]:
+        if (
+            "script" in row
+            and sum((output / p).stat().st_size for p in row["script"]["files"]) > 256000
+        ):
+            raise PolicyError("Complete pilot script exceeds code.files budget")
     data("lap.yaml", manifest)
     data("claims.json", claims)
     return {
@@ -335,6 +374,33 @@ def standalone(root, profiles, base_bundle, output, *, namespace="mcp"):
         "automations": len(manifest["automations"]),
         "claims": claims,
     }
+
+
+def standalone(
+    root,
+    profiles,
+    base_bundle,
+    output,
+    *,
+    namespace="mcp",
+    retained_bundle=None,
+    runtime_cutover=False,
+):
+    """A refused standalone build leaves its prior staged bundle unchanged."""
+    from .runtime_package import staged_build
+
+    return staged_build(
+        output,
+        lambda scratch: _standalone(
+            root,
+            profiles,
+            base_bundle,
+            scratch,
+            namespace=namespace,
+            retained_bundle=retained_bundle,
+            runtime_cutover=runtime_cutover,
+        ),
+    )
 
 
 def policy_secrets(profiles):

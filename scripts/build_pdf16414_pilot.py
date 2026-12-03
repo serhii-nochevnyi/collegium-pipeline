@@ -32,8 +32,12 @@ def build(output):
     ):
         raise PolicyError("Review-gate service requires its fixed disabled DEV scope")
     base = ROOT / ".local/pdf-16414/base-bundle"
+    # Private archive producer only; the manifest below publishes its own inline closure.
     runpy.run_path(str(ROOT / "scripts/build_bundle.py"))["build"](
-        ROOT / "config/dev/claude-service.json", ROOT / "config/dev/integrations.json", base
+        ROOT / "config/dev/claude-service.json",
+        ROOT / "config/dev/integrations.json",
+        base,
+        runtime_cutover=True,
     )
     output = Path(output)
     output.mkdir(parents=True, exist_ok=True)

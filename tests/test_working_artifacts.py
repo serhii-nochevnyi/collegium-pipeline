@@ -204,6 +204,7 @@ class WorkingArtifactsTests(unittest.TestCase):
                 ROOT / "config/dev/claude-service.json",
                 ROOT / "config/dev/integrations.json",
                 target,
+                runtime_cutover=True,
             )
             for name in (
                 "settings.json",

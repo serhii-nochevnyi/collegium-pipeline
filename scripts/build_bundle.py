@@ -122,7 +122,15 @@ def add_native_broker(config, spec, compiled, manifest, claims, write):
     claims["automation/" + name] = spec["integration_broker"]["automation_id"]
 
 
-def build(config_path, integrations_path, output=None, *, profiles_dir=None):
+def _build(
+    config_path,
+    integrations_path,
+    output=None,
+    *,
+    profiles_dir=None,
+    retained_bundle=None,
+    runtime_cutover=False,
+):
     config = load_config(config_path)
     profiles = (
         Path(profiles_dir) if profiles_dir is not None else Path(config_path).resolve().parent
@@ -156,6 +164,20 @@ def build(config_path, integrations_path, output=None, *, profiles_dir=None):
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text(text)
         files[path] = digest(text)
+
+    from collegium_pipeline.runtime_package import require_retained_bundle, retained_generations
+
+    canonical = (
+        ROOT
+        / ".github/lap"
+        / ("collegium-pipeline-dev" if config["server"] == DEV_SERVER else "collegium-pipeline")
+    )
+    require_retained_bundle(retained_bundle)
+    retained_runtime = retained_generations(
+        output,
+        [canonical, *([retained_bundle] if retained_bundle is not None else []), output],
+        write,
+    )
 
     def data(path, value):
         write(path, json.dumps(value, indent=2) + "\n")
@@ -221,6 +243,7 @@ def build(config_path, integrations_path, output=None, *, profiles_dir=None):
         "runner.py",
         "pilot_bundle.py",
         "control_bundle.py",
+        "runtime_package.py",
         "candidate_artifacts.py",
         "candidate_recovery.py",
         "pilot_replan.py",
@@ -1216,8 +1239,6 @@ def build(config_path, integrations_path, output=None, *, profiles_dir=None):
                 inv_files.extend(["controller/" + PROFILES_FILE, "controller/decision-policy.json"])
             else:
                 inv_files.append("controller/working-settings.json")
-        if sum(len((output / name).read_bytes()) for name in inv_files) > 256000:
-            raise PolicyError("Investigation controller exceeds platform code.files budget")
         for name, script in (
             (
                 "pipeline-investigate",
@@ -1290,12 +1311,6 @@ def build(config_path, integrations_path, output=None, *, profiles_dir=None):
         )
     if native_spec is not None:
         add_native_broker(config, native_spec, native_settings, manifest, claims, write)
-    for automation in manifest["automations"]:
-        if (
-            "script" in automation
-            and sum((output / p).stat().st_size for p in automation["script"]["files"]) > 256000
-        ):
-            raise PolicyError("Complete installed script exceeds the platform code.files budget")
     namespace_path = profiles / "namespace-roles.json"
     if namespace_path.exists():
         if registered is None:
@@ -1372,6 +1387,24 @@ def build(config_path, integrations_path, output=None, *, profiles_dir=None):
         add_provider_events(
             ROOT, settings, json.loads(provider_resources.read_text()), manifest, claims, write
         )
+    from collegium_pipeline.runtime_package import ensure_script_budget
+
+    ensure_script_budget(
+        ROOT,
+        output,
+        manifest,
+        write,
+        project=config["project_id"],
+        server=config["server"],
+        retained=retained_runtime,
+        allow_cutover=runtime_cutover,
+    )
+    for automation in manifest["automations"]:
+        if (
+            "script" in automation
+            and sum((output / p).stat().st_size for p in automation["script"]["files"]) > 256000
+        ):
+            raise PolicyError("Complete installed script exceeds the platform code.files budget")
     data("lap.yaml", manifest)
     data("claims.json", claims)
     data(
@@ -1393,6 +1426,43 @@ def build(config_path, integrations_path, output=None, *, profiles_dir=None):
     }
 
 
+def build(
+    config_path,
+    integrations_path,
+    output=None,
+    *,
+    profiles_dir=None,
+    retained_bundle=None,
+    runtime_cutover=False,
+):
+    """Prepare and check before replacing any existing bundle files."""
+    from collegium_pipeline.runtime_package import staged_build
+
+    config = load_config(config_path)
+    target = (
+        Path(output)
+        if output is not None
+        else (
+            ROOT / ".github/lap/collegium-pipeline-dev"
+            if config["server"] == DEV_SERVER
+            else DEFAULT_OUTPUT
+        )
+    )
+    result = staged_build(
+        target,
+        lambda scratch: _build(
+            config_path,
+            integrations_path,
+            scratch,
+            profiles_dir=profiles_dir,
+            retained_bundle=retained_bundle,
+            runtime_cutover=runtime_cutover,
+        ),
+    )
+    result["bundle"] = str(target)
+    return result
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--config", default="config/claude-service.json")
@@ -1401,9 +1471,22 @@ if __name__ == "__main__":
     parser.add_argument(
         "--profiles-dir", help="Epic/investigation profiles; defaults to the config folder"
     )
+    parser.add_argument("--retained-bundle", help="Reviewed prior bundle generations to retain")
+    parser.add_argument(
+        "--runtime-cutover",
+        action="store_true",
+        help="Explicit DEV thin-parent build; requires prior native preflight",
+    )
     args = parser.parse_args()
     print(
         json.dumps(
-            build(args.config, args.integrations, args.output, profiles_dir=args.profiles_dir)
+            build(
+                args.config,
+                args.integrations,
+                args.output,
+                profiles_dir=args.profiles_dir,
+                retained_bundle=args.retained_bundle,
+                runtime_cutover=args.runtime_cutover,
+            )
         )
     )

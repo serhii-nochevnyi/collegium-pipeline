@@ -404,6 +404,7 @@ class NativeIntegrationTests(unittest.TestCase):
                 root / "config/dev/integrations.json",
                 output,
                 profiles_dir=profiles,
+                runtime_cutover=True,
             )
             manifest = json.loads((output / "lap.yaml").read_text())
             compiled = load_config(output / "controller/epic-native-settings.json")
