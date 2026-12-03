@@ -113,6 +113,15 @@ class NamespaceBrokerTests(unittest.TestCase):
                 )
         self.assertEqual(len(mutations), 2)
         self.assertFalse(pr["draft"])
+        # A PR can retain a cached older base after the live target advances.
+        # Reject that snapshot before GraphQL instead of losing a successful effect.
+        pr["base"]["sha"] = "e" * 40
+        with (
+            patch.object(broker.native, "http_request", side_effect=provider),
+            self.assertRaises(broker.native.PreEffectRefused),
+        ):
+            self.call("child-request", payload)
+        self.assertEqual(len(mutations), 2)
 
     def test_child_v1_refuses_mode_and_v2_draft_scope_is_explicit(self):
         policy = {**self.policy, "role": "child"}

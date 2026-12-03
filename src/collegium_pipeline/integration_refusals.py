@@ -41,7 +41,14 @@ def reconcile(actions, operation):
 
 
 def reconcile_requests(
-    transport, journal, operation, requests, *, config=None, legacy_allowed=False
+    transport,
+    journal,
+    operation,
+    requests,
+    *,
+    config=None,
+    legacy_allowed=False,
+    mode_success=False,
 ):
     """Only a pinned typed receipt for the latest exact attempt proves no effect."""
     root = operation["run_id"]
@@ -114,10 +121,34 @@ def reconcile_requests(
             continue
         response = json.loads(lines[0])
         body = response.get("body") or {}
-        if response.get("request_digest") != key or response.get("status") != 400:
+        if response.get("request_digest") != key:
             continue
         code, _ = transport.http.request("GET", transport.path + "/code?version=" + code_ref[1:])
         files_digest = digest(code["current"]["files"])
+        if (
+            mode_success
+            and operation["operation"] in {"draft", "ready"}
+            and response.get("status") == 200
+            and native.get("id") == rid
+            and files_digest == approved_files_digest
+            and body
+            == {
+                "pullRequest": {
+                    "id": core["pullRequestId"],
+                    "isDraft": operation["operation"] == "draft",
+                }
+            }
+            and body["pullRequest"]["isDraft"] is (operation["operation"] == "draft")
+        ):
+            return {
+                "key": operation["key"],
+                "completed": True,
+                "native_run": rid,
+                "request_digest": key,
+                "files_digest": files_digest,
+            }
+        if response.get("status") != 400:
+            continue
         modern = (
             files_digest == approved_files_digest
             and body.get("code") == "broker_pre_effect_refused"

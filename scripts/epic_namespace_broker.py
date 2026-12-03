@@ -144,6 +144,16 @@ def child_revision(body, context, policy, scope, request, read, remote):
             or child["object"].get("sha") != revision["head"]
         ):
             raise ValueError("Child head changed before publication")
+        if request["method"] == "PR_MODE":
+            data = request["payload"]
+            pr = read(prefix + "/pulls/" + str(data["number"]))
+            if (
+                not isinstance(pr, dict)
+                or pr.get("node_id") != data["pullRequestId"]
+                or pr.get("head", {}).get("sha") != revision["head"]
+                or pr.get("base", {}).get("sha") != revision["base"]
+            ):
+                raise ValueError("Child PR mode snapshot differs before mutation")
 
     return live_refs
 
