@@ -79,3 +79,11 @@ validation and omit that unreachable adapter from their inline archive. Existing
 PROD runtime sources remain byte-identical, while DEV isolated-runtime imports
 exercise the adapter. Script/decompression limits and the DEV-only carrier cutover
 rule are unchanged.
+
+A validated authority renewal after a pre-submission checkpoint or helper-scope
+failure appends a signed witness linked to the prior seal and its exact
+`broker_not_started` proof. It does not replace the original witness or allocate
+another logical write. An existing physical consumption or unresolved old-wire
+submission prevents this transition. Recovery validates historical links before
+selecting the effective original request, including after the renewed write has
+legitimately consumed its permit.

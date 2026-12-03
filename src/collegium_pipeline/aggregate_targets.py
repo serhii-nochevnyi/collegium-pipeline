@@ -2,6 +2,7 @@
 
 import copy
 import hmac
+import json
 
 from . import epic_integration_contract as contract
 from .config import config_digest
@@ -60,74 +61,180 @@ def current(actions, native):
         raise PolicyError("Target submission is stopped, disabled or owned by another attempt")
 
 
+def _no_submission(journal, operation, wire_digests, *, before):
+    """Prove this older wire never reached the physical submission boundary."""
+    root, identity = operation["run_id"], digest(operation)
+    history = journal.events(root)
+    if any(
+        e["kind"] == "broker_rpc_intent"
+        and e["data"].get("key") in wire_digests
+        and e["sequence"] < before
+        for e in history
+    ):
+        raise PolicyError("Target witness has an original submission; reconcile it")
+    claims = [e["data"] for e in history if e["kind"] == "aggregate_permit_consumed"]
+    if journal.connection.execute(
+        "SELECT 1 FROM sqlite_master WHERE name='aggregate_permit_consumptions'"
+    ).fetchone():
+        claims.extend(
+            json.loads(row[0])
+            for row in journal.connection.execute(
+                "SELECT document FROM aggregate_permit_consumptions"
+            )
+        )
+    if any(
+        claim["binding"].get("root") == root
+        and claim["binding"].get("operation_digest") == identity
+        and claim["attempt_sequence"] < before
+        for claim in claims
+    ):
+        raise PolicyError("Consumed target witness cannot be renewed")
+
+
+def _unstarted(journal, operation, prior, *, before):
+    root, identity = operation["run_id"], digest(operation)
+    history = journal.events(root)
+    old_wire = prior["data"]["seal"]["body"]["request_digest"]
+    _no_submission(journal, operation, {old_wire}, before=before)
+    broker_identity = digest(
+        {
+            "run": root,
+            "key": operation["key"],
+            "operation": operation["operation"],
+            "payload": operation["payload"],
+        }
+    )
+    intents = {e["sequence"]: e["data"] for e in history if e["kind"] == "broker_intent"}
+    expected_intent = {
+        "key": operation["key"],
+        "identity": broker_identity,
+        "operation": operation["operation"],
+    }
+    proofs = [
+        e
+        for e in history
+        if e["kind"] == "broker_not_started"
+        and prior["sequence"] < e["sequence"] < before
+        and e["data"].get("key") == operation["key"]
+        and e["data"].get("identity") == broker_identity
+        and e["data"].get("descriptor_digest") == identity
+        and intents.get(e["data"].get("intent_sequence")) == expected_intent
+        and e["data"]["intent_sequence"] < e["sequence"]
+    ]
+    if not proofs:
+        raise PolicyError("Target renewal requires its proven-unstarted broker attempt")
+    proof = proofs[-1]
+    if any(
+        proof["sequence"] < e["sequence"] < before
+        and (
+            (e["kind"] == "effect_attempt" and e["data"].get("operation") == operation)
+            or (e["kind"] == "broker_done" and e["data"].get("key") == operation["key"])
+        )
+        for e in history
+    ):
+        raise PolicyError("Target attempt advanced after its unstarted proof")
+    return proof["sequence"]
+
+
+def _original(config, operation, actions, wire):
+    frame = wire["payload"].get("request", wire["payload"])["proof"]["body"]
+    return {
+        "schema_version": "aggregate-target-original/v1",
+        "identity": digest(operation),
+        "config_digest": config_digest(config),
+        "transport_digest": config_digest(actions.transport_config),
+        "request_digest": digest(wire),
+        "writer": copy.deepcopy(frame["native_identity"]),
+    }
+
+
+def _read(config, journal, operation, actions, original, records):
+    if not records:
+        raise PolicyError("Target recovery requires its original aggregate witness")
+    requests = original.write_requests()
+    wire = value = None
+    for index, event in enumerate(records):
+        seal = event["data"]["seal"]
+        value = seal.get("body", {})
+        if not isinstance(seal.get("mac"), str) or not hmac.compare_digest(
+            seal["mac"], contract.signed(value, actions.key)["mac"]
+        ):
+            raise PolicyError("Target aggregate witness signature changed")
+        candidates = [r for r in requests if digest(r) == value.get("request_digest")]
+        if len(candidates) != 1:
+            raise PolicyError("Target original request cannot be reconstructed uniquely")
+        wire = candidates[0]
+        expected = _original(config, operation, actions, wire)
+        if index:
+            prior = records[index - 1]
+            expected.update(
+                schema_version="aggregate-target-renewal/v1",
+                previous=digest(prior["data"]["seal"]),
+                unstarted_sequence=_unstarted(journal, operation, prior, before=event["sequence"]),
+            )
+        else:
+            _no_submission(
+                journal, operation, {digest(r) for r in requests}, before=event["sequence"]
+            )
+        if value != expected:
+            raise PolicyError("Target aggregate witness changed its canonical scope")
+    return wire, value["writer"]
+
+
 def request(config, journal, operation, actions, *, native=None, prepare=False):
     original = checked(config, journal, operation, actions)
     if native is not None:
         current(actions, native)
     identity = digest(operation)
     records = [
-        e["data"]
+        e
         for e in journal.events(actions.root)
         if e["kind"] == "aggregate_target_witness" and e["data"].get("identity") == identity
     ]
-    if prepare and not records:
+    selected = _read(config, journal, operation, actions, original, records) if records else None
+    if prepare:
         if actions.observation_only or native is None:
             raise PolicyError("Only the current target owner may prepare a submission witness")
         wire = {"method": actions.METHOD, "path": actions.path, "payload": actions.payload("write")}
         if wire not in original.write_requests():
             raise PolicyError("Target request is absent from its original signed authorities")
-        writer = actions.write_authority["body"]["native_identity"]
-        if writer != native:
+        value = _original(config, operation, actions, wire)
+        if value["writer"] != native:
             raise PolicyError("Target request differs from the current native owner")
-        value = {
-            "schema_version": "aggregate-target-original/v1",
-            "identity": identity,
-            "config_digest": config_digest(config),
-            "transport_digest": config_digest(actions.transport_config),
-            "request_digest": digest(wire),
-            "writer": copy.deepcopy(writer),
-        }
-        journal.record(
-            actions.root,
-            "aggregate_target_witness",
-            {"identity": identity, "seal": contract.signed(value, actions.key)},
-        )
-        records = [
-            e["data"]
-            for e in journal.events(actions.root)
-            if e["kind"] == "aggregate_target_witness" and e["data"].get("identity") == identity
-        ]
-    if len(records) != 1:
-        raise PolicyError("Target recovery requires exactly one original aggregate witness")
-    seal = records[0]["seal"]
-    value = seal.get("body", {})
-    if not isinstance(seal.get("mac"), str) or not hmac.compare_digest(
-        seal["mac"], contract.signed(value, actions.key)["mac"]
-    ):
-        raise PolicyError("Target aggregate witness signature changed")
-    candidates = [r for r in original.write_requests() if digest(r) == value.get("request_digest")]
-    if len(candidates) != 1:
-        raise PolicyError("Target original request cannot be reconstructed uniquely")
-    wire = candidates[0]
-    frame = wire["payload"].get("request", wire["payload"])["proof"]["body"]
-    expected = {
-        "schema_version": "aggregate-target-original/v1",
-        "identity": identity,
-        "config_digest": config_digest(config),
-        "transport_digest": config_digest(actions.transport_config),
-        "request_digest": digest(wire),
-        "writer": frame["native_identity"],
-    }
-    if value != expected:
-        raise PolicyError("Target aggregate witness changed its canonical scope")
+        if selected is None or selected[0] != wire:
+            if records:
+                value.update(
+                    schema_version="aggregate-target-renewal/v1",
+                    previous=digest(records[-1]["data"]["seal"]),
+                    unstarted_sequence=_unstarted(
+                        journal,
+                        operation,
+                        records[-1],
+                        before=max(e["sequence"] for e in journal.events(actions.root)) + 1,
+                    ),
+                )
+            journal.record(
+                actions.root,
+                "aggregate_target_witness",
+                {"identity": identity, "seal": contract.signed(value, actions.key)},
+            )
+            records = [
+                e
+                for e in journal.events(actions.root)
+                if e["kind"] == "aggregate_target_witness" and e["data"].get("identity") == identity
+            ]
+            selected = _read(config, journal, operation, actions, original, records)
+    if selected is None:
+        raise PolicyError("Target recovery requires its original aggregate witness")
+    wire, writer = selected
     if native is not None and (
         actions.observation_only
-        or value["writer"] != native
+        or writer != native
         or wire
         != {"method": actions.METHOD, "path": actions.path, "payload": actions.payload("write")}
     ):
         raise PolicyError("Target physical submission changed its original owner or request")
-    return wire, value["writer"]
+    return wire, writer
 
 
 def result(actions, body):

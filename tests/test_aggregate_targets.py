@@ -144,6 +144,137 @@ class AggregateTargetTests(unittest.TestCase):
                     aggregate_targets.request(config, journal, operation, observer), (first, writer)
                 )
 
+    def test_checkpoint_failure_renews_witness_but_preserves_submitted_or_consumed_wire(self):
+        from unittest.mock import patch
+
+        from collegium_pipeline import target_client
+        from collegium_pipeline.domain import digest
+        from collegium_pipeline.store import CheckpointError
+
+        for boundary in ("uncertain", "consumed"):
+            with self.subTest(boundary=boundary):
+                f = test_target_client.TargetClientTests()
+                f.setUp()
+                self.addCleanup(f.doCleanups)
+                action = f.prepare()
+                config, journal, operation = action.config, action.journal, action.descriptor()
+                first, _ = aggregate_targets.request(
+                    config, journal, operation, action, native=f.identity, prepare=True
+                )
+                initial = copy.deepcopy(
+                    [e for e in journal.events(f.root) if e["kind"] == "aggregate_target_witness"][
+                        0
+                    ]
+                )
+
+                def failed_checkpoint(op, expected=operation):
+                    self.assertEqual(op, expected)
+                    raise RuntimeError("fixture checkpoint unavailable before effect")
+
+                journal.before_effect = failed_checkpoint
+                with (
+                    patch.object(action.transport, "scope", return_value={"kind": "github_app"}),
+                    patch.object(
+                        action.transport, "request", return_value=({"observed": False}, {})
+                    ) as rpc,
+                    self.assertRaisesRegex(CheckpointError, "fixture checkpoint unavailable"),
+                ):
+                    action.perform()
+                self.assertTrue(all(call.args[0] == "GET" for call in rpc.call_args_list))
+                journal.before_effect = None
+
+                def renew(timestamp, f=f):
+                    return target_client.Actions.prepare(
+                        f.engine,
+                        f.root,
+                        f.policy,
+                        f.binding,
+                        f.identity,
+                        f.rpc.key,
+                        clock=lambda: timestamp,
+                    )
+
+                second = renew(200)
+                wire, _ = aggregate_targets.request(
+                    config, journal, operation, second, native=f.identity, prepare=True
+                )
+                self.assertNotEqual(wire, first)
+                records = [
+                    e for e in journal.events(f.root) if e["kind"] == "aggregate_target_witness"
+                ]
+                self.assertEqual(records[0], initial)
+                self.assertEqual(len(records), 2)
+                self.assertEqual(
+                    records[1]["data"]["seal"]["body"]["previous"], digest(initial["data"]["seal"])
+                )
+                self.assertFalse(
+                    any(e["kind"] == "aggregate_permit_consumed" for e in journal.events(f.root))
+                )
+                third = renew(300)
+                if boundary == "uncertain":
+                    journal.record(f.root, "broker_rpc_intent", {"key": digest(wire)})
+                else:
+                    journal.record(f.root, "effect_attempt", {"operation": operation})
+                    attempt = journal.events(f.root)[-1]["sequence"]
+                    journal.connection.execute(
+                        "CREATE TABLE aggregate_permit_consumptions("
+                        "kind TEXT,identity TEXT,document TEXT NOT NULL,PRIMARY KEY(kind,identity))"
+                    )
+                    # Explicit consumed-boundary fixture, not a native permit claim.
+                    journal.connection.execute(
+                        "INSERT INTO aggregate_permit_consumptions VALUES(?,?,?)",
+                        (
+                            "submit_write",
+                            "fixture-consumed",
+                            json.dumps(
+                                {
+                                    "binding": {
+                                        "root": f.root,
+                                        "operation_digest": digest(operation),
+                                    },
+                                    "attempt_sequence": attempt,
+                                }
+                            ),
+                        ),
+                    )
+                before = copy.deepcopy(journal.events(f.root))
+                observer = target_client.Actions(config, journal, f.http, f.root, f.rpc.key)
+                self.assertEqual(
+                    aggregate_targets.request(config, journal, operation, observer)[0], wire
+                )
+                with self.assertRaisesRegex(PolicyError, "submission|Consumed"):
+                    aggregate_targets.request(
+                        config, journal, operation, third, native=f.identity, prepare=True
+                    )
+                self.assertEqual(journal.events(f.root), before)
+
+    def test_first_witness_accepts_validated_authority_renewed_before_admission(self):
+        from collegium_pipeline import target_client
+
+        f = test_target_client.TargetClientTests()
+        f.setUp()
+        self.addCleanup(f.doCleanups)
+        first = f.prepare()
+        action = target_client.Actions.prepare(
+            f.engine,
+            f.root,
+            f.policy,
+            f.binding,
+            f.identity,
+            f.rpc.key,
+            clock=lambda: 200,
+        )
+        self.assertNotEqual(first.payload("write"), action.payload("write"))
+        wire, _ = aggregate_targets.request(
+            action.config,
+            action.journal,
+            action.descriptor(),
+            action,
+            native=f.identity,
+            prepare=True,
+        )
+        self.assertEqual(wire["payload"], action.payload("write"))
+
 
 class AggregateTargetGitTests(unittest.TestCase):
     """Real Git effects; platform, quality and settled worker evidence are fixtures."""
@@ -399,8 +530,29 @@ class AggregateTargetGitTests(unittest.TestCase):
         action = target_repo_client.Actions.prepare(
             engine, root, engine.native_identity, engine.http.event, engine.control_key
         )
+        from collegium_pipeline.store import CheckpointError
         from scripts.aggregate import broker_observation
 
+        original_checkpoint = journal.before_effect
+        checkpoint_failed = []
+
+        def fail_target_checkpoint(operation):
+            if operation == action.descriptor() and not checkpoint_failed:
+                checkpoint_failed.append(True)
+                raise RuntimeError("fixture target checkpoint unavailable before submission")
+            return original_checkpoint(operation)
+
+        with patch.object(journal, "before_effect", new=fail_target_checkpoint):
+            with self.assertRaisesRegex(CheckpointError, "before submission"):
+                f.finish(lambda: action.perform())
+        action = target_repo_client.Actions.prepare(
+            engine,
+            root,
+            engine.native_identity,
+            engine.http.event,
+            engine.control_key,
+            clock=lambda: time.time() + 1,
+        )
         original_observe = broker_observation.verify
         interrupted = []
 
