@@ -72,3 +72,10 @@ Matching visible Git state alone is insufficient causal evidence.
 
 These contracts do not establish native installation, permanent future-effect
 fences, unused-slot finality or full epic acceptance. Those remain separate gates.
+
+The runtime builder includes `aggregate_targets` in DEV, where aggregate settings
+are supported. Legacy PROD profiles reject aggregate settings during configuration
+validation and omit that unreachable adapter from their inline archive. Existing
+PROD runtime sources remain byte-identical, while DEV isolated-runtime imports
+exercise the adapter. Script/decompression limits and the DEV-only carrier cutover
+rule are unchanged.

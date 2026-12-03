@@ -254,6 +254,10 @@ def _build(
         "input_recovery.py",
         "existing_pr.py",
     }
+    if config["server"] != DEV_SERVER:
+        # Aggregate admission is DEV-only (enforced by load_config). Its typed
+        # target adapter is unreachable in legacy non-aggregate PROD profiles.
+        local_only.add("aggregate_targets.py")
     if artifact_requested:
         local_only -= {"candidate_transfer.py", "candidate_artifacts.py"}
     if not (profiles / "mcp-pilot.json").exists():
