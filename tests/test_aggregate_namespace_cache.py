@@ -125,7 +125,13 @@ class NamespaceCacheTests(unittest.TestCase):
             ),
         }
         self.context = controller.configure(
-            f.engine.config, self.journal, env, f.gateway, f.gateway.identity
+            f.engine.config,
+            self.journal,
+            env,
+            f.gateway,
+            f.gateway.identity,
+            control_key=f.store.key,
+            artifacts=f.engine.artifacts,
         )
 
     def test_two_role_cache_repeats_without_paid_or_repository_writes(self):

@@ -223,11 +223,10 @@ def retire_integration(flow, root, original):
         or not isinstance(context.key, str)
         or not context.key
         or context.artifacts is None
-        or context.config.get("epic_origin")
         or journal.get(root)["config_digest"] != config_digest(context.config)
         or journal.connection.in_transaction
     ):
-        raise Denied("write_retirement_requires_current_literal_controller")
+        raise Denied("write_retirement_requires_current_integration_controller")
     origin.current_source(
         context.http,
         "/api/automations/" + flow.client.writer["automation_id"],

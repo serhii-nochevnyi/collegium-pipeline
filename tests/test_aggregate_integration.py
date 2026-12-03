@@ -157,15 +157,18 @@ class IntegrationTests(unittest.TestCase):
         self.assertEqual(len(interrupted), 1)
         effects = len(self.case.f.gateway.effects)
         self.case.journal.aggregate_native_controller = None
-        result = reconcile(
-            self.engine.config,
-            self.case.journal,
-            self.case.f.gateway,
-            interrupted[0],
-            control_key=self.case.f.store.key,
-            artifacts=self.engine.artifacts,
-        )
-        self.assertEqual(result["sha"], self.git.seed)
+        before = copy.deepcopy(self.case.journal.events(self.case.root))
+        for _ in range(2):
+            result = reconcile(
+                self.engine.config,
+                self.case.journal,
+                self.case.f.gateway,
+                interrupted[0],
+                control_key=self.case.f.store.key,
+                artifacts=self.engine.artifacts,
+            )
+            self.assertEqual(result["sha"], self.git.seed)
+        self.assertEqual(self.case.journal.events(self.case.root), before)
         self.assertEqual(len(self.case.f.gateway.effects), effects)
         self.case.journal.aggregate_native_controller = self.context
         self.assertEqual(self.integration.ensure(self.engine)["sha"], self.git.seed)

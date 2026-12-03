@@ -67,7 +67,8 @@ class NamespaceChildTests(unittest.TestCase):
                 side_effect=lambda *a, **k: Rpc(*a, **{**k, "project": "prj_" + "e" * 32}),
             ),
         ):
-            _, _, _, _, _, flow, _ = self.setup_flow()
+            source, _, _, _, _, flow, _ = self.setup_flow()
+        self.authority = source
         download = subprocess.run
 
         def route_process(args, *rest, **kwargs):
