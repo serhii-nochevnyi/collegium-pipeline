@@ -140,3 +140,32 @@ Read-only literal recovery also recognizes the pinned original helper's exact
 recording journal events or releasing aggregate reservations. The resumed owner
 must persist and account for that evidence separately; an ordinary HTTP 400 or
 current Git absence is insufficient.
+
+### Permanent retirement after an authenticated integration refusal
+
+For literal aggregate epics, the owner can reconcile a pinned original helper's
+pre-effect refusal during ordinary resource settlement. It re-reads the exact
+signed original request and native producer; caller-supplied evidence is not an
+input. A successful current effect or an earlier unresolved attempt cannot be
+retired this way. The public recovery observer remains read-only.
+
+The owner records an immutable `aggregate-write-retirement/v1` barrier, checkpoints
+it, then submits the original action's `absent` settlement. Both broker admission
+and physical permit consumption reject that semantic action permanently. The
+original lifetime slot and queued/consumed identities remain in history; no new
+worker, commit, helper call or PR is created by settlement. Other admitted actions
+retain their own limits and quality requirements.
+
+Native source registration must explicitly include a `write_abandonment_guard`
+whose `schema_version` is `aggregate-write-retirement/v1` and whose
+`approved_digest` equals the reviewed source pin. An unregistered source cannot
+settle a write as absent. The native actor independently checks the committed
+barrier, exact root/config/binding/owner/descriptor and all original attempts, then
+rechecks that proof before committing. Receipt-only journal changes preserve it;
+a later success or unresolved attempt invalidates it.
+
+The epic cloud entry supplies the explicit control key and original artifact
+location to its controller after restore. Missing dependencies leave settlement
+held. Namespace and other nonliteral adapters still need their own owner-side
+retirement integration; this increment does not claim their automatic absence
+settlement or installed native acceptance.

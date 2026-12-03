@@ -357,6 +357,8 @@ class LiteralGitTests(unittest.TestCase):
             },
             gateway,
             identity,
+            control_key=store.key,
+            artifacts=case.engine.artifacts,
         )
         actions = case.actions
         actions.http, actions.identity, actions.key, actions.artifacts = (
@@ -372,6 +374,7 @@ class LiteralGitTests(unittest.TestCase):
             case.root,
             control_key=True,
         )
+        self.authority = source
         self.case, self.git, self.context, self.actions, self.journal, self.mutations = (
             case,
             git,

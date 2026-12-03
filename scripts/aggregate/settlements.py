@@ -304,5 +304,17 @@ def checked(connection, command, root, before, source, http):
         }
         return absent_job(connection, command, before, permanent_guard=contract)
     if operation == "settle_write":
-        return write(connection, command, root, before)
+        proof = write(connection, command, root, before)
+        if command["arguments"]["outcome"] == "absent":
+            from .writes import permanent_checked
+
+            if source.get("write_abandonment_guard") != {
+                "schema_version": "aggregate-write-retirement/v1",
+                "approved_digest": source.get("approved_digest"),
+            }:
+                raise Denied("settlement_write_guard_required")
+            return permanent_checked(
+                connection, root, proof["action_digest"], proof, before, source
+            )
+        return proof
     return None
