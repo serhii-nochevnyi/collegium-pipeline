@@ -36,6 +36,44 @@ class PoolPlatform:
     def finish_root(self, root):
         if self.http is not self.original_http or self.pool.http is not self.pool_http:
             raise Denied("admission_evidence_only_no_dispatch")
+        journal = self.client.journal
+        tables = {
+            r[0]
+            for r in journal.connection.execute("SELECT name FROM sqlite_master WHERE type='table'")
+        }
+        registered = (
+            "aggregate_admission_roots" in tables
+            and journal.connection.execute(
+                "SELECT 1 FROM aggregate_admission_roots WHERE root=?", (root,)
+            ).fetchone()
+        )
+        if not registered:
+            from collegium_pipeline.config import config_digest
+
+            from .admission import require_fresh_registration
+
+            events = journal.events(root)
+            if (
+                journal.connection.in_transaction
+                or canonical(journal, root) != root
+                or self.admissions.access.origin != DEV
+                or journal.get(root)["config_digest"] != config_digest(self.pool.config)
+                or not any(
+                    e["kind"] == "manual_shutdown" and e["data"].get("mode") in {"cancel", "drain"}
+                    for e in events
+                )
+                or any(e["kind"].startswith("aggregate_") for e in events)
+                or any(
+                    table in tables
+                    and journal.connection.execute(
+                        "SELECT 1 FROM " + table + " WHERE root=? LIMIT 1", (root,)
+                    ).fetchone()
+                    for table in ("aggregate_admission_steps", "aggregate_client_requests")
+                )
+            ):
+                raise Denied("unregistered_shutdown_requires_no_effect_proof")
+            require_fresh_registration(journal, root)
+            return {"state": "ready", "configured": True, "reason": "shutdown_without_admission"}
         # A green PR, block or failure can still be resumed for authorized
         # repair. Flush usage, retaining the root reservation for that owner.
         return {**self.admissions.finish_root(root), "configured": True}

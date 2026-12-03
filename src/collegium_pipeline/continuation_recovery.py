@@ -5,6 +5,7 @@ from urllib.parse import quote
 
 from .domain import PolicyError, Selection, digest
 from .platform import WorkerBinding, agent_digest
+from .session_effort import LEVELS
 
 PHASES = {"session_update": "effort", "prompt": "message"}
 
@@ -57,7 +58,13 @@ def pending(journal, operation=None):
             or intents
             != [{"operation_id": row["id"], "request_digest": descriptor["request_digest"]}]
             or set(request) != {"session_id", "previous_turn_id", "prompt", "effort", "binding"}
-            or any(not isinstance(request.get(k), str) or not request[k] for k in request)
+            or any(
+                not isinstance(request.get(k), str) or not request[k]
+                for k in request
+                if k != "effort"
+            )
+            or request["effort"] is not None
+            and request["effort"] not in LEVELS
         ):
             raise PolicyError("Continuation request, admission or session claim changed")
         result.append((descriptor, request))

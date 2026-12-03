@@ -73,7 +73,7 @@ class ContinuationRecoveryTests(unittest.TestCase):
                     "ses_known",
                     "run_turn",
                     "Continue the same work",
-                    f.binding.selection.effort,
+                    None if phase == "prompt" else f.binding.selection.effort,
                     "resume_original",
                 )
                 with self.assertRaises(PowerLoss):
