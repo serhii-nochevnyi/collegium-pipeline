@@ -143,7 +143,7 @@ current Git absence is insufficient.
 
 ### Permanent retirement after an authenticated integration refusal
 
-For literal aggregate epics, the owner can reconcile a pinned original helper's
+For fixed-branch and namespace-derived aggregate epics, the owner can reconcile a pinned helper's
 pre-effect refusal during ordinary resource settlement. It re-reads the exact
 signed original request and native producer; caller-supplied evidence is not an
 input. A successful current effect or an earlier unresolved attempt cannot be
@@ -166,6 +166,9 @@ a later success or unresolved attempt invalidates it.
 
 The epic cloud entry supplies the explicit control key and original artifact
 location to its controller after restore. Missing dependencies leave settlement
-held. Namespace and other nonliteral adapters still need their own owner-side
-retirement integration; this increment does not claim their automatic absence
-settlement or installed native acceptance.
+held. Both profile types use the authenticated original envelope and existing
+context artifacts; namespace recovery neither uploads a cache nor changes the
+journal. Namespace role/ref/payload and literal graph/children remain separately
+validated. Other non-integration publication adapters still need their own
+owner-side retirement integration. Installed native acceptance remains a separate
+gate.

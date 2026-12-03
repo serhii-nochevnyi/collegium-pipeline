@@ -341,27 +341,36 @@ def integration_request(config, journal, operation, actions, *, native=None):
 
 
 def reconcile_integration(config, journal, http, operation, key, artifacts):
-    """DEV-only literal recovery stays outside the legacy runtime archive."""
+    """Pure original-producer recovery for both canonical integration contracts."""
     from collegium_pipeline import epic_integration_contract as contract
+    from collegium_pipeline import epic_namespace as namespace
     from collegium_pipeline.domain import PolicyError
     from collegium_pipeline.epic_integration import Actions
     from collegium_pipeline.epic_profile import integration_policy
     from collegium_pipeline.integration_refusals import reconcile_requests
+    from collegium_pipeline.namespace_client import namespace_policy
 
     from .broker_observation import verify
 
     if not key:
-        raise PolicyError("Literal aggregate recovery requires its explicit control key")
+        raise PolicyError("Aggregate integration recovery requires its explicit control key")
     request = integration_witness(config, journal, operation, key, artifacts)
+    namespaced = bool(config.get("epic_origin"))
+    method = "NS_ACTION" if namespaced else "EPIC_ACTION"
+    suffix = "/epic-namespace" if namespaced else "/epic-integration"
     if (
         set(request) != {"method", "path", "payload"}
-        or request["method"] != "EPIC_ACTION"
-        or request["path"] != "/repos/" + config["repository"] + "/epic-integration"
+        or request["method"] != method
+        or request["path"] != "/repos/" + config["repository"] + suffix
     ):
-        raise PolicyError("Literal recovery original helper route differs")
-    body = contract.verified(request["payload"], integration_policy(config), key)
+        raise PolicyError("Integration recovery original helper route differs")
+    body = (
+        namespace.verified_request(request["payload"], namespace_policy(config, "integration"), key)
+        if namespaced
+        else contract.verified(request["payload"], integration_policy(config), key)
+    )
     if body["purpose"] != "write":
-        raise PolicyError("Literal recovery needs its original write authority")
+        raise PolicyError("Integration recovery needs its original write authority")
     actions = Actions(
         config,
         journal,
@@ -371,7 +380,9 @@ def reconcile_integration(config, journal, http, operation, key, artifacts):
         body["native_identity"],
         artifacts=artifacts,
     )
-    integration_checked(config, journal, operation, actions)
+    # This validates the complete frozen typed payload and, for namespace
+    # profiles, the existing immutable context reference without preparing it.
+    integration_request(config, journal, operation, actions)
     refused = reconcile_requests(
         actions.transport,
         journal,
