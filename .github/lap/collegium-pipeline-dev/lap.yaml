@@ -782,9 +782,10 @@
         "size": "small",
         "command": "python3 control/entry.py",
         "files": [
-          "controller/entry.py",
+          "control/runtime.py",
           "controller/runtime.b64",
           "control/entry.py",
+          "control/operations.py",
           "control/settings.json"
         ],
         "secrets": [
