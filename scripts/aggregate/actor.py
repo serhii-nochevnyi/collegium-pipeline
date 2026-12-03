@@ -1,0 +1,150 @@
+"""One serialized native command preparation. Results are not native grants.
+
+The native entry must supply the fixed runtime state folder and compiled source
+snapshot reader. A consumer waits for actual successful commit/archive readback.
+"""
+
+import json
+import re
+
+from . import acks, commands, native_execution, origin, outbox, state_file
+from .ledger import Denied, digest, encoded
+
+
+def operator_stop(http, execution):
+    writer = execution["writer"]
+    path = "/api/automations/" + writer["automation_id"] + "/runs/" + writer["run_id"]
+    run, _ = http.request("GET", path)
+    actor = run.get("started_by") or {}
+    if (
+        run.get("id") != writer["run_id"]
+        or run.get("automation_id") != writer["automation_id"]
+        or actor.get("kind") != "person"
+        or not isinstance(actor.get("id"), str)
+        or not re.fullmatch(r"usr_[a-f0-9]{32}", actor["id"])
+    ):
+        raise Denied("authority_stop_requires_native_person")
+
+
+def exchange(directory, config, writer, event, http, key, read_snapshot):
+    config, writer, event = (json.loads(encoded(x)) for x in (config, writer, event))
+    execution = native_execution.current(http, config, writer, event)
+    owner = {k: writer[k] for k in ("project_id", "automation_id")}
+    previous = state_file.load(directory, config["policy"], owner, key)
+    baseline = native_execution.loaded_base(http, execution, previous, config["policy"], key)
+    denied = None
+    authorization = None
+    request = None
+    ack = None
+    verified_acks = []
+    try:
+        if event == {"action": "aggregate", "operation": "stop"}:
+            operator_stop(http, execution)
+            command = {"operation": "stop", "arguments": {}, "origin": writer}
+        elif (
+            isinstance(event, dict)
+            and set(event) == {"action", "operation", "ack"}
+            and event["action"] == "aggregate"
+            and event["operation"] == "ack"
+        ):
+            ack = acks.checked(event["ack"])
+            try:
+                authorization = origin.authorize_ack(
+                    ack,
+                    config["policy"],
+                    config["sources"],
+                    http,
+                    read_snapshot,
+                    execution["binding"],
+                )
+            except (RuntimeError, OSError) as error:
+                raise Denied("source_evidence_unavailable") from error
+            verified_acks = [acks.removal(ack)]
+            command = {"operation": "status", "arguments": {}, "origin": writer}
+        elif (
+            isinstance(event, dict)
+            and set(event) == {"action", "operation", "request"}
+            and event["action"] == "aggregate"
+            and event["operation"] == "command"
+        ):
+            request = outbox.request_checked(event["request"])
+            command = commands.command_checked(request["command"])
+            try:
+                authorization = origin.authorize(
+                    command,
+                    config["policy"],
+                    config["sources"],
+                    http,
+                    read_snapshot,
+                    execution["binding"],
+                    request=request,
+                )
+            except (RuntimeError, OSError) as error:
+                raise Denied("source_evidence_unavailable") from error
+        else:
+            raise Denied("authority_event_schema_differ")
+        following = state_file.prepare(
+            previous,
+            config["policy"],
+            owner,
+            writer,
+            key,
+            command,
+            request=request,
+            verified_acks=verified_acks,
+        )
+    except Denied as error:
+        # Persist an unchanged ledger under this successful writer. A denied
+        # native run must not poison future base verification or reset state.
+        text = str(error)
+        denied = text if re.fullmatch(r"[a-z_]{1,100}", text) else "authority_request_denied"
+        command = {"operation": "status", "arguments": {}, "origin": writer}
+        following = state_file.prepare(previous, config["policy"], owner, writer, key, command)
+    # No local state change until actual executor and current committed base
+    # are re-observed. Source authorization never grants an external operation.
+    native_execution.unchanged(
+        baseline, native_execution.loaded_base(http, execution, previous, config["policy"], key)
+    )
+    if authorization and authorization.get("requires_current_source_head") and not denied:
+        try:
+            origin.fence(authorization, config["policy"], config["sources"], http, read_snapshot)
+        except (Denied, RuntimeError, OSError) as error:
+            text = str(error)
+            denied = (
+                text
+                if isinstance(error, Denied) and re.fullmatch(r"[a-z_]{1,100}", text)
+                else "source_evidence_unavailable"
+            )
+            command = {"operation": "status", "arguments": {}, "origin": writer}
+            following = state_file.prepare(previous, config["policy"], owner, writer, key, command)
+    native_execution.unchanged(execution, native_execution.current(http, config, writer, event))
+    state_file.write(directory, following, config["policy"], owner, key)
+    result = state_file.decode(following, config["policy"], owner, key)
+    body = commands.receipt_checked(
+        result["receipt"], result["checkpoint"], config["policy"], writer, key, result["command"]
+    )
+    response = next(
+        (
+            r
+            for r in result["responses"]
+            if not denied and request is not None and r["request"]["id"] == request["id"]
+        ),
+        None,
+    )
+    command_result = (
+        json.loads(response["receipt"])["body"]["result"] if response else body["result"]
+    )
+    if command_result["status"] == "denied":
+        denied = command_result["code"]
+    return {
+        "state": "denied" if denied else "prepared",
+        "denial": denied,
+        "event_digest": digest(event),
+        "file_sha256": state_file.sha(following),
+        "command_result": command_result,
+        "response_id": response["request"]["id"] if response else None,
+        "ack_id": ack["id"] if ack is not None and not denied else None,
+        "producer": writer,
+        "native_grant": False,
+        "requires_successful_native_commit": True,
+    }
