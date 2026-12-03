@@ -201,6 +201,8 @@ class Projection:
             e["kind"] == "jira_http_reply" and e["data"].get("identity") == original
             for e in journal.events(root)
         ):
+            if jira_http.settle_refused(context, operation):
+                raise Denied("jira_write_retired_before_socket")
             raise AdmissionHeld("projection_original_response_requires_reconciliation")
         observed = self.observe()
         if observed["status"] not in {"projected", "already_projected"}:

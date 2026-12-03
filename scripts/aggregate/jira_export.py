@@ -47,6 +47,8 @@ class Writer:
             e["kind"] == "jira_http_reply" and e["data"].get("identity") == original
             for e in journal.events(root)
         ):
+            if jira_http.settle_refused(context, operation):
+                raise Denied("jira_write_retired_before_socket")
             raise AdmissionHeld("jira_original_response_requires_reconciliation")
         return operation, jira_receipts.verify(context.config, export, operation)
 

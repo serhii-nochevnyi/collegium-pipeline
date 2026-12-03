@@ -213,6 +213,8 @@ def retire_write(flow, root, original):
 
     from .broker_http import publication_refusal, reconcile_integration, target_refusal
     from .controller import Controller
+    from .jira_http import TOOLS as JIRA_TOOLS
+    from .jira_http import refusal as jira_refusal
 
     journal = flow.client.journal
     context = getattr(journal, "aggregate_native_controller", None)
@@ -257,12 +259,15 @@ def retire_write(flow, root, original):
         if len(operations) != 1:
             raise Denied("write_retirement_requires_exact_original_descriptor")
         operation = operations[0]
+        readers = {
+            "epic_integration": reconcile_integration,
+            "epic_target_revision": target_refusal,
+            "epic_target_probe_close": target_refusal,
+        }
         reader = (
-            reconcile_integration
-            if operation["operation"] == "epic_integration"
-            else target_refusal
-            if operation["operation"] in {"epic_target_revision", "epic_target_probe_close"}
-            else publication_refusal
+            jira_refusal
+            if operation["operation"] in JIRA_TOOLS
+            else readers.get(operation["operation"], publication_refusal)
         )
         observed = reader(
             context.config, journal, context.http, operation, context.key, context.artifacts

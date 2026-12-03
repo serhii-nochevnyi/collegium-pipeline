@@ -187,7 +187,18 @@ observation-only constructor, and validates the original pinned typed refusal.
 It never invokes `perform`, prepares a new witness, or retries the target write.
 Changed target/payload/config and missing original receipts remain unresolved.
 
-Jira adapters still require their own owner-side retirement integration.
+Metered Jira create/link/transition can be retired only after a positive
+reviewed-source refusal in the guarded SDK's final pre-socket permit checks.
+The proof binds the exact semantic descriptor, original HTTP intent/wire, SDK
+source hash, DEV endpoint and native source/code pin. A source-recorded tools/call
+submission or reply excludes absence. Metadata-only recovery does not call Jira;
+the same registered permanent source guard/checkpoint/independent absence protocol
+then fences later broker admission and the saved SDK caller itself.
+
+This covers that explicit before-socket cutpoint. An ordinary HTTP/MCP error,
+including 404, timeout, lost response or missing remote issue, remains uncertain
+and cannot release the original reservation as absent or authorize a retry.
+Other before-connection failures without positive proof remain held too.
 Installed native acceptance remains a separate gate.
 
 ### Read-only source registration preflight
