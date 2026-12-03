@@ -153,3 +153,24 @@ class ChildModeTests(unittest.TestCase):
         with patch.object(f.driver, "_worker", return_value=None) as worker:
             self.assertEqual(f.driver._step(f.child)["action"], "waiting_worker")
             worker.assert_called_once()
+
+    def test_initial_draft_repair_is_owned_readonly_noop(self):
+        f, pr = self.fixture()
+        f.doc.update(repairs=0, failure_fingerprint=None, service_red=True)
+        effects = list(f.gateway.effects)
+        posts = list(f.posts)
+        f.driver._repair(f.child, f.doc, {"kind": "fixture red CI"}, "fixture-ci")
+        self.assertEqual(f.doc["state"], "fixing")
+        self.assertEqual(f.doc["repairs"], 1)
+        self.assertTrue(pr["draft"])
+        self.assertEqual(f.gateway.effects, effects)
+        self.assertEqual(f.posts, posts)
+        self.assertFalse(
+            any(
+                e["kind"] == "broker_intent" and e["data"]["key"] == "draft:1:True"
+                for e in f.engine.journal.events(f.child)
+            )
+        )
+        f.driver._save(f.child, f.doc)
+        with patch.object(f.driver, "_worker", return_value=None):
+            self.assertEqual(f.driver._step(f.child)["action"], "waiting_worker")

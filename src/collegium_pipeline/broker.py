@@ -522,7 +522,7 @@ class PRBroker:
             )
             key = f"draft:{cycle}:{draft}"
             if (
-                "aggregate_admission" in self.config
+                ("aggregate_admission" in self.config or self.namespace_child())
                 and not self.observation_only
                 and current.get("draft") is draft
                 and not any(
@@ -548,6 +548,20 @@ class PRBroker:
                     or f"<!-- collegium-run:{run_id} -->" not in (current.get("body") or "")
                 ):
                     raise PolicyError("Unchanged PR mode requires its exact owned native PR")
+                if self.namespace_child():
+                    from .namespace_publication import Authority
+
+                    authority = self.github.namespace_authority
+                    if (
+                        type(authority) is not Authority
+                        or authority.observation_only
+                        or authority.child != run_id
+                        or authority.config != self.config
+                        or authority.journal is not self.journal
+                    ):
+                        raise PolicyError(
+                            "Unchanged child mode needs its exact publication authority"
+                        )
                 self.github.scope()
                 return {"draft": draft, "unchanged": True}
 

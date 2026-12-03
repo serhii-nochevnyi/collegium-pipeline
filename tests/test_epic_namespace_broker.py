@@ -80,9 +80,12 @@ class NamespaceBrokerTests(unittest.TestCase):
         pr["head"]["repo"]["full_name"] = "owner/repo"
         pr["base"]["repo"]["full_name"] = "owner/repo"
         mutations = []
+        observed = {"pr_read": False}
 
         def provider(method, path, payload=None):
             if method == "GET":
+                if path == "/repos/owner/repo/pulls/1":
+                    observed["pr_read"] = True
                 return 200, self.provider_read(path)
             self.assertEqual((method, path), ("POST", "/graphql"))
             mutations.append(payload)
@@ -121,6 +124,23 @@ class NamespaceBrokerTests(unittest.TestCase):
             self.assertRaises(broker.native.PreEffectRefused),
         ):
             self.call("child-request", payload)
+        self.assertEqual(len(mutations), 2)
+        pr["base"]["sha"] = self.f.seed
+        observed["pr_read"] = False
+
+        def retarget_during_owner(method, path):
+            result = self.platform_read(method, path)
+            if "/runs/" in path and observed["pr_read"]:
+                pr["base"]["ref"] = "main"
+            return result
+
+        self.http.request.side_effect = retarget_during_owner
+        with (
+            patch.object(broker.native, "http_request", side_effect=provider),
+            self.assertRaises(broker.native.PreEffectRefused),
+        ):
+            self.call("child-request", payload)
+        self.assertEqual(pr["base"]["ref"], "main")
         self.assertEqual(len(mutations), 2)
 
     def test_child_v1_refuses_mode_and_v2_draft_scope_is_explicit(self):

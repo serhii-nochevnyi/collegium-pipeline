@@ -149,7 +149,17 @@ def child_revision(body, context, policy, scope, request, read, remote):
             pr = read(prefix + "/pulls/" + str(data["number"]))
             if (
                 not isinstance(pr, dict)
+                or pr.get("number") != data["number"]
                 or pr.get("node_id") != data["pullRequestId"]
+                or pr.get("state") != "open"
+                or pr.get("head", {}).get("ref") != branch
+                or pr.get("base", {}).get("ref") != scope["base_branch"]
+                or any(
+                    pr.get(side, {}).get("repo", {}).get("id") != policy["repository_id"]
+                    for side in ("head", "base")
+                )
+                or "<!-- collegium-run:" + body["payload"]["child_id"] + " -->"
+                not in (pr.get("body") or "")
                 or pr.get("head", {}).get("sha") != revision["head"]
                 or pr.get("base", {}).get("sha") != revision["base"]
             ):
