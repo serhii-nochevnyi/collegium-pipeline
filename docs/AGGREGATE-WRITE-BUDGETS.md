@@ -43,3 +43,32 @@ Implementation: `scripts/aggregate/ledger.py` (`reserve`, `prepare_write`,
 `settle_write`), `scripts/aggregate/writes.py`, and
 `tests/test_aggregate_refresh.py`. Native owner/key custody and live installed
 acceptance remain separate release gates.
+
+## Target revision and original probe closure
+
+A one-child scenario that refreshes its final target needs seven epic writes:
+bootstrap, child merge, probe creation, target revision, final branch, final PR,
+and original-probe closure. Its child needs three writes separately. With
+`write_slots: 7`, the two admissions reserve fourteen shared slots; the local
+fixture freezes a shared ceiling of sixteen before either admission. Counting
+ten actual effects does not mean that each run needs ten slots.
+
+Target adapters retain the canonical epic configuration while using a separately
+pinned helper transport. Literal and repository target revision/probe-close
+requests are admitted only through their exact typed adapters. The original signed
+request is reconstructible from the prepared witness; the aggregate witness stores
+its digest and original writer rather than duplicating the entire payload.
+
+The target checkpoint hook delegates an exact `tick` for the same root to the
+existing write-ahead store. This persists admission progress and creates no target
+write permit. Only the exact prepared effect checkpoint can create that permit;
+physical submission still consumes its aggregate write identity and rechecks the
+source, helper, request and current owner.
+
+Recovery uses the original consumed writer/helper response plus typed Git/probe
+readback. It does not need a live Controller and does not resubmit a missing or
+uncertain write. A completed repeat retains the original commit/PR/effect identity.
+Matching visible Git state alone is insufficient causal evidence.
+
+These contracts do not establish native installation, permanent future-effect
+fences, unused-slot finality or full epic acceptance. Those remain separate gates.

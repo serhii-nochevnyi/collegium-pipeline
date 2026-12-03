@@ -189,6 +189,7 @@ class Controller:
         namespace_authority=None,
         integration_actions=None,
         publication_authority=None,
+        target_actions=None,
     ):
         from collegium_pipeline.domain import AdmissionHeld, PolicyError
         from collegium_pipeline.namespace_client import role_for_config
@@ -196,7 +197,12 @@ class Controller:
         from . import writes
 
         role = role_for_config(self.config)
-        if publication_authority is not None:
+        if target_actions is not None:
+            from collegium_pipeline.aggregate_targets import checked, current
+
+            checked(self.config, self.client.journal, operation, target_actions)
+            current(target_actions, self.client.native)
+        elif publication_authority is not None:
             from .broker_http import final_checked
 
             final_checked(self, operation, publication_authority)
@@ -231,6 +237,7 @@ class Controller:
         namespace_authority=None,
         integration_actions=None,
         publication_authority=None,
+        target_actions=None,
     ):
         journal = self.client.journal
         if getattr(journal, "aggregate_broker_scope", None) is not None:
@@ -259,6 +266,18 @@ class Controller:
                 prepare=True,
             )
             scope["publication_authority"] = publication_authority
+        if target_actions is not None:
+            from collegium_pipeline.aggregate_targets import request
+
+            request(
+                self.config,
+                journal,
+                operation,
+                target_actions,
+                native=self.client.native,
+                prepare=True,
+            )
+            scope["target_actions"] = target_actions
         journal.aggregate_broker_scope = scope
         try:
             yield

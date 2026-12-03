@@ -197,10 +197,25 @@ class PRBroker:
         aggregate = None
         aggregate_observe = None
         if "aggregate_admission" in self.config:
+            from . import aggregate_targets
             from .epic_integration import Actions
             from .native_broker import NativeGithubApp, ScriptTransport, mutation_request
 
-            if operation == "epic_integration":
+            target_action = operation in aggregate_targets.OPERATIONS
+            if target_action:
+                aggregate_targets.checked(self.github.config, self.journal, descriptor, self.github)
+                from scripts.aggregate.broker_observation import verify
+
+                def aggregate_observe(descriptor, observed):
+                    return verify(
+                        self.github.config,
+                        self.journal,
+                        self.github.transport,
+                        descriptor,
+                        observed,
+                        target_actions=self.github,
+                    )
+            elif operation == "epic_integration":
                 if (
                     type(self.github) is not Actions
                     or type(self.github.transport) is not ScriptTransport
@@ -228,12 +243,12 @@ class PRBroker:
                 or type(self.github.http) is not ScriptTransport
             ):
                 raise PolicyError("Aggregate writes require the exact native script broker")
-            if operation != "epic_integration":
+            if operation != "epic_integration" and not target_action:
                 mutation_request(self.config["repository"], operation, payload)
             if not self.observation_only:
                 aggregate = getattr(self.journal, "aggregate_native_controller", None)
                 authority = getattr(self.github, "publication_authority", None)
-                canonical = self.config
+                canonical = self.github.config if target_action else self.config
                 if authority is not None:
                     from .epic_final_pr import FinalAuthority
 
@@ -247,7 +262,7 @@ class PRBroker:
                     canonical = authority.config
                 if aggregate is None or aggregate.config != canonical:
                     raise PolicyError("Broker requires its verified aggregate controller")
-                if operation != "epic_integration":
+                if operation != "epic_integration" and not target_action:
 
                     def aggregate_observe(descriptor, observed):
                         return aggregate.observe_broker(self.github, descriptor, observed)
@@ -298,7 +313,9 @@ class PRBroker:
             aggregate_scope = nullcontext()
             if aggregate is not None:
                 inputs = (
-                    {"integration_actions": self.github}
+                    {"target_actions": self.github}
+                    if target_action
+                    else {"integration_actions": self.github}
                     if operation == "epic_integration"
                     else {"publication_authority": self.github.publication_authority}
                     if self.github.publication_authority is not None

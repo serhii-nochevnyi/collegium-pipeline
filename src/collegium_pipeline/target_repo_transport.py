@@ -69,6 +69,11 @@ class Transport(ScriptTransport):
         if len(own) != 1 or own[0].get("kind") != "github_app":
             raise PolicyError("Repository target helper needs its project's GitHub App")
         self.approved_files_digest = digest(files)
+        if "aggregate_admission" in self.config:
+            version = code["current"].get("version")
+            if type(version) is not int or version < 1:
+                raise PolicyError("Aggregate target needs the actual helper code version")
+            self.approved_code_ref = "v" + str(version)
         return {"kind": "github_app", "credential_location": "native_egress_proxy"}
 
     def request(self, method, path, payload=None, *, idempotent_context=False):

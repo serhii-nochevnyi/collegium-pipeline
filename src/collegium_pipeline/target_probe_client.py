@@ -472,9 +472,7 @@ class Actions(target_client.Actions):
                 )
             raise PolicyError("Probe close eligibility changed before RPC; effect not started")
 
-    def reconcile_refusal(self):
-        from .integration_refusals import reconcile_requests
-
+    def write_requests(self):
         frames = [self.body["write"]]
         for event in self.journal.events(self.root):
             if event["kind"] != "epic_target_probe_retry":
@@ -492,10 +490,15 @@ class Actions(target_client.Actions):
             if frame["core"] != self.prepared["core"] or frame["purpose"] != "write":
                 raise PolicyError("Probe refusal changed its original close effect")
             frames.append(value["write"])
-        requests = [
+        return [
             {"method": self.METHOD, "path": self.path, "payload": {"proof": frame}}
             for frame in frames
         ]
+
+    def reconcile_refusal(self):
+        from .integration_refusals import reconcile_requests
+
+        requests = self.write_requests()
         keys = {contract.identity(request) for request in requests}
         if not any(
             e["kind"] == "broker_rpc_started" and e["data"]["key"] in keys

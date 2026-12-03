@@ -73,9 +73,7 @@ class Actions(target_probe_client.Actions):
             frame, auth = self.renewals[-1]["write"], self.renewals[-1]["authorization"]
         return target_repo_probe_witness.wire(self.original, frame, auth)
 
-    def reconcile_refusal(self):
-        from .integration_refusals import reconcile_requests
-
+    def write_requests(self):
         payloads = [
             target_repo_probe_witness.wire(
                 self.original, self.body["write"], self.body["owner_authority"]["write"]
@@ -85,7 +83,12 @@ class Actions(target_probe_client.Actions):
             target_repo_probe_witness.wire(self.original, r["write"], r["authorization"])
             for r in self.renewals
         )
-        requests = [{"method": self.METHOD, "path": self.path, "payload": p} for p in payloads]
+        return [{"method": self.METHOD, "path": self.path, "payload": p} for p in payloads]
+
+    def reconcile_refusal(self):
+        from .integration_refusals import reconcile_requests
+
+        requests = self.write_requests()
         keys = {contract.identity(request) for request in requests}
         if not any(
             e["kind"] == "broker_rpc_started" and e["data"]["key"] in keys
