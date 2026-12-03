@@ -11,6 +11,30 @@ from . import consumption, origin, writes
 from .ledger import Denied, digest
 
 
+def queued_receipts(transport, events, cutoff, requests):
+    """Normalize a genuine saved queue receipt; never invent a started event."""
+    queued = [
+        e
+        for e in events
+        if e["sequence"] > cutoff
+        and e["kind"] == "broker_rpc_queued"
+        and e["data"]["key"] in requests
+    ]
+    if len(queued) != 1 or queued[0]["data"].get("causal_receipt") is not True:
+        return []
+    queue = queued[0]
+    rid = transport.assigned_run(queue["data"]["item_id"], True)
+    native, _ = transport.http.request("GET", transport.path + "/runs/" + rid)
+    if (
+        native.get("id") != rid
+        or native.get("automation_id") != transport.binding["automation_id"]
+        or native.get("item_id") != queue["data"]["item_id"]
+        or (native.get("item") or {}).get("id") != queue["data"]["item_id"]
+    ):
+        return []
+    return [{**queue, "data": {**queue["data"], "remote_run": rid}, "native": native}]
+
+
 def verify(
     config,
     journal,

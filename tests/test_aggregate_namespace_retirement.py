@@ -17,9 +17,43 @@ from scripts.aggregate.ledger import Denied
 
 class NamespaceRetirementTests(unittest.TestCase):
     def test_namespace_refusal_recovers_purely_retires_once_and_closes(self):
+        self.scenario()
+
+    def test_queued_refusal_recovers_without_started_checkpoint_or_second_post(self):
+        self.scenario(queued=True)
+
+    def scenario(self, *, queued=False):
         f = integration_fx.IntegrationTests()
         self.addCleanup(f.doCleanups)
         original = namespace_fx.broker.handle
+        receipts = {}
+        if queued:
+            request_original = namespace_fx.Gateway.request
+
+            def queued_request(gateway, method, path, payload=None):
+                if method == "GET" and path == receipts.get("path", "") + "/runs?limit=100":
+                    if not receipts.get("interrupted"):
+                        receipts["interrupted"] = True
+                        raise RemoteError(
+                            "fixture interrupted after queue checkpoint", unknown_outcome=True
+                        )
+                    return {"runs": [{"id": receipts["run"], "item_id": receipts["item"]}]}, {}
+                response = request_original(gateway, method, path, payload)
+                if (
+                    method == "POST"
+                    and path.endswith("/run")
+                    and namespace_fx.broker.native.decode_request(payload["data"]).get("method")
+                    == "NS_ACTION"
+                ):
+                    rid = response[0]["run"]["id"]
+                    item = "itm_1796253264547000001_abcdefabcdef"
+                    row = gateway.rows[rid]
+                    row["item_id"], row["item"]["id"] = item, item
+                    receipts.update(path=path[:-4], run=rid, item=item)
+                    return {"run": None, "item": {"id": item}}, {}
+                return response
+
+            self.enterContext(patch.object(namespace_fx.Gateway, "request", queued_request))
 
         def refused(policy, request, *args, **kwargs):
             if request["method"] == "NS_ACTION":
@@ -27,7 +61,8 @@ class NamespaceRetirementTests(unittest.TestCase):
             return original(policy, request, *args, **kwargs)
 
         with patch.object(namespace_fx.broker, "handle", side_effect=refused):
-            with self.assertRaisesRegex(RemoteError, "Native GitHub HTTP 400"):
+            expected = "queue observation unavailable" if queued else "Native GitHub HTTP 400"
+            with self.assertRaisesRegex(RemoteError, expected):
                 f.scenario(bootstrap=True)
         journal, root, flow = f.case.journal, f.case.root, f.context.flow
         operation = [
@@ -36,6 +71,17 @@ class NamespaceRetirementTests(unittest.TestCase):
             if e["kind"] == "effect_attempt"
             and e["data"]["operation"].get("operation") == "epic_integration"
         ][-1]
+        if queued:
+            history = journal.events(root)
+            queue = [e for e in history if e["kind"] == "broker_rpc_queued"][-1]
+            self.assertTrue(queue["data"]["causal_receipt"])
+            self.assertEqual(queue["data"]["item_id"], receipts["item"])
+            self.assertFalse(
+                any(
+                    e["kind"] == "broker_rpc_started" and e["data"]["key"] == queue["data"]["key"]
+                    for e in history
+                )
+            )
         identity = writes.identity(root, operation)
         submit = writes.documents(flow, root)["write-submit:" + identity]
         before, effects = copy.deepcopy(journal.events(root)), len(f.case.f.gateway.effects)

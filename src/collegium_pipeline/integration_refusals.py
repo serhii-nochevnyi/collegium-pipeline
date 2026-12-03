@@ -85,7 +85,7 @@ def reconcile_requests(
         and e["kind"] == "broker_rpc_intent"
         and e["data"]["key"] in requests
     ]
-    starts = [
+    receipts = [
         e
         for e in events
         if e["sequence"] > cutoff
@@ -93,17 +93,24 @@ def reconcile_requests(
         and e["data"]["key"] in requests
         and e["data"].get("mutation") is True
     ]
+    if observation_only and not receipts and "aggregate_admission" in config:
+        from scripts.aggregate.broker_observation import queued_receipts
+
+        receipts = queued_receipts(transport, events, cutoff, requests)
     if (
         len(submissions) != 1
-        or len(starts) != 1
-        or submissions[0]["data"]["key"] != starts[0]["data"]["key"]
-        or submissions[0]["sequence"] >= starts[0]["sequence"]
+        or len(receipts) != 1
+        or submissions[0]["data"]["key"] != receipts[0]["data"]["key"]
+        or submissions[0]["sequence"] >= receipts[0]["sequence"]
     ):
         return None  # Another or unknown dispatch can never inherit an older refusal.
-    key = starts[0]["data"]["key"]
+    key = receipts[0]["data"]["key"]
     wire = encode_request(requests[key], compress=config.get("broker_compress_requests", False))
-    for rid in [starts[0]["data"]["remote_run"]]:
-        native, _ = transport.http.request("GET", transport.path + "/runs/" + rid)
+    for receipt in receipts:
+        rid = receipt["data"]["remote_run"]
+        native = receipt.get("native")
+        if native is None:
+            native, _ = transport.http.request("GET", transport.path + "/runs/" + rid)
         code_ref = native.get("code_ref", "")
         if (
             (observation_only and native.get("id") != rid)
