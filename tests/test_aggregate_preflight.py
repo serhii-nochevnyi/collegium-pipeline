@@ -1,8 +1,12 @@
 """GET-only real pin/registry validation and public admission-before-work ordering."""
 
+import contextlib
 import copy
+import io
 import json
+import tempfile
 import unittest
+from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
@@ -173,6 +177,65 @@ class AggregatePreflightTests(unittest.TestCase):
                 f.refresh()
                 with self.assertRaisesRegex(Denied, expected):
                     bindings.preflight(f.config, f.env, f.http)
+
+    def test_authority_policy_numeric_types_must_match_the_pinned_digest(self):
+        f = self.fixture()
+        f.authority["policy"] = copy.deepcopy(f.authority["policy"])
+        ceiling = f.authority["policy"]["ceilings"]["global"]
+        ceiling["tokens"] = float(ceiling["tokens"])
+        self.assertEqual(f.authority["policy"], f.config["aggregate_admission"]["policy"])
+        f.refresh()
+        with self.assertRaisesRegex(Denied, "aggregate_authority_settings_differ"):
+            bindings.preflight(f.config, f.env, f.http)
+
+    def test_public_epic_preflight_reads_registration_without_admitting_or_writing(self):
+        from collegium_pipeline.epic_cloud import dispatch
+
+        for registered in (True, False):
+            with self.subTest(registered=registered), tempfile.TemporaryDirectory() as directory:
+                f = self.fixture()
+                f.config.update(
+                    allowed_paths=["docs/**"],
+                    scheduling={"max_parallel": 2},
+                    execution_enabled=False,
+                    broker_enabled=False,
+                )
+                f.config["epic"]["jira"] = None
+                if not registered:
+                    f.authority["sources"] = []
+                    f.refresh()
+                state = Path(directory) / "state"
+                hooks = {"cloud_identity": Mock(), "save_receipt": Mock()}
+                with (
+                    patch("collegium_pipeline.epic_profile.verify_scopes", return_value={}),
+                    patch.object(controller, "configure") as initialize,
+                    contextlib.redirect_stdout(io.StringIO()) as output,
+                ):
+
+                    def run(f=f, state=state, hooks=hooks):
+                        return dispatch(
+                            {"action": "epic", "operation": "preflight", "profile": "epic-native"},
+                            state,
+                            f.config,
+                            f.env,
+                            f.http,
+                            hooks,
+                        )
+
+                    if registered:
+                        self.assertEqual(run(), 0)
+                        result = json.loads(output.getvalue().split("COLLEGIUM_EPIC_PREFLIGHT=")[1])
+                        self.assertTrue(result["aggregate_admission"]["ready"])
+                        self.assertFalse(result["aggregate_admission"]["native_grant"])
+                        self.assertFalse(result["agent_started"])
+                    else:
+                        with self.assertRaisesRegex(Denied, "source_not_uniquely_registered"):
+                            run()
+                    initialize.assert_not_called()
+                hooks["cloud_identity"].assert_not_called()
+                hooks["save_receipt"].assert_not_called()
+                self.assertFalse(state.exists())
+                self.assertTrue(all(method == "GET" for method, _ in f.calls))
 
     def test_public_paid_entries_check_registration_before_controller_initialization(self):
         for operation in (

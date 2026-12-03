@@ -161,7 +161,7 @@ def preflight(config, environ, http):
         not isinstance(authority, dict)
         or set(authority) != {"project_id", "policy", "sources"}
         or authority["project_id"] != binding["authority"]["project_id"]
-        or authority["policy"] != settings["policy"]
+        or digest(authority["policy"]) != digest(settings["policy"])
     ):
         raise Denied("aggregate_authority_settings_differ")
     source = origin.registered(authority["sources"], source_owner)

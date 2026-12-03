@@ -22,6 +22,7 @@ from .recovery import (
 from .store import Journal
 
 AGGREGATE_OPERATIONS = {
+    "preflight",
     "export-preview",
     "export-jira",
     "prepare",
