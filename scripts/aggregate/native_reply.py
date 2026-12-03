@@ -345,3 +345,94 @@ def terminal_ack_not_applied(
         subprocess.SubprocessError,
     ) as error:
         raise Denied("ack_terminal_evidence_unavailable") from error
+
+
+def current_permit(binding, policy, authority_project, http, request, receipt, observed_version):
+    """Current unresolved first SUBMIT permit, not a cached-response grant."""
+    from . import receipts
+
+    binding = bindings.checked(binding, policy, authority_project)
+    request = outbox.request_checked(request)
+    command = request["command"]
+    if command["operation"] not in {"submit_job", "submit_write"}:
+        raise Denied("consumption_requires_submit_permit")
+    if not isinstance(receipt, str) or type(observed_version) is not int or observed_version < 1:
+        raise Denied("consumption_original_observation_differ")
+    http = JsonHttp(http.origin, http.headers, timeout=3)
+    try:
+        owner, metadata, _, parts, _, snapshot, archive_sha = _capture(binding, policy, http)
+        if metadata["version"] < observed_version:
+            raise Denied("consumption_native_version_regressed")
+        if snapshot["authority_control"][0][2] != 0:
+            raise Denied("consumption_authority_stopped")
+        identity = (command["operation"], command["arguments"]["identity"])
+        if receipts.identities(snapshot).get(identity) != (request["root"], 2):
+            raise Denied("consumption_permit_not_unresolved")
+        registry = _json(parts["registry"])
+        if not isinstance(registry, list):
+            raise Denied("consumption_registry_schema")
+        exact = [
+            r
+            for r in registry
+            if r
+            == {
+                "root": request["root"],
+                "command": command,
+                "receipt": receipt,
+            }
+        ]
+        if len(exact) != 1:
+            raise Denied("consumption_original_permit_not_current")
+        body = _signed(
+            receipt.encode(),
+            {
+                "schema_version",
+                "request_digest",
+                "policy_digest",
+                "producer",
+                "checkpoint",
+                "result",
+                "requires_native_commit",
+            },
+        )
+        writer = custody.context_checked(body["producer"])
+        if (
+            body["schema_version"] != "aggregate-command/v1"
+            or body["request_digest"] != digest(command)
+            or body["policy_digest"] != digest(policy)
+            or body["requires_native_commit"] is not True
+            or any(writer[k] != owner[k] for k in ("project_id", "automation_id"))
+            or body["result"]
+            != {
+                "status": "prepared",
+                "value": {
+                    "status": 2,
+                    "may_submit": True,
+                    "must_reconcile": False,
+                },
+            }
+        ):
+            raise Denied("consumption_not_original_first_permit")
+        if native_state.committed(http, owner) != metadata:
+            raise Denied("consumption_native_state_changed")
+        return {
+            "root": request["root"],
+            "kind": identity[0],
+            "identity": identity[1],
+            "receipt_digest": state_file.sha(receipt.encode()),
+            "native": metadata,
+            "archive_sha256": archive_sha,
+            "native_grant": False,
+        }
+    except Denied:
+        raise
+    except (
+        RuntimeError,
+        OSError,
+        ValueError,
+        KeyError,
+        TypeError,
+        tarfile.TarError,
+        subprocess.SubprocessError,
+    ) as error:
+        raise Denied("consumption_current_permit_unavailable") from error

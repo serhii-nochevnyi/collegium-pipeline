@@ -1,0 +1,359 @@
+"""lap_mcp: a standard-library MCP client for scripts run by the LAP platform.
+
+Speaks MCP 2025-06-18 over streamable HTTP to ``$LAP_API_URL/<name>/mcp``.
+
+The key: in an automation's attempt, the attempt's (``LAP_ATTEMPT_KEY``); outside one, ``LAP_API_KEY``. In an agent's
+sandbox that is the session's key: the platform puts ``LAP_API_URL`` and ``LAP_API_KEY`` there (on Aranarium from
+v0.86.0), so ``PYTHONPATH=.lap python3 main.py`` calls the agent's own connections, with its access and filters.
+Outside an attempt the tool calls are real, and the run API's helpers (``run``) only print what they would do.
+"""
+from __future__ import annotations
+
+import http.client
+import json
+import keyword
+import os
+import re
+import sys
+import urllib.parse
+from typing import Any, Dict, List, Optional
+
+__all__ = ["connection", "McpError", "HttpError", "ToolError", "in_attempt", "ident", "run", "PROTOCOL_VERSION"]
+
+PROTOCOL_VERSION = "2025-06-18"
+CALL_TIMEOUT = 120.0
+SHORT_TIMEOUT = 30.0
+_WARNING = "lap_mcp: not inside an automation attempt - tool calls are real: a tool that writes, writes."
+
+
+class McpError(Exception):
+    """Any failure of the MCP exchange."""
+
+
+class HttpError(McpError):
+    """A non-2xx HTTP answer."""
+
+    def __init__(self, status: int, body: str) -> None:
+        super().__init__("HTTP %d: %s" % (status, body[:200]))
+        self.status = status
+        self.body = body[:2000]
+
+
+class ToolError(McpError):
+    """A tool failed (isError result) or the server answered with a JSON-RPC error."""
+
+    def __init__(self, message: str, code: Optional[int] = None, data: Any = None, result: Any = None) -> None:
+        super().__init__(message)
+        self.code = code
+        self.data = data
+        self.result = result
+
+
+def in_attempt() -> bool:
+    return bool(os.environ.get("LAP_ATTEMPT_ID"))
+
+
+def ident(name: str) -> str:
+    out = re.sub(r"[^A-Za-z0-9_]", "_", name)
+    if not out or out[0].isdigit():
+        out = "_" + out
+    if keyword.iskeyword(out):
+        out += "_"
+    return out
+
+
+def _call_timeout() -> float:
+    raw = os.environ.get("LAP_MCP_TIMEOUT")
+    if raw:
+        try:
+            return float(raw)
+        except ValueError:
+            raise McpError("LAP_MCP_TIMEOUT must be a number of seconds, got %r" % raw)
+    return CALL_TIMEOUT
+
+
+_warned = False
+_connections: Dict[str, "Connection"] = {}
+
+
+def connection(name: str) -> "Connection":
+    """The connection to the MCP server ``name`` (one per name per process)."""
+    conn = _connections.get(name)
+    if conn is None:
+        conn = _connections[name] = Connection(name)
+    return conn
+
+
+class Connection:
+    def __init__(self, name: str) -> None:
+        self.name = name
+        self._session: Optional[str] = None
+        self._next_id = 0
+        self._initialized = False
+
+    # -- public API -------------------------------------------------------------------------
+
+    def call(self, tool: str, /, **arguments: Any) -> Any:
+        result = self._request("tools/call", {"name": tool, "arguments": arguments}, _call_timeout())
+        if not isinstance(result, dict):
+            raise McpError("tools/call returned %r instead of an object" % (result,))
+        if result.get("isError"):
+            blocks = result.get("content") or []
+            text = "\n".join(b.get("text", "") for b in blocks if isinstance(b, dict) and b.get("type") == "text")
+            raise ToolError(text or "tool %r failed" % tool, result=result)
+        if result.get("structuredContent") is not None:
+            return result["structuredContent"]
+        return result.get("content", [])
+
+    def tools(self) -> List[Dict[str, Any]]:
+        out: List[Dict[str, Any]] = []
+        cursor: Optional[str] = None
+        while True:
+            result = self._request("tools/list", {"cursor": cursor} if cursor else {}, SHORT_TIMEOUT)
+            out.extend(result.get("tools", []))
+            cursor = result.get("nextCursor")
+            if not cursor:
+                return out
+
+    def close(self) -> None:
+        if self._session is None:
+            return
+        try:
+            resp = self._http("DELETE", None, SHORT_TIMEOUT)
+            resp.read()
+            resp.close()
+            resp._lap_conn.close()  # type: ignore[attr-defined]
+        except Exception:
+            pass
+        self._session = None
+        self._initialized = False
+
+    # -- session ----------------------------------------------------------------------------
+
+    def _ensure(self) -> None:
+        global _warned
+        if not _warned and not in_attempt():
+            _warned = True
+            print(_WARNING, file=sys.stderr)
+        if self._initialized:
+            return
+        self._session = None
+        init = self._post_rpc(
+            "initialize",
+            {"protocolVersion": PROTOCOL_VERSION, "capabilities": {}, "clientInfo": {"name": "lap_mcp", "version": "1"}},
+            SHORT_TIMEOUT,
+        )
+        if "error" in init:
+            raise _rpc_error(init["error"])
+        self._initialized = True
+        self._post({"jsonrpc": "2.0", "method": "notifications/initialized"}, None, SHORT_TIMEOUT)
+
+    def _request(self, method: str, params: Dict[str, Any], timeout: float) -> Any:
+        self._ensure()
+        try:
+            msg = self._post_rpc(method, params, timeout)
+        except HttpError as e:
+            if e.status != 404 or self._session is None:
+                raise
+            self._initialized = False  # the session expired: start over once
+            self._ensure()
+            msg = self._post_rpc(method, params, timeout)
+        if "error" in msg:
+            raise _rpc_error(msg["error"])
+        return msg.get("result")
+
+    # -- transport --------------------------------------------------------------------------
+
+    def _endpoint(self) -> Any:
+        base = os.environ.get("LAP_API_URL", "").strip().rstrip("/")
+        key = os.environ.get("LAP_ATTEMPT_KEY") or os.environ.get("LAP_API_KEY")
+        if not base or not key:
+            raise McpError(
+                "lap_mcp needs LAP_API_URL and a key: LAP_ATTEMPT_KEY in an attempt, LAP_API_KEY outside one "
+                "(an agent's sandbox has both LAP_API_URL and LAP_API_KEY)"
+            )
+        url = urllib.parse.urlsplit("%s/%s/mcp" % (base, urllib.parse.quote(self.name, safe="")))
+        if url.scheme not in ("http", "https") or not url.hostname:
+            raise McpError("LAP_API_URL must be an http(s) URL, got %r" % base)
+        return url, key
+
+    def _http(self, verb: str, body: Optional[bytes], timeout: float) -> http.client.HTTPResponse:
+        url, key = self._endpoint()
+        cls = http.client.HTTPSConnection if url.scheme == "https" else http.client.HTTPConnection
+        headers = {"Authorization": "Bearer " + key}
+        if verb == "POST":
+            headers["Accept"] = "application/json, text/event-stream"
+            headers["Content-Type"] = "application/json"
+        if self._session:
+            headers["Mcp-Session-Id"] = self._session
+            headers["MCP-Protocol-Version"] = PROTOCOL_VERSION
+        conn = cls(url.hostname, url.port, timeout=timeout)
+        try:
+            conn.request(verb, url.path, body=body, headers=headers)
+            resp = conn.getresponse()
+        except OSError as e:
+            conn.close()
+            raise McpError("cannot reach %s: %s" % (url.netloc, e))
+        resp._lap_conn = conn  # type: ignore[attr-defined]  # closed with the response
+        return resp
+
+    def _post(self, payload: Dict[str, Any], want_id: Optional[int], timeout: float) -> Optional[Dict[str, Any]]:
+        resp = self._http("POST", json.dumps(payload).encode(), timeout)
+        try:
+            if resp.status >= 300:
+                raise HttpError(resp.status, resp.read().decode("utf-8", "replace"))
+            sid = resp.getheader("Mcp-Session-Id")
+            if sid and payload.get("method") == "initialize":
+                self._session = sid
+            if want_id is None:
+                resp.read()
+                return None
+            ctype = (resp.getheader("Content-Type") or "").split(";")[0].strip().lower()
+            try:
+                if ctype == "text/event-stream":
+                    return self._read_stream(resp, want_id, timeout)
+                msg = json.loads(resp.read().decode("utf-8"))
+            except (OSError, ValueError, http.client.HTTPException) as e:
+                raise McpError("bad answer from server %r: %s" % (self.name, e))
+            if not isinstance(msg, dict) or msg.get("id") != want_id:
+                raise McpError("the answer does not carry request id %d" % want_id)
+            return msg
+        finally:
+            resp.close()
+            resp._lap_conn.close()  # type: ignore[attr-defined]
+
+    def _post_rpc(self, method: str, params: Dict[str, Any], timeout: float) -> Dict[str, Any]:
+        self._next_id += 1
+        msg = self._post({"jsonrpc": "2.0", "id": self._next_id, "method": method, "params": params}, self._next_id, timeout)
+        assert msg is not None
+        return msg
+
+    def _read_stream(self, resp: http.client.HTTPResponse, want_id: int, timeout: float) -> Dict[str, Any]:
+        data: List[str] = []
+        try:
+            while True:
+                line = resp.readline()
+                if not line:
+                    raise McpError("the stream ended without the response to request %d" % want_id)
+                text = line.decode("utf-8", "replace").rstrip("\r\n")
+                if text:
+                    if text.startswith(":"):
+                        continue
+                    field, _, value = text.partition(":")
+                    if field == "data":
+                        data.append(value[1:] if value.startswith(" ") else value)
+                    continue
+                if not data:
+                    continue
+                raw, data = "\n".join(data), []
+                try:
+                    msg = json.loads(raw)
+                except ValueError:
+                    continue
+                if not isinstance(msg, dict):
+                    continue
+                if "method" in msg and "id" in msg:
+                    self._refuse(msg["id"], timeout)
+                elif "method" not in msg and msg.get("id") == want_id:
+                    return msg
+        except (OSError, http.client.HTTPException) as e:
+            raise McpError("the stream broke: %s" % e)
+
+    def _refuse(self, req_id: Any, timeout: float) -> None:
+        """Answer a server request on the stream: this client offers no capabilities."""
+        reply = {"jsonrpc": "2.0", "id": req_id, "error": {"code": -32601, "message": "Method not found"}}
+        try:
+            self._post(reply, None, timeout)
+        except Exception:
+            pass
+
+
+def _rpc_error(err: Any) -> ToolError:
+    if not isinstance(err, dict):
+        return ToolError(str(err))
+    return ToolError(str(err.get("message", "JSON-RPC error")), code=err.get("code"), data=err.get("data"))
+
+
+class _Run:
+    """The run API of an automation (``/api/automation-runs/self/*``), with the attempt's key.
+
+    Outside an attempt (no ``LAP_ATTEMPT_ID``) nothing is sent: each call prints on stderr what it would do and returns the
+    least a script needs to go on (an id, a status). ``start_session`` is refused there: an agent's answer cannot be stood in for.
+    """
+
+    def _send(self, verb: str, path: str, body: Optional[Dict[str, Any]], dry: Any) -> Any:
+        if not in_attempt():
+            print("lap_mcp.run (not in an attempt, nothing sent): %s %s %s" % (verb, path, json.dumps(body)), file=sys.stderr)
+            return dry
+        base = os.environ.get("LAP_API_URL", "").strip().rstrip("/")
+        key = os.environ.get("LAP_ATTEMPT_KEY")
+        url = urllib.parse.urlsplit(base + "/api/automation-runs/self/" + path)
+        if not base or not key or url.scheme not in ("http", "https") or not url.hostname:
+            raise McpError("lap_mcp.run needs LAP_API_URL and LAP_ATTEMPT_KEY")
+        cls = http.client.HTTPSConnection if url.scheme == "https" else http.client.HTTPConnection
+        conn = cls(url.hostname, url.port, timeout=SHORT_TIMEOUT)
+        headers = {"Authorization": "Bearer " + key, "Accept": "application/json"}
+        data = None
+        if body is not None:
+            data = json.dumps(body).encode()
+            headers["Content-Type"] = "application/json"
+        try:
+            conn.request(verb, url.path, body=data, headers=headers)
+            resp = conn.getresponse()
+            text = resp.read().decode("utf-8", "replace")
+        except OSError as e:
+            raise McpError("cannot reach %s: %s" % (url.netloc, e))
+        finally:
+            conn.close()
+        if resp.status >= 300:
+            raise HttpError(resp.status, text)
+        return json.loads(text) if text else {}
+
+    def room_post(self, text: str, to: Optional[str] = None) -> Any:
+        to = to or "room"
+        return self._send("POST", "room/messages", {"to": to, "text": text}, {"message_id": "dry-run", "to": to})
+
+    def wait(self, seconds: Optional[float] = None, at: Optional[str] = None) -> Any:
+        if (seconds is None) == (at is None):
+            raise McpError("run.wait takes seconds or at, one of them")
+        body: Dict[str, Any] = {"kind": "time"}
+        body["in_seconds" if seconds is not None else "at"] = seconds if seconds is not None else at
+        return self._send("POST", "waits", body, {"wait_id": "dry-run"})
+
+    def approval(self, title: str, body: Optional[str] = None) -> Any:
+        payload: Dict[str, Any] = {"title": title}
+        if body is not None:
+            payload["body"] = body
+        return self._send("POST", "approvals", payload, {"approval_id": "dry-run", "status": "pending"})
+
+    def step(self, name: str, status: Optional[str] = None, note: Optional[str] = None) -> Any:
+        payload = {"name": name}
+        if status is not None:
+            payload["status"] = status
+        if note is not None:
+            payload["note"] = note
+        return self._send("POST", "steps", payload, {"name": name})
+
+    def start_session(self, agent: str, message: str, name: Optional[str] = None, result_schema: Any = None) -> Any:
+        if not in_attempt():
+            raise McpError("run.start_session needs an attempt: an agent's answer cannot be stood in for in a test")
+        payload: Dict[str, Any] = {"agent": agent, "message": message}
+        if name is not None:
+            payload["name"] = name
+        if result_schema is not None:
+            payload["result_schema"] = result_schema
+        return self._send("POST", "sessions", payload, None)
+
+    def session(self, session_id: str) -> Any:
+        path = "sessions/" + urllib.parse.quote(session_id, safe="")
+        return self._send("GET", path, None, {"session_id": session_id, "status": "dry-run"})
+
+    def message(self, session_id: str, text: str, result_schema: Any = None) -> Any:
+        payload: Dict[str, Any] = {"message": text}
+        if result_schema is not None:
+            payload["result_schema"] = result_schema
+        path = "sessions/%s/messages" % urllib.parse.quote(session_id, safe="")
+        return self._send("POST", path, payload, {"session_id": session_id, "turn": None})
+
+
+run = _Run()

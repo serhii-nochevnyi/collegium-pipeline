@@ -1,8 +1,10 @@
 """Closed standalone files stay separate from the near-full controller runtime."""
 
 import json
+import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 import test_provider_events
 
@@ -11,6 +13,43 @@ from collegium_pipeline.provider_package import MODULES, add_to_bundle, files
 
 
 class ProviderPackageTests(unittest.TestCase):
+    def test_controller_changes_retain_exact_receipt_bound_component_sources(self):
+        compiled = files(self.root, self.policy, self.binding)
+        resources = self.resources()
+        changed = {prefix: dict(code) for prefix, code in compiled.items()}
+        for prefix, code in changed.items():
+            code[prefix + "/collegium_pipeline/domain.py"] += "\n# New controller type\n"
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            for code in compiled.values():
+                for path, text in code.items():
+                    target = root / ".github/lap/collegium-pipeline-dev" / path
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    target.write_text(text)
+            written = {}
+            with patch("collegium_pipeline.provider_package.files", return_value=changed):
+                add_to_bundle(
+                    root,
+                    self.policy,
+                    resources,
+                    {"automations": []},
+                    {},
+                    lambda path, text: written.update({path: text}),
+                )
+                self.assertEqual(
+                    written, {p: t for code in compiled.values() for p, t in code.items()}
+                )
+                changed["provider-events"]["provider-events/policy.json"] = "{}"
+                with self.assertRaises(PolicyError):
+                    add_to_bundle(
+                        root,
+                        self.policy,
+                        resources,
+                        {"automations": []},
+                        {},
+                        lambda *_: self.fail("Changed policy must not emit retained files"),
+                    )
+
     def setUp(self):
         fixture = test_provider_events.ProviderEventsTests()
         fixture.setUp()

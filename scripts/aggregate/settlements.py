@@ -75,9 +75,9 @@ def job_dispatch(connection, job, before):
     return rows, data, binding
 
 
-def paid_usage(connection, command, root, before, source, http):
-    arguments = command["arguments"]
-    rows, request, binding = job_dispatch(connection, arguments["job"], before)
+def read_paid_usage(connection, root, job, before, source, http):
+    """Derive exact native tokens; neither task input nor a cached total is usage."""
+    rows, request, binding = job_dispatch(connection, job, before)
     launch = single([r for r in rows if r["kind"] == "launched"], "settlement_launch_ambiguous")
     value = launch["data"]
     if launch["sequence"] >= before or value.get("intent") != request["intent"]:
@@ -144,15 +144,13 @@ def paid_usage(connection, command, root, before, source, http):
         "settlement_terminal_usage_missing",
     )
     actual = tokens(idle.get("usage"))
-    if actual != arguments["tokens"]:
-        raise Denied("settlement_usage_claim_differ")
     again, _ = http.request("GET", path + "/turns/" + turn_id)
     if again != turn:
         raise Denied("settlement_turn_changed")
     return {
         "kind": "native_turn_usage",
         "root": root,
-        "job": arguments["job"],
+        "job": job,
         "session_id": session_id,
         "turn_id": turn_id,
         "execution_id": execution,
@@ -162,7 +160,14 @@ def paid_usage(connection, command, root, before, source, http):
     }
 
 
-def absent_job(connection, command, before):
+def paid_usage(connection, command, root, before, source, http):
+    proof = read_paid_usage(connection, root, command["arguments"]["job"], before, source, http)
+    if proof["tokens"] != command["arguments"]["tokens"]:
+        raise Denied("settlement_usage_claim_differ")
+    return proof
+
+
+def absent_job(connection, command, before, *, permanent_guard=False):
     job = command["arguments"]["job"]
     rows, request, _ = job_dispatch(connection, job, before)
     if any(r["kind"] == "launched" for r in rows):
@@ -182,10 +187,11 @@ def absent_job(connection, command, before):
         if r["kind"] in {"effect_attempt", "effect_not_started"}
         and r["data"].get("operation") == operation
     ]
+    prefix = [r for r in barriers if r["sequence"] < before]
     if (
-        not barriers
+        not prefix
         or barriers[-1]["kind"] != "effect_not_started"
-        or barriers[-1]["sequence"] >= before
+        or len(prefix) % 2
         or len(barriers) % 2
         or any(
             row["kind"] != ("effect_attempt" if n % 2 == 0 else "effect_not_started")
@@ -193,12 +199,20 @@ def absent_job(connection, command, before):
         )
     ):
         raise Denied("settlement_positive_absence_missing")
-    return {
+    proof = {
         "kind": "source_before_effect_refusal",
         "job": job,
         "operation_digest": digest(operation),
-        "sequence": barriers[-1]["sequence"],
+        "sequence": prefix[-1]["sequence"],
     }
+    from . import job_abandonment
+
+    proof = job_abandonment.checked(connection, command, request, proof, before)
+    if barriers[-1]["sequence"] >= before and not (
+        permanent_guard and proof["kind"] == "source_job_permanent_absence"
+    ):
+        raise Denied("settlement_positive_absence_missing")
+    return proof
 
 
 def write(connection, command, root, before):
@@ -284,7 +298,11 @@ def checked(connection, command, root, before, source, http):
     if operation == "usage":
         return paid_usage(connection, command, root, before, source, http)
     if operation == "absent_job":
-        return absent_job(connection, command, before)
+        contract = source.get("job_abandonment_guard") == {
+            "schema_version": "aggregate-job-abandonment/v1",
+            "approved_digest": source.get("approved_digest"),
+        }
+        return absent_job(connection, command, before, permanent_guard=contract)
     if operation == "settle_write":
         return write(connection, command, root, before)
     return None

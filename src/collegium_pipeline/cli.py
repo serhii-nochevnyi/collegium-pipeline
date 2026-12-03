@@ -70,6 +70,10 @@ def main(argv=None, *, recovery=None):
             )
         else:
             config = load_config(args.config)
+            if "aggregate_admission" in config and args.command not in {"status", "doctor"}:
+                raise ValueError(
+                    "Aggregate execution requires the verified native controller entry"
+                )
             if args.command == "reconfigure-validation":
                 from .delivery import Delivery, serial_lock
 

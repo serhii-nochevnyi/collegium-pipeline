@@ -10,6 +10,10 @@ class PolicyError(ValueError):
     pass
 
 
+class AdmissionHeld(PolicyError):
+    """The same durable admission must advance before a workflow effect."""
+
+
 def digest(value: object) -> str:
     return sha256(json.dumps(value, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
 

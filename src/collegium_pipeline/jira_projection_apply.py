@@ -81,6 +81,19 @@ def pending(journal, root=None):
 def not_started(journal, operation):
     # The apply adapter records an attempt before checkpoint/transport, including
     # when used without a native hook. A durable intent alone cannot have sent.
+    metered = [
+        e["data"]
+        for e in journal.events(operation["run_id"])
+        if e["kind"] == "jira_projection_metered" and e["data"].get("operation") == operation
+    ]
+    if metered:
+        if len(metered) != 1:
+            raise PolicyError("Ambiguous metered Jira projection")
+        key = "jira:projection:" + operation["key"]
+        return not any(
+            e["kind"] == "broker_intent" and e["data"].get("key") == key
+            for e in journal.events(operation["run_id"])
+        )
     attempted = any(
         e["kind"] == "effect_attempt" and e["data"]["operation"] == operation
         for e in journal.events(operation["run_id"])
@@ -114,8 +127,19 @@ def operation_checked(journal, operation):
     return task, plan
 
 
-def reconcile(journal, operation, connection=None):
+def reconcile(journal, operation, connection=None, *, config=None):
     """Only GET metadata. An at-target observation does not attribute causality."""
+    metered = [
+        e
+        for e in journal.events(operation["run_id"])
+        if e["kind"] == "jira_projection_metered" and e["data"].get("operation") == operation
+    ]
+    if metered:
+        from scripts.aggregate.jira_projection import reconcile as metered_reconcile
+
+        if config is None:
+            config = getattr(getattr(journal, "aggregate_native_controller", None), "config", None)
+        return metered_reconcile(config, journal, operation, connection=connection)
     task, plan = operation_checked(journal, operation)
     if connection is None:
         from lap_mcp import connection as connect
@@ -225,14 +249,13 @@ def terminal_target(journal, run, config, http=None, github=None):
     return True
 
 
-def apply(journal, run, policy, write_policy, requested_digest, connection, *, verify_target=None):
+def prepare(
+    journal, run, policy, write_policy, requested_digest, connection, *, verify_target=None
+):
+    """Fresh read-only validation shared by legacy and metered transition writers."""
     root = run["run_id"]
-    if not isinstance(requested_digest, str) or not re.fullmatch(r"[a-f0-9]{64}", requested_digest):
-        raise PolicyError("Apply needs the exact projection preview digest")
     task = Task(**json.loads(journal.get(root)["task"]))
     known = [op for op in intents(journal, root) if digest(op["plan"]) == requested_digest]
-    if known and not not_started(journal, known[-1]):
-        return reconcile(journal, known[-1], connection)
     permission = write_policy_checked(write_policy)
     if not permission["enabled"] or task.source_id not in permission["issue_ids"]:
         raise PolicyError("Jira projection writes are disabled for this issue")
@@ -254,12 +277,7 @@ def apply(journal, run, policy, write_policy, requested_digest, connection, *, v
         raise PolicyError("Jira acceptance changed; replan before projection")
     plan = preview(task, run, policy, issue)
     if plan["status"] == "already_at_target" and digest(plan) == requested_digest:
-        return {
-            "kind": "jira_projection",
-            "status": "already_at_target",
-            "plan_digest": requested_digest,
-            "transition_dispatch_attempted": False,
-        }
+        return plan
     if plan["status"] != "ready" or digest(plan) != requested_digest:
         raise PolicyError("Jira projection plan changed or is not ready")
     transition = next(t for t in issue["transitions"] if t.get("id") == plan["transition"]["id"])
@@ -275,6 +293,46 @@ def apply(journal, run, policy, write_policy, requested_digest, connection, *, v
             or digest(preview(task, run, policy, current)) != requested_digest
         ):
             raise PolicyError("Jira changed during delivery-target verification")
+    return plan
+
+
+def apply(journal, run, policy, write_policy, requested_digest, connection, *, verify_target=None):
+    root = run["run_id"]
+    if not isinstance(requested_digest, str) or not re.fullmatch(r"[a-f0-9]{64}", requested_digest):
+        raise PolicyError("Apply needs the exact projection preview digest")
+    task = Task(**json.loads(journal.get(root)["task"]))
+    aggregate = getattr(journal, "aggregate_native_controller", None)
+    if aggregate is not None:
+        from scripts.aggregate.jira_projection import apply as metered_apply
+
+        return metered_apply(
+            aggregate,
+            run,
+            policy,
+            write_policy,
+            requested_digest,
+            connection,
+            verify_target=verify_target,
+        )
+    known = [op for op in intents(journal, root) if digest(op["plan"]) == requested_digest]
+    if known and not not_started(journal, known[-1]):
+        return reconcile(journal, known[-1], connection)
+    plan = prepare(
+        journal,
+        run,
+        policy,
+        write_policy,
+        requested_digest,
+        connection,
+        verify_target=verify_target,
+    )
+    if plan["status"] == "already_at_target":
+        return {
+            "kind": "jira_projection",
+            "status": "already_at_target",
+            "plan_digest": requested_digest,
+            "transition_dispatch_attempted": False,
+        }
     operation = {
         "kind": "jira_projection",
         "run_id": root,

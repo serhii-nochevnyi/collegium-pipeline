@@ -7,12 +7,13 @@ from pathlib import Path
 from collegium_pipeline.config import load_config
 from collegium_pipeline.credentials import local_platform
 from collegium_pipeline.domain import PolicyError
-from collegium_pipeline.native_broker import binding_digest
+from collegium_pipeline.helper_source import publication_helper
+from collegium_pipeline.native_broker import binding_digest, broker_scope
 
 
 def manifest(config, *, version=1):
     root = Path(__file__).resolve().parents[1]
-    scope = {k: config[k] for k in ("repository", "base_branch", "allowed_paths")}
+    scope = broker_scope(config)
     return {
         "name": f"pipeline-native-broker-{config['repository_id']}-v{version}",
         "project_id": config["project_id"],
@@ -23,7 +24,7 @@ def manifest(config, *, version=1):
         "command": "python3 native_github_broker.py",
         "code": {
             "files": {
-                "native_github_broker.py": (root / "scripts/native_github_broker.py").read_text(),
+                "native_github_broker.py": publication_helper(root, config),
                 "broker_scope.json": json.dumps(scope, sort_keys=True),
             }
         },
@@ -86,7 +87,7 @@ def main():
         raise PolicyError("Pinned native broker changed; refusing automatic repin")
     config.update(
         broker_transport="collegium_script",
-        repair_pr_mode="keep_ready",
+        repair_pr_mode=config.get("repair_pr_mode", "keep_ready"),
         native_broker={"automation_id": row["id"], "approved_digest": pin},
     )
     path.write_text(json.dumps(config, indent=2) + "\n")

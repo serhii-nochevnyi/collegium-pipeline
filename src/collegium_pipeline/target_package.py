@@ -5,13 +5,18 @@ import re
 
 from . import target_revision as target
 from .domain import PolicyError
+from .helper_source import retained_helper
 from .native_broker import binding_digest
 
 
 def files(source, policy, *, probe_policy=None):
     target.policy_checked(policy)
     result = {
-        name: (source / "scripts" / name).read_text()
+        name: (
+            retained_helper(source)
+            if name == "native_github_broker.py"
+            else (source / "scripts" / name).read_text()
+        )
         for name in (
             "epic_target_entry.py",
             "epic_target_broker.py",

@@ -50,6 +50,7 @@ FIELDS = {
     "service_test",
     "repair_validation_commands",
     "broker_reads",
+    "reuse_worker_sessions",
     "broker_allow_paused_triggers",
     "broker_compress_requests",
     "scheduling",
@@ -60,6 +61,7 @@ FIELDS = {
     "epic_execution",
     "investigation",
     "candidate_export",
+    "aggregate_admission",
 }
 
 
@@ -74,6 +76,10 @@ def load_config(path: str | Path) -> dict:
         raise PolicyError("PR description must be bounded nonempty text")
     if not isinstance(config, dict) or set(config) - FIELDS:
         raise PolicyError("Unknown pilot configuration fields")
+    if "aggregate_admission" in config:
+        from scripts.aggregate.controller import settings_checked
+
+        settings_checked(config)
     if "candidate_export" in config:
         if type(config["candidate_export"]) is not bool:
             raise PolicyError("Candidate export must be an explicit boolean")
@@ -236,6 +242,12 @@ def load_config(path: str | Path) -> dict:
         raise PolicyError("Unknown broker transport")
     if config.get("broker_reads", "native_script") not in {"native_script", "local_gh"}:
         raise PolicyError("Unknown broker read transport")
+    if type(config.get("reuse_worker_sessions", False)) is not bool:
+        raise PolicyError("reuse_worker_sessions must be boolean")
+    if config.get("reuse_worker_sessions") and (
+        "aggregate_admission" not in config or transport != "collegium_script"
+    ):
+        raise PolicyError("Session reuse requires the metered native worker route")
     if type(config.get("broker_allow_paused_triggers", False)) is not bool:
         raise PolicyError("broker_allow_paused_triggers must be boolean")
     if type(config.get("broker_compress_requests", False)) is not bool:
@@ -255,10 +267,8 @@ def load_config(path: str | Path) -> dict:
             or len(binding["approved_digest"]) != 64
         ):
             raise PolicyError("A pinned native broker binding is required")
-        if config.get("repair_pr_mode") != "keep_ready":
-            raise PolicyError(
-                "Native egress requires keep_ready; GraphQL draft transitions are unavailable"
-            )
+        if config.get("repair_pr_mode") not in {"keep_ready", "draft"}:
+            raise PolicyError("Native egress requires an explicit repair PR mode")
     if "recovery_store" in config:
         binding = config["recovery_store"]
         if (

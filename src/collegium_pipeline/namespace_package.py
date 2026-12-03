@@ -6,6 +6,7 @@ import re
 from .credentials import DEV_SERVER
 from .domain import PolicyError, digest
 from .epic_templates import config_origin_checked
+from .helper_source import retained_helper
 from .namespace_client import namespace_policy
 from .native_broker import binding_digest
 
@@ -16,7 +17,11 @@ def files(source, config, role):
         raise PolicyError("Namespace helper activation currently requires DEV")
     policy = namespace_policy(config, role)
     values = {
-        name: (source / "scripts" / name).read_text()
+        name: (
+            retained_helper(source)
+            if name == "native_github_broker.py"
+            else (source / "scripts" / name).read_text()
+        )
         for name in (
             "native_github_broker.py",
             "epic_integration_broker.py",

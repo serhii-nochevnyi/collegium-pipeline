@@ -83,6 +83,7 @@ class SessionContinuations:
         if row and (row["root"] != root or row["request"] != encoded):
             raise PolicyError("Continuation intent changed; do not reuse its identity")
         if row and row["turn_id"]:
+            journal.checkpoint({"kind": "tick", "run_id": root})
             return {"session_id": session_id, "turn_id": row["turn_id"], "replayed": True}
         session = self.scope(session_id)
         prior, _ = self.http.request(
@@ -127,7 +128,14 @@ class SessionContinuations:
             phase = "effort"
         else:
             phase = row["phase"]
+        operation = {
+            "kind": "session_continue",
+            "run_id": root,
+            "operation_id": operation_id,
+            "request_digest": digest(request),
+        }
         if phase == "effort":
+            journal.checkpoint({**operation, "phase": "session_update"})
             changed, _ = self.http.request(
                 "PATCH", "/session/" + quote(session_id, safe=""), {"effort": effort}
             )
@@ -139,6 +147,7 @@ class SessionContinuations:
                 )
         # An uncertain response repeats only the original, documented idempotency key
         # in the same session. It never creates a session or reapplies a later effort.
+        journal.checkpoint({**operation, "phase": "prompt"})
         started, _ = self.http.request(
             "POST",
             "/session/" + quote(session_id, safe="") + "/prompt_async",
@@ -167,6 +176,7 @@ class SessionContinuations:
                     "effort": effort,
                 },
             )
+        journal.checkpoint({"kind": "tick", "run_id": root})
         return {"session_id": session_id, "turn_id": turn, "replayed": False}
 
 

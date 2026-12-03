@@ -6,6 +6,7 @@ import json
 import unittest
 import zlib
 from pathlib import Path
+from unittest.mock import Mock, patch
 
 spec = importlib.util.spec_from_file_location(
     "native_broker", Path(__file__).resolve().parents[1] / "scripts/native_github_broker.py"
@@ -17,6 +18,65 @@ SCOPE = {"repository": "owner/repo", "base_branch": "main", "allowed_paths": ["t
 
 
 class NativeBrokerScopeTests(unittest.TestCase):
+    def test_scoped_pr_mode_changes_use_fixed_graphql_and_effect_fence(self):
+        scope = {**SCOPE, "pr_mode_changes": True}
+        for draft in (True, False):
+            with self.subTest(draft=draft):
+                payload = {
+                    "pullRequestId": "PR_owned",
+                    "number": 12,
+                    "branchName": BRANCH,
+                    "expectedHeadOid": "a" * 40,
+                    "draft": draft,
+                }
+                pr = {
+                    "number": 12,
+                    "node_id": "PR_owned",
+                    "state": "open",
+                    "body": "<!-- collegium-run:" + BRANCH.split("/")[1] + " -->",
+                    "head": {
+                        "ref": BRANCH,
+                        "sha": "a" * 40,
+                        "repo": {"full_name": "owner/repo"},
+                    },
+                    "base": {"ref": "main", "repo": {"full_name": "owner/repo"}},
+                }
+                name = "convertPullRequestToDraft" if draft else "markPullRequestReadyForReview"
+                fence = Mock()
+
+                def http(method, path, data=None, *, fence=fence, pr=pr, name=name, draft=draft):
+                    if method == "GET":
+                        fence.assert_not_called()
+                        self.assertEqual(path, "/repos/owner/repo/pulls/12")
+                        return 200, pr
+                    fence.assert_called_once_with()
+                    self.assertEqual(path, "/graphql")
+                    self.assertIn(name + "(input:$input)", data["query"])
+                    self.assertEqual(data["variables"], {"input": {"pullRequestId": "PR_owned"}})
+                    return 200, {
+                        "data": {name: {"pullRequest": {"id": "PR_owned", "isDraft": draft}}}
+                    }
+
+                request = {
+                    "method": "PR_MODE",
+                    "path": "/repos/owner/repo/pull-mode",
+                    "payload": payload,
+                }
+                with patch.object(broker, "http_request", side_effect=http):
+                    self.assertEqual(
+                        broker.execute(scope, request, before_effect=fence),
+                        (200, {"pullRequest": {"id": "PR_owned", "isDraft": draft}}),
+                    )
+                with self.assertRaises(ValueError):
+                    broker.check_scope(SCOPE, request)
+                pr["head"]["sha"] = "b" * 40
+                fence.reset_mock()
+                with patch.object(broker, "http_request", return_value=(200, pr)) as calls:
+                    with self.assertRaises(broker.PreEffectRefused):
+                        broker.execute(scope, request, before_effect=fence)
+                    fence.assert_not_called()
+                    self.assertEqual(calls.call_count, 1)
+
     def test_compressed_utf8_git_changes_restore_exact_original_payload(self):
         from collegium_pipeline.native_broker import encode_request
 

@@ -149,6 +149,14 @@ def ensure_script_budget(
         for a in manifest["automations"]
         if "controller/runtime.b64" in a.get("script", {}).get("files", [])
     ]
+    aggregate = output / "controller/aggregate.b85"
+    if aggregate.is_file() and re.search(
+        r'_BUNDLE_AGGREGATE_SHA256 = "[a-f0-9]{64}"',
+        (output / "controller/entry.py").read_text(),
+    ):
+        for row in parents:
+            if "controller/aggregate.b85" not in row["script"]["files"]:
+                row["script"]["files"].append("controller/aggregate.b85")
     if not (output / "controller/runtime-source.json").exists() and not any(
         sum((output / p).stat().st_size for p in a["script"]["files"]) > 256000 for a in parents
     ):

@@ -3,6 +3,7 @@
 import base64
 import os
 import re
+from contextlib import nullcontext
 from hashlib import sha1
 from urllib.parse import quote, urlencode
 
@@ -186,11 +187,78 @@ class PRBroker:
         ):
             raise PolicyError("Broker write authority is disabled")
         identity = digest({"run": run_id, "key": key, "operation": operation, "payload": payload})
+        descriptor = {
+            "kind": "broker",
+            "run_id": run_id,
+            "key": key,
+            "operation": operation,
+            "payload": payload,
+        }
+        aggregate = None
+        aggregate_observe = None
+        if "aggregate_admission" in self.config:
+            from .epic_integration import Actions
+            from .native_broker import NativeGithubApp, ScriptTransport, mutation_request
+
+            if operation == "epic_integration":
+                if (
+                    type(self.github) is not Actions
+                    or type(self.github.transport) is not ScriptTransport
+                ):
+                    raise PolicyError("Aggregate integration requires its exact typed adapter")
+                from scripts.aggregate.broker_observation import verify
+
+                def aggregate_observe(descriptor, observed):
+                    return verify(
+                        self.config,
+                        self.journal,
+                        self.github.transport,
+                        descriptor,
+                        observed,
+                        integration_actions=self.github,
+                    )
+            elif self.observation_only:
+                from .recovery_clients import ObservationGithub
+
+                if type(self.github) is not ObservationGithub:
+                    raise PolicyError("Aggregate recovery needs its readonly native observer")
+                aggregate_observe = self.github.aggregate_observe
+            elif (
+                type(self.github) is not NativeGithubApp
+                or type(self.github.http) is not ScriptTransport
+            ):
+                raise PolicyError("Aggregate writes require the exact native script broker")
+            if operation != "epic_integration":
+                mutation_request(self.config["repository"], operation, payload)
+            if not self.observation_only:
+                aggregate = getattr(self.journal, "aggregate_native_controller", None)
+                authority = getattr(self.github, "publication_authority", None)
+                canonical = self.config
+                if authority is not None:
+                    from .epic_final_pr import FinalAuthority
+
+                    if (
+                        type(authority) is not FinalAuthority
+                        or authority.transport_config != self.config
+                        or authority.journal is not self.journal
+                        or authority.root != run_id
+                    ):
+                        raise PolicyError("Final broker requires its exact derived authority")
+                    canonical = authority.config
+                if aggregate is None or aggregate.config != canonical:
+                    raise PolicyError("Broker requires its verified aggregate controller")
+                if operation != "epic_integration":
+
+                    def aggregate_observe(descriptor, observed):
+                        return aggregate.observe_broker(self.github, descriptor, observed)
+
         events = self.journal.events(run_id)
         done = [e["data"] for e in events if e["kind"] == "broker_done" and e["data"]["key"] == key]
         if done:
             if done[-1]["identity"] != identity:
                 raise PolicyError("Action identity changed")
+            if aggregate_observe is not None:
+                aggregate_observe(descriptor, done[-1]["result"])
             return done[-1]["result"]
         intents = [
             e["data"] for e in events if e["kind"] == "broker_intent" and e["data"]["key"] == key
@@ -212,6 +280,8 @@ class PRBroker:
             # Provider visibility cannot substitute for the original signed request.
             self.github.observe_action(descriptor)
         found = observe()
+        if found is not None and aggregate_observe is not None:
+            aggregate_observe(descriptor, found)
         if (
             found is not None
             and self.namespace_child(operation)
@@ -225,31 +295,45 @@ class PRBroker:
                 raise PolicyError(
                     "Unresolved external action; observation only, no automatic replay"
                 )
+            aggregate_scope = nullcontext()
+            if aggregate is not None:
+                inputs = (
+                    {"integration_actions": self.github}
+                    if operation == "epic_integration"
+                    else {"publication_authority": self.github.publication_authority}
+                    if self.github.publication_authority is not None
+                    else {"namespace_authority": self.github.namespace_authority}
+                )
+                wanted = aggregate.prepare_broker(descriptor, **inputs)
+                aggregate_scope = aggregate.broker_scope(descriptor, wanted, **inputs)
             self.journal.record(
                 run_id, "broker_intent", {"key": key, "identity": identity, "operation": operation}
             )
             sequence = self.journal.events(run_id)[-1]["sequence"]
-            try:
-                self.github.scope()
-                if self.namespace_child(operation):
-                    self.github.prepare_action(descriptor, sequence)
-                self.journal.checkpoint(descriptor)
-            except Exception:
-                self.journal.record(
-                    run_id,
-                    "broker_not_started",
-                    {
-                        "key": key,
-                        "identity": identity,
-                        "intent_sequence": sequence,
-                        "descriptor_digest": digest(descriptor),
-                    },
-                )
-                raise
-            self.github.mutate(operation, payload)
+            with aggregate_scope:
+                try:
+                    self.github.scope()
+                    if self.namespace_child(operation):
+                        self.github.prepare_action(descriptor, sequence)
+                    self.journal.checkpoint(descriptor)
+                except Exception:
+                    self.journal.record(
+                        run_id,
+                        "broker_not_started",
+                        {
+                            "key": key,
+                            "identity": identity,
+                            "intent_sequence": sequence,
+                            "descriptor_digest": digest(descriptor),
+                        },
+                    )
+                    raise
+                self.github.mutate(operation, payload)
             found = observe()
             if found is None:
                 raise RemoteError("External write not yet observable", unknown_outcome=True)
+            if aggregate_observe is not None:
+                aggregate_observe(descriptor, found)
         self.journal.record(
             run_id, "broker_done", {"key": key, "identity": identity, "result": found}
         )
@@ -406,6 +490,17 @@ class PRBroker:
         )
 
     def draft(self, run_id, number, node_id, *, draft, cycle):
+        payload = {"pullRequestId": node_id}
+        if self.config.get("broker_transport") == "collegium_script":
+            if self.config.get("repair_pr_mode") != "draft":
+                raise PolicyError("Native PR mode changes require the pinned draft repair policy")
+            current = self.github.read(f"/pulls/{number}")
+            payload.update(
+                number=number,
+                branchName="collegium/" + run_id,
+                expectedHeadOid=current["head"]["sha"],
+            )
+
         def observe():
             pr = self.github.read(f"/pulls/{number}")
             if pr["node_id"] != node_id or pr["state"] != "open":
@@ -416,7 +511,7 @@ class PRBroker:
             run_id,
             f"draft:{cycle}:{draft}",
             "draft" if draft else "ready",
-            {"pullRequestId": node_id},
+            payload,
             observe,
         )
 

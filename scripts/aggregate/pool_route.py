@@ -1,0 +1,119 @@
+"""Explicit opt-in route for NativeJobs; never installs or migrates a bundle."""
+
+from contextlib import contextmanager
+from dataclasses import asdict
+
+from collegium_pipeline.delivery_workers import NativeJobs
+from collegium_pipeline.platform import Collegium
+
+from .admission import job_stage
+from .client_hold import canonical
+from .ledger import Denied
+from .origin import DEV
+from .worker_http import WorkerHttp
+
+
+class PoolPlatform:
+    def __init__(self, admissions, pool, prepare_root=None):
+        self.admissions = admissions
+        self.client = admissions.client
+        self.pool = pool
+        self.http = self.original_http = pool.platform.http
+        self.pool_http = pool.http
+        self.prepare_root = prepare_root
+
+    @contextmanager
+    def routed(self, journal, job):
+        previous = getattr(journal, "aggregate_worker_scope", None)
+        if previous is not None:
+            raise Denied("admission_worker_route_nested")
+        journal.aggregate_worker_scope = (self.admissions, job)
+        try:
+            yield
+        finally:
+            journal.aggregate_worker_scope = previous
+
+    def finish_root(self, root):
+        if self.http is not self.original_http or self.pool.http is not self.pool_http:
+            raise Denied("admission_evidence_only_no_dispatch")
+        # A green PR, block or failure can still be resumed for authorized
+        # repair. Flush usage, retaining the root reservation for that owner.
+        return {**self.admissions.finish_root(root), "configured": True}
+
+    def _platform(self, journal, job, *, settle=True):
+        if self.http is not self.original_http or self.pool.http is not self.pool_http:
+            raise Denied("admission_evidence_only_no_dispatch")
+        if journal is not self.client.journal:
+            raise Denied("admission_pool_journal_differ")
+        root = canonical(journal, job)
+        if self.prepare_root is not None:
+            self.prepare_root(root)
+        if settle:
+            settled = self.admissions.settle_ready(root)
+            if settled["state"] == "denied":
+                raise Denied("admission_settlement_denied")
+            if settled["state"] == "held":
+                return None, settled
+        ready = self.admissions.ensure_job(root, job, job_stage(journal.get(job)["source_id"]))
+        if ready["state"] == "denied":
+            raise Denied("admission_authority_denied")
+        if ready["state"] != "ready":
+            return None, ready
+        return Collegium(
+            WorkerHttp(self.client, root, ready["request_digest"], self.admissions.access)
+        ), ready
+
+    def dispatch(self, journal, job, version, **kwargs):
+        platform, state = self._platform(journal, job)
+        if platform is None:
+            # NativeJobs.execute_packet ignores dispatch's result and polls;
+            # no dispatch intent or paid session exists while admission is held.
+            return {"action": "aggregate_held", **state}
+        with self.routed(journal, job):
+            if self.pool.config.get("reuse_worker_sessions") is True:
+                from . import continuations
+
+                kwargs["continuation"] = continuations.select(
+                    self.client,
+                    canonical(journal, job),
+                    job,
+                    asdict(kwargs["binding"]),
+                    access=self.admissions.access,
+                    size=kwargs.get("size"),
+                )
+            return platform.dispatch(journal, job, version, **kwargs)
+
+    def resume_dispatch(self, journal, job, **kwargs):
+        platform, state = self._platform(journal, job, settle=False)
+        if platform is None:
+            raise Denied("admission_resume_still_held")
+        with self.routed(journal, job):
+            return platform.resume_dispatch(journal, job, **kwargs)
+
+    def observe(self, session_id, turn_id):
+        return Collegium(self.http).observe(session_id, turn_id)
+
+    def observations(self, session_id, turn_id):
+        return Collegium(self.http).observations(session_id, turn_id)
+
+
+def attach(pool, admissions, *, prepare_root=None):
+    if type(pool) is not NativeJobs or pool.journal is not admissions.client.journal:
+        raise Denied("admission_requires_native_job_pool")
+    if isinstance(pool.platform, PoolPlatform):
+        if pool.platform.admissions is not admissions or pool.platform.prepare_root != prepare_root:
+            raise Denied("admission_pool_route_already_bound")
+        return pool.platform
+    if type(pool.platform) is not Collegium:
+        raise Denied("admission_pool_route_replaced")
+    access = admissions.access
+    if (
+        any(
+            getattr(http, "origin", None) != DEV or getattr(http, "headers", None) != access.headers
+            for http in (pool.http, pool.platform.http, access)
+        )
+        or pool.config.get("server", DEV) != DEV
+    ):
+        raise Denied("admission_pool_dev_access_differ")
+    pool.platform = PoolPlatform(admissions, pool, prepare_root)
+    return pool.platform

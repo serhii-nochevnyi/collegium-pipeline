@@ -224,3 +224,8 @@ the full source config, manifest, connection catalogue/status and tool ceilings 
 Large HTTP JSON bodies are written to a private temporary0600 file and sent with
 curl data-binary; credentials stay on stdin and bodies are never command-line arguments
 or oversized curl config lines. This preserves the existing checkpoint chunk protocol.
+
+For the local aggregate admission implementation, size the immutable lifetime write
+budget before admitting a run; settlement does not replenish effect slots. See
+[Aggregate write budgets](AGGREGATE-WRITE-BUDGETS.md). This guide does not enable
+aggregate mode or replace native installation and custody checks.

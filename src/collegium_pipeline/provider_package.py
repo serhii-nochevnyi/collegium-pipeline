@@ -83,6 +83,20 @@ def add_to_bundle(root, config, resources, manifest, claims, write):
         expected_id = policy["owner"] if kind == "owner" else binding["automation_id"]
         name = "pipeline-" + prefix + "-v1"
         compiled = groups[prefix]
+        if isinstance(receipt, dict) and receipt.get("files_digest") != digest(compiled):
+            # Shared controller modules may advance while this independent pair
+            # stays pinned. Retain only the exact receipt-bound canonical files.
+            retained = Path(root) / ".github/lap/collegium-pipeline-dev"
+            try:
+                previous = {path: (retained / path).read_text() for path in compiled}
+            except OSError:
+                previous = {}
+            if digest(previous) == receipt.get("files_digest") and all(
+                previous.get(path) == text
+                for path, text in compiled.items()
+                if not path.endswith(".py")
+            ):
+                compiled = previous
         if (
             not isinstance(receipt, dict)
             or set(receipt) != {"automation_id", "name", "files_digest"}

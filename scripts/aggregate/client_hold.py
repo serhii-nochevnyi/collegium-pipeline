@@ -59,6 +59,15 @@ def guard(journal):
 
     def before_effect(operation):
         if operation.get("kind") != "tick":
+            if (
+                journal.connection.execute(
+                    "SELECT 1 FROM sqlite_master WHERE name='aggregate_job_abandonments'"
+                ).fetchone()
+                and journal.connection.execute(
+                    "SELECT 1 FROM aggregate_job_abandonments WHERE job=?", (operation["run_id"],)
+                ).fetchone()
+            ):
+                raise Denied("aggregate_job_permanently_abandoned")
             root = canonical(journal, operation["run_id"])
             if pending(journal, root) is not None:
                 raise Denied("aggregate_command_still_held")
@@ -69,6 +78,26 @@ def guard(journal):
 
 
 class Holds:
+    def consume_first_prompt(self, root, request_digest, operation, http):
+        from . import consumption
+
+        return consumption.consume_first_prompt(self, root, request_digest, operation, http)
+
+    def consume_permit(self, root, request_digest, operation, http):
+        from . import consumption
+
+        return consumption.consume(self, root, request_digest, operation, http)
+
+    def submit(self, root, request_digest, http):
+        from . import client_rpc
+
+        return client_rpc.submit(self, root, request_digest, http)
+
+    def submit_ack(self, root, request_digest, http):
+        from . import client_rpc
+
+        return client_rpc.submit(self, root, request_digest, http, ack=True)
+
     def prepare_ack(self, root, request_digest):
         from . import client_ack
 
@@ -149,6 +178,15 @@ class Holds:
                 "command": command,
             }
         outbox.request_checked(request)
+        if (
+            self.journal.connection.execute(
+                "SELECT 1 FROM sqlite_master WHERE name='aggregate_unsubmitted_requests'"
+            ).fetchone()
+            and self.journal.connection.execute(
+                "SELECT 1 FROM aggregate_unsubmitted_requests WHERE request_id=?", (request["id"],)
+            ).fetchone()
+        ):
+            raise Denied("aggregate_request_permanently_unsubmitted")
         # Pin the complete external trust anchor using the same real write-ahead path.
         bindings.pin(
             self.journal,
@@ -166,10 +204,20 @@ class Holds:
             "action_digest": action_digest,
         }
         with self.journal.transaction():
+            if (
+                self.journal.connection.execute(
+                    "SELECT 1 FROM sqlite_master WHERE name='aggregate_unsubmitted_requests'"
+                ).fetchone()
+                and self.journal.connection.execute(
+                    "SELECT 1 FROM aggregate_unsubmitted_requests WHERE request_id=?",
+                    (request["id"],),
+                ).fetchone()
+            ):
+                raise Denied("aggregate_request_permanently_unsubmitted")
             self.journal.connection.execute(
                 "CREATE TABLE IF NOT EXISTS aggregate_client_requests "
                 "(request_digest TEXT PRIMARY KEY,root TEXT NOT NULL,document TEXT NOT NULL,"
-                "state INTEGER NOT NULL CHECK(state IN (0,1,2)),item_id TEXT,native_run TEXT,"
+                "state INTEGER NOT NULL CHECK(state IN (0,1,2,3)),item_id TEXT,native_run TEXT,"
                 "request_id TEXT NOT NULL UNIQUE)"
             )
             self.journal.connection.execute(
@@ -233,7 +281,26 @@ class Holds:
             self.journal._event(
                 root, "aggregate_rpc_submit_intent", {"request_digest": request_digest}
             )
-        checkpoint = bindings.durable_tick(self.journal, root, self.native)
+        try:
+            checkpoint = bindings.durable_tick(self.journal, root, self.native)
+        except Exception:
+            # This preparation never returned permission/payload to its caller.
+            # A local retry can persist the positive before-return fact; a cold
+            # restored state1 still cannot assume that a POST was not sent.
+            with self.journal.transaction():
+                self.journal.connection.execute(
+                    "UPDATE aggregate_client_requests SET state=0 "
+                    "WHERE request_digest=? AND state=1 AND item_id IS NULL AND native_run IS NULL",
+                    (request_digest,),
+                )
+                self.journal._event(
+                    root,
+                    "aggregate_rpc_preparation_not_returned",
+                    {
+                        "request_digest": request_digest,
+                    },
+                )
+            raise
         return {
             "may_post": True,
             "must_observe": False,
