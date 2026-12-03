@@ -421,6 +421,41 @@ def reconcile_integration(config, journal, http, operation, key, artifacts):
     ]
 
 
+def target_refusal(config, journal, http, operation, key, artifacts):
+    """Reconstruct the original versioned target wire without performing its action."""
+    from collegium_pipeline import aggregate_targets, target_client, target_probe_client
+    from collegium_pipeline.integration_refusals import reconcile_requests
+
+    root = operation["run_id"]
+    if operation.get("operation") == "epic_target_revision":
+        records = [e["data"] for e in journal.events(root) if e["kind"] == "epic_target_prepared"]
+        cls = target_client.Actions
+        if (
+            len(records) == 1
+            and records[0].get("body", {}).get("schema_version") == "epic-target-repo-prepared/v1"
+        ):
+            from collegium_pipeline.target_repo_client import Actions
+
+            cls = Actions
+        actions = cls(config, journal, http, root, key, observation_only=True)
+    elif operation.get("operation") == "epic_target_probe_close":
+        actions = target_probe_client.action_for(config, journal, http, root, key)
+    else:
+        raise Denied("write_retirement_target_not_integrated")
+    request, _ = aggregate_targets.request(config, journal, operation, actions)
+    result = reconcile_requests(
+        actions.transport,
+        journal,
+        operation,
+        [request],
+        config=actions.transport_config,
+        observation_only=True,
+    )
+    if result is None:
+        raise Denied("write_retirement_requires_authenticated_refusal")
+    return result
+
+
 def publication_refusal(config, journal, http, operation, key, artifacts):
     """GET-only original typed refusal; never publish, renew or infer provider absence."""
     from collegium_pipeline.integration_refusals import reconcile_requests

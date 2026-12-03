@@ -211,7 +211,7 @@ def retire_write(flow, root, original):
     """Owner re-observes the pinned refusal; no caller-supplied evidence is accepted."""
     from collegium_pipeline.config import config_digest
 
-    from .broker_http import publication_refusal, reconcile_integration
+    from .broker_http import publication_refusal, reconcile_integration, target_refusal
     from .controller import Controller
 
     journal = flow.client.journal
@@ -260,6 +260,8 @@ def retire_write(flow, root, original):
         reader = (
             reconcile_integration
             if operation["operation"] == "epic_integration"
+            else target_refusal
+            if operation["operation"] in {"epic_target_revision", "epic_target_probe_close"}
             else publication_refusal
         )
         observed = reader(

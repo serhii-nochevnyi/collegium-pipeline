@@ -180,8 +180,15 @@ upload context. Standalone publication uses its original native helper request.
 Ordinary scope errors, missing receipts and provider absence remain held, and an
 earlier unresolved semantic attempt still prevents absence settlement.
 
-Target revision/probe and Jira adapters still require their own owner-side
-retirement integration. Installed native acceptance remains a separate gate.
+Signed target revision and original-probe close use the same retirement protocol.
+The owner selects the fixed or repository-scoped adapter from its original sealed
+prepared schema, reconstructs the exact aggregate submission witness with an
+observation-only constructor, and validates the original pinned typed refusal.
+It never invokes `perform`, prepares a new witness, or retries the target write.
+Changed target/payload/config and missing original receipts remain unresolved.
+
+Jira adapters still require their own owner-side retirement integration.
+Installed native acceptance remains a separate gate.
 
 ### Read-only source registration preflight
 
