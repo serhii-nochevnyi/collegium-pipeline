@@ -136,6 +136,14 @@ request, which returns its existing turn or sends the first one once. A checkpoi
 recorded before the external call is separate from an ambiguous response, so an adopted
 journal may safely retry an action known never to have started.
 
+The session-continuation utility also checkpoints its `session_update` and `prompt`
+phases. Restoring one of these pre-effect frames validates the original request,
+session claim, configured agent and completed anchor. Without a checkpointed causal
+response, it reports `continuations[].state = reconciling` and retains the claim;
+repeating restore or send cannot issue another PATCH or prompt. A matching current
+setting or matching message text does not prove which request produced it. The
+original response must be reconciled before that held continuation can advance.
+
 Commit reconciliation retains the original expected parent, action marker and full tree
 comparison. PR reconciliation checks repository IDs, branch, base/head and the original run
 marker. It records the observed existing result; it never republishes an uncertain mutation.

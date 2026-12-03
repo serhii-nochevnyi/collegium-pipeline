@@ -85,6 +85,8 @@ class SessionContinuations:
         if row and row["turn_id"]:
             journal.checkpoint({"kind": "tick", "run_id": root})
             return {"session_id": session_id, "turn_id": row["turn_id"], "replayed": True}
+        if row and row["phase"] not in {"effort", "message"}:
+            raise PolicyError("Continuation requires reconciliation; no automatic replay")
         session = self.scope(session_id)
         prior, _ = self.http.request(
             "GET", "/session/" + quote(session_id, safe="") + "/turns/" + previous_turn_id

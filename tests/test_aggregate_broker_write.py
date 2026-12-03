@@ -34,7 +34,14 @@ class AggregateBrokerWriteTests(unittest.TestCase):
     setup_flow = base.AggregateAdmissionTests.setup_flow
 
     def setup_broker(
-        self, *, lost=False, forged_producer=False, pr_modes=False, mcp=False, task=None
+        self,
+        *,
+        lost=False,
+        forged_producer=False,
+        pr_modes=False,
+        mcp=False,
+        task=None,
+        pr_draft=False,
     ):
         project = "prj_" + "e" * 32
         with patch.object(
@@ -76,6 +83,8 @@ class AggregateBrokerWriteTests(unittest.TestCase):
         }
         if pr_modes:
             config["repair_pr_mode"] = "draft"
+        if pr_draft:
+            config["pr_draft"] = True
         native = PlatformFixture(config)
         native.code["current"]["files"]["broker_scope.json"] = json.dumps(broker_scope(config))
         native.mutations, native.visible, native.external_visible = 0, False, False
@@ -272,6 +281,38 @@ class AggregateBrokerWriteTests(unittest.TestCase):
         self.assertEqual(
             len([e for e in journal.events(root) if e["kind"] == "aggregate_permit_consumed"]), 1
         )
+
+    def test_owned_already_draft_mode_is_readonly_without_a_new_write_receipt(self):
+        _, journal, root, _, _, native, broker, _ = self.setup_broker(pr_modes=True, pr_draft=True)
+        native.reply = {
+            "id": 123,
+            "number": 1,
+            "node_id": "PR_service",
+            "state": "open",
+            "draft": True,
+            "body": f"<!-- collegium-run:{root} -->",
+            "head": {"ref": "collegium/" + root, "sha": "b" * 40, "repo": {"id": 123}},
+            "base": {"ref": "main", "repo": {"id": 123}},
+        }
+        self.assertEqual(
+            broker.draft(root, 1, "PR_service", draft=True, cycle=1),
+            {"draft": True, "unchanged": True},
+        )
+        self.assertEqual(
+            broker.draft(root, 1, "PR_service", draft=True, cycle=1),
+            {"draft": True, "unchanged": True},
+        )
+        self.assertEqual(native.mutations, 0)
+        self.assertFalse(
+            any(
+                e["kind"] in {"broker_intent", "broker_done", "aggregate_permit_consumed"}
+                for e in journal.events(root)
+            )
+        )
+        native.reply["body"] = "another run"
+        with self.assertRaisesRegex(PolicyError, "exact owned native PR"):
+            broker.draft(root, 1, "PR_service", draft=True, cycle=1)
+        self.assertEqual(native.mutations, 0)
 
     def test_scope_entry_refusal_is_proven_unstarted_and_retries_the_same_action(self):
         _, journal, root, _, _, native, broker, context = self.setup_broker()

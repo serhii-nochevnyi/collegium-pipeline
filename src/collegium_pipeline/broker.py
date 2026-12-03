@@ -503,6 +503,36 @@ class PRBroker:
                 branchName="collegium/" + run_id,
                 expectedHeadOid=current["head"]["sha"],
             )
+            key = f"draft:{cycle}:{draft}"
+            if (
+                "aggregate_admission" in self.config
+                and not self.observation_only
+                and current.get("draft") is draft
+                and not any(
+                    e["kind"] in {"broker_intent", "broker_done"} and e["data"]["key"] == key
+                    for e in self.journal.events(run_id)
+                )
+            ):
+                from .native_broker import NativeGithubApp, ScriptTransport
+
+                if (
+                    type(self.github) is not NativeGithubApp
+                    or type(self.github.http) is not ScriptTransport
+                    or self.github.config != self.config
+                    or current.get("number") != number
+                    or current.get("node_id") != node_id
+                    or current.get("state") != "open"
+                    or current.get("head", {}).get("ref") != "collegium/" + run_id
+                    or current.get("head", {}).get("repo", {}).get("id")
+                    != self.config["repository_id"]
+                    or current.get("base", {}).get("repo", {}).get("id")
+                    != self.config["repository_id"]
+                    or current.get("base", {}).get("ref") != self.config["base_branch"]
+                    or f"<!-- collegium-run:{run_id} -->" not in (current.get("body") or "")
+                ):
+                    raise PolicyError("Unchanged PR mode requires its exact owned native PR")
+                self.github.scope()
+                return {"draft": draft, "unchanged": True}
 
         def observe():
             pr = self.github.read(f"/pulls/{number}")

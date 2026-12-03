@@ -1302,12 +1302,18 @@ def restore_checkpoint(
             if operation["kind"] not in {
                 "broker",
                 "session_create",
+                "session_continue",
                 "prompt",
                 "tick",
                 "jira_projection",
                 "epic_context",
             }:
                 raise PolicyError("Unknown checkpoint effect type")
+            from .continuation_recovery import reconcile as reconcile_continuations
+
+            continuations = reconcile_continuations(
+                config, journal, http, profiles=profiles, operation=operation
+            )
             broker = None
             if profiles is None:
                 workers = reconcile_workers(config, journal, http)
@@ -1387,6 +1393,7 @@ def restore_checkpoint(
             "checkpoint": checkpoint,
             "workers": workers,
             "broker": broker,
+            "continuations": continuations,
             "external_mutations": 0,
         }
         temporary = receipt_path.with_suffix(".tmp")
@@ -1515,11 +1522,15 @@ def reconcile_existing(
     workers, broker = _reconcile_effects(
         config, journal, http, github, profiles, control_key=control_key, artifacts=artifacts
     )
-    if workers is None:
+    from .continuation_recovery import reconcile as reconcile_continuations
+
+    continuations = reconcile_continuations(config, journal, http, profiles=profiles)
+    if workers is None and not continuations:
         return None
     return {
         "mode": "adopted_journal",
-        "workers": workers,
+        "workers": workers or [],
+        "continuations": continuations,
         "broker": list(broker.values()),
         "external_mutations": 0,
     }
