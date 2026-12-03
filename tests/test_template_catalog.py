@@ -406,6 +406,7 @@ class TemplateCatalogTests(unittest.TestCase):
                 profiles / "integrations.json",
                 root / "initial",
                 profiles_dir=profiles,
+                runtime_cutover=True,
             )
             actual = load_config(root / "initial/controller/working-artifacts-settings.json")
             definition = {
@@ -473,6 +474,7 @@ class TemplateCatalogTests(unittest.TestCase):
                     profiles / "integrations.json",
                     root / "refused",
                     profiles_dir=profiles,
+                    runtime_cutover=True,
                 )
 
             # A matching generated parent packages and loads even while the
@@ -503,6 +505,7 @@ class TemplateCatalogTests(unittest.TestCase):
                 profiles / "integrations.json",
                 root / "legacy-decision",
                 profiles_dir=profiles,
+                runtime_cutover=True,
             )
             policy = json.loads(
                 (root / "legacy-decision/controller/decision-policy.json").read_text()
@@ -517,6 +520,7 @@ class TemplateCatalogTests(unittest.TestCase):
                     profiles / "integrations.json",
                     root / "incompatible-decision",
                     profiles_dir=profiles,
+                    runtime_cutover=True,
                 )
             (profiles / "namespace-roles.json").write_text(json.dumps(namespace_resources))
             investigation = json.loads((profiles / "investigation.json").read_text())
@@ -527,6 +531,7 @@ class TemplateCatalogTests(unittest.TestCase):
                 profiles / "integrations.json",
                 root / "accepted",
                 profiles_dir=profiles,
+                runtime_cutover=True,
             )
             packed = unpack((root / "accepted/controller/profiles.b85").read_text())
             loaded = Catalog(

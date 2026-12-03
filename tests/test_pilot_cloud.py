@@ -78,7 +78,9 @@ class PilotTests(unittest.TestCase):
 
             project_bundle = f.root / "separate-project"
             repository = Path(__file__).resolve().parents[1]
-            standalone(repository, repository / "config/dev", f.root, project_bundle)
+            standalone(
+                repository, repository / "config/dev", f.root, project_bundle, runtime_cutover=True
+            )
             manifest = json.loads((project_bundle / "lap.yaml").read_text())
             pilot = next(
                 a
@@ -114,7 +116,12 @@ class PilotTests(unittest.TestCase):
             repository = Path(__file__).resolve().parents[1]
             output = f.root / "qa"
             standalone(
-                repository, repository / "config/dev/qa-pilot", f.root, output, namespace="qa"
+                repository,
+                repository / "config/dev/qa-pilot",
+                f.root,
+                output,
+                namespace="qa",
+                runtime_cutover=True,
             )
             manifest = json.loads((output / "lap.yaml").read_text())
             settings = json.loads((output / "mcp-pilot/settings.json").read_text())
@@ -122,7 +129,11 @@ class PilotTests(unittest.TestCase):
             self.assertEqual(len(settings["allowed_paths"]), 6)
             self.assertTrue(settings["pr_draft"])
             self.assertTrue(all(a["start"] == "paused" for a in manifest["automations"]))
-            self.assertEqual(len(manifest["automations"]), 5)
+            carriers = [a for a in manifest["automations"] if a["name"].startswith("runtime-")]
+            self.assertEqual(len(manifest["automations"]), 5 + len(carriers))
+            for carrier in carriers:
+                for grant in ("secrets", "variables", "repositories", "mcp_servers"):
+                    self.assertEqual(carrier["script"][grant], [])
             for a in manifest["agents"]:
                 self.assertEqual(a["repositories"][0]["access"], "read")
                 self.assertEqual(a["vault_keys"], ["NPM_TOKEN"])

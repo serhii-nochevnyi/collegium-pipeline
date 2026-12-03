@@ -219,7 +219,7 @@
     "investigation-recovery/checkpoint_codec.py": "b7f846a0b127b4da8d1fea69b85e1e03fd87fe5fadb2a01b0ef261ef80d26ed5",
     "investigation-recovery/recovery_scope.json": "57b5a9cb262d6ebfc03551dbd10b3b46d98cf5324257ce022a3d0ee71bd27c7f",
     "investigation-recovery/recovery_store.py": "648413307962319c780ce2dea822c91435a531901f7e106d9aad29e24a6a9316",
-    "lap.yaml": "e4e27f2695f6a5ed31a968d4b298e127fadfda30844efa16e64bba2c9a939be3",
+    "lap.yaml": "1ec455f13083e9b29796cc7531950bd8c9c1486fb8d9d5558c0eb7b5e67c2f8c",
     "main-recovery/checkpoint_codec.py": "36ddc96e5abf852d2b27b2100112f515f6ec253b8725f66db589dff9bcb52851",
     "main-recovery/recovery_scope.json": "65b9c6c6146f2833d66ce14193de63cb5a8984cc338c6f516d7b13be609d3355",
     "main-recovery/recovery_store.py": "648413307962319c780ce2dea822c91435a531901f7e106d9aad29e24a6a9316",
@@ -265,7 +265,13 @@
     "working-epic-broker/epic_service_broker.py": "b3b83723ceb34025e7f8c00446a041da560bb09248001a503c723ac4848054c5",
     "working-epic-broker/epic_service_scope.json": "a8ba801a8100684334c89e51e59db4e5d7dac8bfb73787917d8b88f8ee112d77",
     "working-epic-broker/native_github_broker.py": "27fac44b9ba6e742660c5ef0af95584998c3fafc19c86b05671e8add6bcc20d0",
-    "working-epic-broker/working_epic_broker.py": "815fb0750f7a0af2efeb98256d105a1db3349a881e6f29f2a50c668b4137771f"
+    "working-epic-broker/working_epic_broker.py": "815fb0750f7a0af2efeb98256d105a1db3349a881e6f29f2a50c668b4137771f",
+    "runtimes/08ec0c7d9cf97d76f36af9ff9b3b3602e6d840ea3673ca041238fbd2e2ed94d9/entry.py": "cd0891a40169f199df74d437fc392076e4e94e0678094409635a6da16846050c",
+    "runtimes/08ec0c7d9cf97d76f36af9ff9b3b3602e6d840ea3673ca041238fbd2e2ed94d9/runtime.b64": "d31405ac2fe6625dcade0902168d8591088da393a13b8b5d902dc8f4441c050e",
+    "runtime-preflight/controller/entry.py": "ca49f5dc9c779e911f2b8c8857d1a177a3355758a89cface2630478ee5d7b5a0",
+    "runtime-preflight/controller/runtime_source.py": "7038c5f652adf228f489428ecf5bb3476f945926fbfe143dd13537ed0562d2e1",
+    "runtime-preflight/controller/runtime-source.json": "16ded29f108ffc97f966e2e2a404cb423c0b8f71ca67380f3417479f3f3c06ba",
+    "runtime-preflight/run/entry.py": "b84d655bd4ef3a97dc621d4bc6ddc3a4369b0d07238dd0a333046623efbc6c5a"
   },
   "controller_config_digest": "41250f28c7b663f2ce0d1892f505cb18786386e2e30d72067fab44161fba9c3f"
 }

@@ -50,10 +50,15 @@ class DevProfileTests(unittest.TestCase):
                 )
             )
             output = root / "bundle"
-            result = BUILD(path, integrations, output)
+            result = BUILD(path, integrations, output, runtime_cutover=True)
             self.assertEqual(result["agents"], 8)
-            self.assertEqual(result["automations"], 2)
             manifest = json.loads((output / "lap.yaml").read_text())
+            carriers = [a for a in manifest["automations"] if a["name"].startswith("runtime-")]
+            self.assertEqual(result["automations"], 2 + len(carriers))
+            for carrier in carriers:
+                for grant in ("secrets", "variables", "repositories", "mcp_servers"):
+                    self.assertEqual(carrier["script"][grant], [])
+
             self.assertTrue(all(a["start"] == "paused" for a in manifest["automations"]))
             self.assertTrue(all(a["model_connection"] == "litellm" for a in manifest["agents"]))
             self.assertTrue(
