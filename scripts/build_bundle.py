@@ -275,7 +275,9 @@ def _build(
             member.compress_type = zipfile.ZIP_STORED
             member.external_attr = 0o100600 << 16
             archive.writestr(member, source.read_bytes())
-    runtime_bytes = lzma.compress(runtime.getvalue(), preset=6)
+    # Extra match search shrinks new archives without changing their source ZIP,
+    # codec or the preset6 dictionary required by the bounded runtime decoder.
+    runtime_bytes = lzma.compress(runtime.getvalue(), preset=6 | lzma.PRESET_EXTREME)
     write("controller/runtime.b64", base64.b85encode(runtime_bytes).decode())
     aggregate_sha = ""
     if config["server"] == DEV_SERVER:
