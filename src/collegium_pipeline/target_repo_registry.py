@@ -36,7 +36,8 @@ class Registry:
         if (
             self.event.get("operation") not in {"start", "start-jira", "resume"}
             or doc.get("state") != "waiting_final_target_refresh"
-            or doc.get("finalization_hold", {}).get("code") != "final_target_changed"
+            or doc.get("finalization_hold", {}).get("code")
+            not in {"final_target_changed", "final_target_unavailable"}
             or doc.get("target_revision")
             or doc.get("final_pr")
         ):
@@ -53,6 +54,28 @@ class Registry:
         if settled["pending"]:
             return True  # Poll/account existing turns; no new work or abort.
         try:
+            if not any(e["kind"] == "epic_target_prepared" for e in engine.journal.events(root)):
+                # Retained holds enter here before engine.step on resume. Re-read
+                # the target and the accepted source through the same fenced path
+                # used by a fresh hold; never sign a stale unprepared observation.
+                from .epic_final_pr import hold_changed_target
+
+                held = hold_changed_target(
+                    engine,
+                    root,
+                    engine.load(root),
+                    engine.github_factory(root),
+                    engine.load(root).get("native_head"),
+                    clear_paused=True,
+                )
+                if held is None:
+                    return True  # Restored admission target; normal integration can continue.
+                observed = engine.load(root)
+                if (
+                    observed["finalization_hold"]["code"] != "final_target_changed"
+                    or observed.get("integration_head") is None
+                ):
+                    return False
             action = target_repo_client.Actions.prepare(
                 engine,
                 root,

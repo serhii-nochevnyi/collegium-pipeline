@@ -11,7 +11,7 @@ from .native_broker import NativeGithubApp
 TARGET_REASON = "Final target differs from admission; target revision requires explicit policy"
 
 
-def hold_changed_target(engine, root, doc, github, head):
+def hold_changed_target(engine, root, doc, github, head, *, clear_paused=False):
     """Expose a frozen-target mismatch without granting target-refresh authority."""
     from .shutdown import requested
 
@@ -26,11 +26,17 @@ def hold_changed_target(engine, root, doc, github, head):
     expected = policy["target_head"]
     if actual == expected:
         previous = doc.get("finalization_hold")
-        if previous and not doc["paused"]:
+        if previous and (not doc["paused"] or clear_paused):
             with engine.journal.transaction():
                 doc.pop("finalization_hold")
-                if doc.get("reason") == TARGET_REASON:
+                if doc.get("reason") in {
+                    TARGET_REASON,
+                    "Target action requires reconciliation; original request retained",
+                }:
                     doc.pop("reason")
+                if clear_paused:
+                    doc["paused"] = False
+                    doc.pop("target_policy_hold", None)
                 if doc["state"] == "waiting_final_target_refresh":
                     doc["state"] = "queued"
                 engine.journal.record(
@@ -54,7 +60,41 @@ def hold_changed_target(engine, root, doc, github, head):
     if "target_revision" in doc:
         hold["required_action"] = "review_new_target_policy" if observed else "check_target_access"
     previous = doc.get("finalization_hold")
+    if previous and doc.get("integration_head") is None:
+        # A retry cannot replace a held source anchor merely by observing again.
+        hold["source_head"] = previous.get("source_head")
+    # Resolve a first source pin before taking the SQLite write lock. Existing
+    # signed target witnesses and revisions always retain their original source.
+    nodes = list(doc["nodes"].values())
+    pin_candidate = (
+        observed
+        and engine.config.get("epic_origin")
+        and doc.get("integration_head") is None
+        and not doc.get("target_revision")
+        and not doc.get("final_pr")
+        and not any(e["kind"] == "epic_target_prepared" for e in engine.journal.events(root))
+        and (not previous or previous.get("source_head") == head)
+        and doc.get("native_head") == head
+        and nodes
+        and all(
+            node["state"] == "merged"
+            and node.get("merged")
+            and (node.get("native_merge") or {}).get("ref") == engine.config["base_branch"]
+            for node in nodes
+        )
+        and head in {node["native_merge"].get("sha") for node in nodes}
+        and github.ref(engine.config["base_branch"]) == head
+    )
     with engine.journal.transaction():
+        if pin_candidate:
+            # This is the reconciled accepted candidate, not a quality verdict,
+            # worker admission, target revision or replacement authority.
+            doc["integration_head"] = head
+            engine.journal.record(
+                root,
+                "epic_target_candidate_pinned",
+                {"head": head, "graph_digest": doc["graph_digest"]},
+            )
         doc.update(
             state="waiting_final_target_refresh",
             finalization_hold=hold,
