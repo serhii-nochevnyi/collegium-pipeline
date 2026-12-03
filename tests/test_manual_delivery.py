@@ -114,3 +114,77 @@ class ManualDeliveryTests(unittest.TestCase):
         self.assertEqual(doc["repairs"], 1)
         self.assertEqual(len([k for k in doc["used_jobs"] if ":planning:" in k]), 1)
         self.assertEqual(len([k for k in doc["used_jobs"] if ":fixing:" in k]), 1)
+
+    def test_shutdown_waits_for_accounting_and_applies_late_cancel(self):
+        from test_delivery import DeliveryTests
+
+        from collegium_pipeline.ticket_cloud import status
+
+        f = DeliveryTests()
+        f.setUp()
+        self.addCleanup(f.tearDown)
+        settlements = []
+
+        def finish(root):
+            self.assertEqual(root, f.run)
+            state = "held" if len(settlements) < 2 else "ready"
+            settlements.append(state)
+            return {"state": state, "configured": True}
+
+        f.driver.workers.platform.finish_root = finish
+        snapshots = []
+
+        class Mailbox:
+            cancelled = False
+
+            def exchange(self, journal, root):
+                current = status(journal, root, f.config)
+                snapshots.append(current)
+                if len(snapshots) == 1:
+                    return "drain"
+                if (
+                    not self.cancelled
+                    and (current.get("resources") or {}).get("state") == "ready"
+                    and (current.get("shutdown") or {}).get("mode") == "drain"
+                ):
+                    self.cancelled = True
+                    return "cancel"
+                return None
+
+        with contextlib.redirect_stdout(io.StringIO()):
+            result = drive(f.driver, f.journal, f.run, control=Mailbox(), pause=lambda _: None)
+        self.assertEqual(settlements, ["held", "held", "ready", "ready"])
+        self.assertEqual(result["state"], "cancelled")
+        self.assertEqual(result["resources"]["state"], "ready")
+        self.assertEqual(snapshots[-1]["state"], "cancelled")
+        self.assertEqual(snapshots[-1]["resources"]["state"], "ready")
+        self.assertEqual(
+            [e["data"]["mode"] for e in f.journal.events(f.run) if e["kind"] == "manual_shutdown"],
+            ["drain", "cancel"],
+        )
+        self.assertEqual(f.github.writes, [])
+        self.assertFalse(result["agent_started"])
+
+    def test_failed_delivery_waits_for_resource_reconciliation(self):
+        from test_delivery import DeliveryTests
+
+        f = DeliveryTests()
+        f.setUp()
+        self.addCleanup(f.tearDown)
+        f.driver._save(f.run, {"state": "failed", "cycle": 0, "head": None})
+        settlements = []
+
+        def finish(root):
+            self.assertEqual(root, f.run)
+            state = "held" if not settlements else "ready"
+            settlements.append(state)
+            return {"state": state, "configured": True}
+
+        f.driver.workers.platform.finish_root = finish
+        with contextlib.redirect_stdout(io.StringIO()):
+            result = drive(f.driver, f.journal, f.run, pause=lambda _: None)
+        self.assertEqual(settlements, ["held", "ready"])
+        self.assertEqual(result["state"], "failed")
+        self.assertEqual(result["resources"]["state"], "ready")
+        self.assertEqual(f.github.writes, [])
+        self.assertFalse(result["agent_started"])

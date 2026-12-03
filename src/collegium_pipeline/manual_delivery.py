@@ -31,6 +31,34 @@ def drive(driver, journal, root, *, control=None, pause=time.sleep, clock=time.m
             raise PolicyError("Final resource settlement denied; inspect the original request")
         return result["state"] == "ready"
 
+    def exchange():
+        from .shutdown import requested
+
+        mode = control.exchange(journal, root) if control else None
+        if mode is not None:
+            if mode not in {"cancel", "drain"}:
+                raise PolicyError("Unknown manual delivery control mode")
+            prior = requested(journal, root)
+            chosen = (
+                "cancel" if mode == "cancel" or prior and prior["mode"] == "cancel" else "drain"
+            )
+            if not prior or prior["mode"] != chosen:
+                journal.record(root, "manual_shutdown", {"mode": chosen, "scope_root": root})
+                journal.checkpoint({"kind": "tick", "run_id": root})
+            return chosen
+        return None
+
+    def publish_final():
+        from .shutdown import requested, snapshot
+
+        exchange()  # Publish status after accounting, retaining any newly returned command.
+        stop, applied = requested(journal, root), snapshot(journal, root)
+        return not stop or bool(
+            applied
+            and applied["mode"] == stop["mode"]
+            and applied["state"] in {"cancelled", "drained"}
+        )
+
     while True:
         from .ticket_cloud import paused, status
 
@@ -47,6 +75,7 @@ def drive(driver, journal, root, *, control=None, pause=time.sleep, clock=time.m
         # reconcile their accounting, without rerunning delivery stages.
         if (
             previous is None
+            and not control
             and current["state"] in TERMINAL
             and (
                 not callable(getattr(driver.workers, "flush_resources", None))
@@ -60,7 +89,7 @@ def drive(driver, journal, root, *, control=None, pause=time.sleep, clock=time.m
             raise PolicyError("Manual delivery deadline exceeded; inspect the original run")
         if control:
             journal.checkpoint({"kind": "tick", "run_id": root})
-        mode = control.exchange(journal, root) if control else None
+        mode = exchange()
         if mode or local:
             shutdown(
                 journal,
@@ -71,19 +100,15 @@ def drive(driver, journal, root, *, control=None, pause=time.sleep, clock=time.m
                 "cancel" if mode == "cancel" or local and local["mode"] == "cancel" else "drain",
             )
             current = status(journal, root, driver.config)
-            if control:
-                control.exchange(journal, root)
-            if current["state"] in TERMINAL:
-                accounted()
-                return status(journal, root, driver.config)
+            if current["state"] in TERMINAL and accounted():
+                if publish_final():
+                    return status(journal, root, driver.config)
+            else:
+                exchange()
             pause(5)
             continue
         if current["state"] in TERMINAL or paused(journal, root):
-            if (
-                current["state"] not in TERMINAL
-                or accounted()
-                or current["state"] != "ready_for_acceptance"
-            ):
+            if (current["state"] not in TERMINAL or accounted()) and publish_final():
                 return status(journal, root, driver.config)
             pause(5)
             continue
@@ -96,11 +121,7 @@ def drive(driver, journal, root, *, control=None, pause=time.sleep, clock=time.m
             print("COLLEGIUM_DELIVERY_PROGRESS=" + json.dumps(progress), flush=True)
             previous = progress
         if not control and (current["state"] in TERMINAL or current["paused"]):
-            if (
-                current["state"] not in TERMINAL
-                or accounted()
-                or current["state"] != "ready_for_acceptance"
-            ):
+            if current["state"] not in TERMINAL or accounted():
                 return status(journal, root, driver.config)
         # Re-enter the mailbox before another step, including final acceptance.
         pause(5 if control else 10)
