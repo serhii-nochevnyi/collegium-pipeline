@@ -67,6 +67,20 @@ def configure(config, journal, environ, http, identity, *, control_key=None, art
     )
 
 
+def prepare_cloud(config, journal, environ, http, identity, operation, key, artifacts):
+    """Public native entries check fresh admission, while control/reconciliation stays available."""
+    if operation in {
+        "start",
+        "start-jira",
+        "resume",
+        "tick",
+        "review-findings",
+        "refresh-final-target",
+    }:
+        bindings.preflight(config, environ, http)
+    return configure(config, journal, environ, http, identity, control_key=key, artifacts=artifacts)
+
+
 class Controller:
     def __init__(
         self, config, journal, environ, http, identity, *, control_key=None, artifacts=None

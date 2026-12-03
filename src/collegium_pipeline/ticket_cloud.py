@@ -248,9 +248,18 @@ def dispatch(
                     execution, journal, state / "artifacts", store, identity, profiles=profiles
                 ).save
                 if operation == "projection-apply" and "aggregate_admission" in execution:
-                    from scripts.aggregate.controller import configure
+                    from scripts.aggregate.controller import prepare_cloud
 
-                    configure(execution, journal, environ, http, identity)
+                    prepare_cloud(
+                        execution,
+                        journal,
+                        environ,
+                        http,
+                        identity,
+                        operation,
+                        key,
+                        state / "artifacts",
+                    )
                 if operation in {"prepare", "import-jira", "start", "start-jira"}:
                     task = (
                         task_checked(event["task"])
@@ -298,9 +307,18 @@ def dispatch(
                     github = NativeGithubApp(execution, http, journal, root)
                     aggregate = None
                     if "aggregate_admission" in execution:
-                        from scripts.aggregate.controller import configure
+                        from scripts.aggregate.controller import prepare_cloud
 
-                        aggregate = configure(execution, journal, environ, http, identity)
+                        aggregate = prepare_cloud(
+                            execution,
+                            journal,
+                            environ,
+                            http,
+                            identity,
+                            operation,
+                            key,
+                            state / "artifacts",
+                        )
                     reconcile_existing(
                         execution,
                         journal,

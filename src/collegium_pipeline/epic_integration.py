@@ -728,23 +728,9 @@ def reconcile(config, journal, http, operation, *, control_key=None, artifacts=N
         )
     }
     if config.get("epic_origin"):
-        references = [
-            e["data"]
-            for e in journal.events(operation["run_id"])
-            if e["kind"] == "epic_context_reference"
-        ]
-        if not references or not control_key:
-            raise PolicyError("Namespace observation requires its frozen context and explicit key")
-        # Read authority remains valid after its original owner has stopped.
-        from . import epic_namespace as namespace
-        from .namespace_client import namespace_policy
+        from scripts.aggregate.broker_http import namespace_observation_identity
 
-        frame = namespace.verified_request(
-            references[-1]["observations"]["integration"],
-            namespace_policy(config, "integration"),
-            control_key,
-        )
-        identity = frame["native_identity"]
+        identity = namespace_observation_identity(config, journal, operation, control_key)
     actions = Actions(
         config,
         journal,

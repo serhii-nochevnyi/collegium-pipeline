@@ -372,6 +372,10 @@ def _dispatch(
                     template_digest=template_catalog.current.digest,
                     reference_check="canonical root admission before worker dispatch",
                 )
+        if "aggregate_admission" in config:
+            from scripts.aggregate.bindings import preflight
+
+            route["aggregate_admission"] = preflight(config, environ, http)
         print(
             "COLLEGIUM_EPIC_PREFLIGHT="
             + json.dumps(
@@ -540,16 +544,17 @@ def _dispatch(
                 if "aggregate_admission" in execution:
                     if operation not in AGGREGATE_OPERATIONS:
                         raise PolicyError("Aggregate epic action is not integrated")
-                    from scripts.aggregate.controller import configure
+                    from scripts.aggregate.controller import prepare_cloud
 
-                    aggregate = configure(
+                    aggregate = prepare_cloud(
                         execution,
                         journal,
                         environ,
                         http,
                         identity,
-                        control_key=key,
-                        artifacts=state / "artifacts",
+                        operation,
+                        key,
+                        state / "artifacts",
                     )
                     engine.worker_initializer = aggregate.initialize
                 if operation == "preview-final-target":

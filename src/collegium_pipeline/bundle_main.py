@@ -224,11 +224,16 @@ def main(event, root, environ, http, hooks):
             raise PolicyError("Working preflight requires its project Vault key")
         http = http or JsonHttp(config["server"], {"X-Api-Key": key})
         integrations = json.loads((root / "integrations.json").read_text())
+        verified = hooks["verify_control"](config, integrations, http)
+        if "aggregate_admission" in config:
+            from scripts.aggregate.bindings import preflight
+
+            verified["aggregate_admission"] = preflight(config, environ, http)
         print(
             "COLLEGIUM_WORKING_PREFLIGHT="
             + json.dumps(
                 {
-                    **hooks["verify_control"](config, integrations, http),
+                    **verified,
                     "profile": "working",
                     "repository": config["repository"],
                     "base_branch": config["base_branch"],
