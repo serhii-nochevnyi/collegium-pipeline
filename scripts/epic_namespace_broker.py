@@ -57,6 +57,12 @@ def child_request(body, context, policy):
             or data["maintainer_can_modify"] is not False
         ):
             raise ValueError("Child PR differs from its admitted node")
+    elif request["method"] == "PR_MODE" and request["path"] == prefix + "/pull-mode":
+        if (
+            policy.get("child_pr", {}).get("mode_changes") is not True
+            or data.get("branchName") != branch
+        ):
+            raise ValueError("Child PR mode is outside its explicit capability or branch")
     else:
         raise ValueError("Only the selected child branch, candidate commit or PR can be written")
     scope = {
@@ -64,6 +70,11 @@ def child_request(body, context, policy):
         "base_branch": namespace.NAMESPACE + context["origin"]["root_id"],
         "allowed_paths": node["paths"],
     }
+    capability = policy.get("child_pr", {})
+    if capability.get("draft"):
+        scope["pr_draft"] = True
+    if capability.get("mode_changes"):
+        scope["pr_mode_changes"] = True
     native.check_scope(scope, request)
     if request["method"] == "GIT_COMMIT":
         native.decode_changes(scope, data)
@@ -87,6 +98,8 @@ def child_revision(body, context, policy, scope, request, read, remote):
             and request["payload"]["expectedHeadOid"] != revision["head"]
         ):
             raise ValueError("Candidate CAS differs from its accepted child revision")
+    if request["method"] == "PR_MODE" and request["payload"]["expectedHeadOid"] != revision["head"]:
+        raise ValueError("Child PR mode differs from its accepted candidate revision")
     # A slow sibling may still publish a candidate based on an earlier accepted
     # integration revision. It must remain on this graph's exact target lineage;
     # final integration still requires its fresh quality and serial merge checks.
@@ -131,6 +144,26 @@ def child_revision(body, context, policy, scope, request, read, remote):
             or child["object"].get("sha") != revision["head"]
         ):
             raise ValueError("Child head changed before publication")
+        if request["method"] == "PR_MODE":
+            data = request["payload"]
+            pr = read(prefix + "/pulls/" + str(data["number"]))
+            if (
+                not isinstance(pr, dict)
+                or pr.get("number") != data["number"]
+                or pr.get("node_id") != data["pullRequestId"]
+                or pr.get("state") != "open"
+                or pr.get("head", {}).get("ref") != branch
+                or pr.get("base", {}).get("ref") != scope["base_branch"]
+                or any(
+                    pr.get(side, {}).get("repo", {}).get("id") != policy["repository_id"]
+                    for side in ("head", "base")
+                )
+                or "<!-- collegium-run:" + body["payload"]["child_id"] + " -->"
+                not in (pr.get("body") or "")
+                or pr.get("head", {}).get("sha") != revision["head"]
+                or pr.get("base", {}).get("sha") != revision["base"]
+            ):
+                raise ValueError("Child PR mode snapshot differs before mutation")
 
     return live_refs
 
@@ -150,8 +183,10 @@ def child_readback(result, body, context, policy, request, read):
             or ref["object"].get("sha") != body["payload"]["revision"]["source_base"]
         ):
             raise NamespaceOutcomeUnknown("Child branch publication requires reconciliation")
-    elif request["path"].endswith("/pulls"):
-        number = value.get("number")
+    elif request["method"] == "PR_MODE" or request["path"].endswith("/pulls"):
+        mode = request["method"] == "PR_MODE"
+        data = request["payload"]
+        number = data["number"] if mode else value.get("number")
         if type(number) is not int or number <= 0:
             raise NamespaceOutcomeUnknown("Child PR response has no authoritative identity")
         pr = read(prefix + "/pulls/" + str(number))
@@ -159,7 +194,16 @@ def child_readback(result, body, context, policy, request, read):
         if (
             not isinstance(pr, dict)
             or pr.get("state") != "open"
-            or pr.get("draft") is not False
+            or (mode and pr.get("number") != number)
+            or pr.get("draft") is not data["draft"]
+            or (
+                mode
+                and (
+                    pr.get("node_id") != data["pullRequestId"]
+                    or value.get("pullRequest")
+                    != {"id": data["pullRequestId"], "isDraft": data["draft"]}
+                )
+            )
             or pr.get("head", {}).get("ref") != branch
             or pr["head"].get("sha") != revision["head"]
             or pr["head"].get("repo", {}).get("id") != policy["repository_id"]
@@ -291,7 +335,9 @@ def handle(
         # PR creation addresses mutable refs rather than immutable SHAs/CAS.
         # Fence those refs after slow owner reads, then check time immediately
         # before POST. Post-write readback still handles the unavoidable API gap.
-        revision_after_owner = child["method"] == "POST" and child["path"].endswith("/pulls")
+        revision_after_owner = child["method"] == "PR_MODE" or (
+            child["method"] == "POST" and child["path"].endswith("/pulls")
+        )
 
         def child_read(path):
             if read is not None:

@@ -87,3 +87,24 @@ another logical write. An existing physical consumption or unresolved old-wire
 submission prevents this transition. Recovery validates historical links before
 selecting the effective original request, including after the renewed write has
 legitimately consumed its permit.
+
+### Namespace child draft and ready capabilities
+
+Profiles with `pr_draft: true` or `repair_pr_mode: draft` use
+`epic-namespace-policy/v2`. Its explicit `child_pr` booleans freeze the initial
+PR draft mode and permission for subsequent draft/ready transitions. Both helper
+roles carry the same ceiling; only the child role executes those transitions.
+Without these settings, policy v1 remains in use and refuses mode changes.
+
+A mode-enabled profile needs separately reviewed helper code and pins. The build
+selects the current native PR-mode writer for this capability and retains the
+immutable v1 writer for existing profiles. Never update an old helper in place
+or copy its approval digest to a new policy. Installation still requires fresh
+matching provision receipts and claims.
+
+Each actual mode transition consumes one lifetime write slot in the child root
+and shared epic budget, just like branch, commit and PR publication. For example,
+branch + candidate commit + draft PR + ready + draft requires five slots, before
+any later repair commits or mode transitions. Readonly recovery of the original
+successful helper response does not consume another slot or issue GraphQL again.
+The visible mode alone is insufficient to settle an uncertain original action.

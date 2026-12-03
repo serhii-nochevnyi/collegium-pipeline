@@ -30,6 +30,7 @@ def policy_checked(policy):
     if (
         not isinstance(policy, dict)
         or set(policy)
+        - ({"child_pr"} if policy.get("schema_version") == "epic-namespace-policy/v2" else set())
         != {
             "schema_version",
             "role",
@@ -43,11 +44,19 @@ def policy_checked(policy):
             "allowed_paths",
             "required_checks",
         }
-        or policy["schema_version"] != "epic-namespace-policy/v1"
+        or policy["schema_version"] not in {"epic-namespace-policy/v1", "epic-namespace-policy/v2"}
         or policy["role"] not in {"child", "integration"}
         or policy["integration_namespace"] != NAMESPACE
     ):
         raise ValueError("An explicit role-scoped namespace policy is required")
+    if policy["schema_version"] == "epic-namespace-policy/v2":
+        capability = policy.get("child_pr")
+        if (
+            not isinstance(capability, dict)
+            or set(capability) != {"draft", "mode_changes"}
+            or any(type(v) is not bool for v in capability.values())
+        ):
+            raise ValueError("Child PR capabilities must be explicit booleans")
     literal_policy(policy, "00000000-0000-4000-8000-000000000000")
     if len({r["name"] for r in policy["required_checks"]}) != len(policy["required_checks"]):
         raise ValueError("Namespace CI provider requirements must be unique")

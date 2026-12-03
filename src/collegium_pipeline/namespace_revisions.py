@@ -230,7 +230,14 @@ def pr_base_observation(authority, github, doc, pr, base):
         or pr.get("number") != result["number"]
         or pr.get("node_id") != result["node_id"]
         or pr.get("state") != "open"
-        or pr.get("draft") is not False
+        or type(pr.get("draft")) is not bool
+        or (
+            pr["draft"]
+            and not (
+                authority.config.get("pr_draft") is True
+                or authority.config.get("repair_pr_mode") == "draft"
+            )
+        )
         or not (pr.get("body") or "").startswith("<!-- collegium-run:" + authority.child + " -->")
         or pr.get("head", {}).get("ref") != doc["branch"]
         or pr.get("base", {}).get("ref") != authority.config["base_branch"]

@@ -59,6 +59,136 @@ class NamespaceBrokerTests(unittest.TestCase):
         self.http = Mock()
         self.http.request.side_effect = self.platform_read
 
+    def test_child_v2_draft_and_ready_use_exact_owned_pr(self):
+        self.policy.update(
+            schema_version="epic-namespace-policy/v2",
+            role="child",
+            child_pr={"draft": True, "mode_changes": True},
+        )
+        self.context = self.make_context(
+            self.context["origin"]["root_id"], self.f.graph, self.f.children
+        )
+        self.ref, self.parts = namespace.packed_context(self.context, self.policy)
+        self.upload()
+        self.f.git("push", "origin", self.f.seed + ":refs/heads/" + self.f.branch)
+        head = self.f.child("catalogue")
+        child = self.f.children["catalogue"]
+        pr = self.f.prs[1]
+        pr.update(
+            number=1, node_id="PR_owned", draft=False, body="<!-- collegium-run:" + child + " -->"
+        )
+        pr["head"]["repo"]["full_name"] = "owner/repo"
+        pr["base"]["repo"]["full_name"] = "owner/repo"
+        mutations = []
+        observed = {"pr_read": False}
+
+        def provider(method, path, payload=None):
+            if method == "GET":
+                if path == "/repos/owner/repo/pulls/1":
+                    observed["pr_read"] = True
+                return 200, self.provider_read(path)
+            self.assertEqual((method, path), ("POST", "/graphql"))
+            mutations.append(payload)
+            draft = "convertPullRequestToDraft" in payload["query"]
+            op = "convertPullRequestToDraft" if draft else "markPullRequestReadyForReview"
+            pr["draft"] = draft
+            return 200, {"data": {op: {"pullRequest": {"id": "PR_owned", "isDraft": draft}}}}
+
+        for draft in (True, False):
+            payload = {
+                "child_id": child,
+                "revision": {"head": head, "base": self.f.seed, "source_base": self.f.seed},
+                "request": {
+                    "method": "PR_MODE",
+                    "path": "/repos/owner/repo/pull-mode",
+                    "payload": {
+                        "number": 1,
+                        "pullRequestId": "PR_owned",
+                        "branchName": "collegium/" + child,
+                        "expectedHeadOid": head,
+                        "draft": draft,
+                    },
+                },
+            }
+            with patch.object(broker.native, "http_request", side_effect=provider):
+                self.assertEqual(
+                    self.call("child-request", payload)["pullRequest"]["isDraft"], draft
+                )
+        self.assertEqual(len(mutations), 2)
+        self.assertFalse(pr["draft"])
+        # A PR can retain a cached older base after the live target advances.
+        # Reject that snapshot before GraphQL instead of losing a successful effect.
+        pr["base"]["sha"] = "e" * 40
+        with (
+            patch.object(broker.native, "http_request", side_effect=provider),
+            self.assertRaises(broker.native.PreEffectRefused),
+        ):
+            self.call("child-request", payload)
+        self.assertEqual(len(mutations), 2)
+        pr["base"]["sha"] = self.f.seed
+        observed["pr_read"] = False
+
+        def retarget_during_owner(method, path):
+            result = self.platform_read(method, path)
+            if "/runs/" in path and observed["pr_read"]:
+                pr["base"]["ref"] = "main"
+            return result
+
+        self.http.request.side_effect = retarget_during_owner
+        with (
+            patch.object(broker.native, "http_request", side_effect=provider),
+            self.assertRaises(broker.native.PreEffectRefused),
+        ):
+            self.call("child-request", payload)
+        self.assertEqual(pr["base"]["ref"], "main")
+        self.assertEqual(len(mutations), 2)
+
+    def test_child_v1_refuses_mode_and_v2_draft_scope_is_explicit(self):
+        policy = {**self.policy, "role": "child"}
+        child = next(iter(self.context["children"].values()))
+        data = {
+            "number": 1,
+            "pullRequestId": "PR_owned",
+            "branchName": "collegium/" + child,
+            "expectedHeadOid": self.f.seed,
+            "draft": True,
+        }
+        body = {
+            "purpose": "write",
+            "operation": "child-request",
+            "payload": {
+                "child_id": child,
+                "revision": {},
+                "request": {
+                    "method": "PR_MODE",
+                    "path": "/repos/owner/repo/pull-mode",
+                    "payload": data,
+                },
+            },
+        }
+        with self.assertRaisesRegex(ValueError, "capability"):
+            broker.child_request(body, self.context, policy)
+        request = body["payload"]["request"]
+        request.update(
+            method="POST",
+            path="/repos/owner/repo/pulls",
+            payload={
+                "title": "Child",
+                "body": "<!-- collegium-run:" + child + " -->",
+                "head": "collegium/" + child,
+                "base": namespace.NAMESPACE + self.context["origin"]["root_id"],
+                "draft": True,
+                "maintainer_can_modify": False,
+            },
+        )
+        with self.assertRaises(ValueError):
+            broker.child_request(body, self.context, policy)
+        policy.update(
+            schema_version="epic-namespace-policy/v2",
+            child_pr={"draft": True, "mode_changes": False},
+        )
+        self.assertTrue(broker.child_request(body, self.context, policy)[0]["pr_draft"])
+
     def make_context(self, root, graph, children):
         return {
             "schema_version": "epic-context/v1",

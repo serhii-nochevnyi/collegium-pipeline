@@ -6,7 +6,7 @@ import re
 from .credentials import DEV_SERVER
 from .domain import PolicyError, digest
 from .epic_templates import config_origin_checked
-from .helper_source import retained_helper
+from .helper_source import namespace_v1_source, publication_helper
 from .namespace_client import namespace_policy
 from .native_broker import binding_digest
 
@@ -18,7 +18,7 @@ def files(source, config, role):
     policy = namespace_policy(config, role)
     values = {
         name: (
-            retained_helper(source)
+            publication_helper(source, config)
             if name == "native_github_broker.py"
             else (source / "scripts" / name).read_text()
         )
@@ -38,6 +38,10 @@ def files(source, config, role):
         values["collegium_pipeline/" + name] = (
             source / "src/collegium_pipeline" / name
         ).read_text()
+    if policy["schema_version"] == "epic-namespace-policy/v1":
+        for name in ("epic_namespace_broker.py", "epic_namespace.py"):
+            path = name if name.endswith("_broker.py") else "collegium_pipeline/" + name
+            values[path] = namespace_v1_source(source, name)
     values["namespace_scope.json"] = json.dumps(policy, sort_keys=True)
     scope = {
         "repository": config["repository"],
@@ -46,6 +50,8 @@ def files(source, config, role):
     }
     if config.get("pr_draft"):
         scope["pr_draft"] = True
+    if config.get("repair_pr_mode") == "draft":
+        scope["pr_mode_changes"] = True
     values["broker_scope.json"] = json.dumps(scope, sort_keys=True)
     if sum(len(text.encode()) for text in values.values()) > 256000:
         raise PolicyError("Namespace helper closure exceeds code.files budget")

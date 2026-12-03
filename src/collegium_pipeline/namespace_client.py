@@ -47,9 +47,20 @@ def namespace_policy(config, role=None):
 
     role = role or role_for_config(config)
     spec = configured(role_config(config, "child"))
+    capabilities = {}
+    if config.get("pr_draft") or config.get("repair_pr_mode") == "draft":
+        capabilities = {
+            "child_pr": {
+                "draft": config.get("pr_draft", False),
+                "mode_changes": config.get("repair_pr_mode") == "draft",
+            }
+        }
     return namespace.policy_checked(
         {
-            "schema_version": "epic-namespace-policy/v1",
+            "schema_version": "epic-namespace-policy/v2"
+            if capabilities
+            else "epic-namespace-policy/v1",
+            **capabilities,
             "role": role,
             **{
                 k: config[k]

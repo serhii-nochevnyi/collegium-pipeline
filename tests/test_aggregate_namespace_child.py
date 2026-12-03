@@ -41,6 +41,7 @@ class NamespaceChildTests(unittest.TestCase):
         bootstrap=False,
         write_capacity=8,
         write_slots=3,
+        child_modes=False,
         token_capacity=300,
         final_publication=False,
     ):
@@ -89,6 +90,8 @@ class NamespaceChildTests(unittest.TestCase):
             value.parent["project_id"] = flow.client.writer["project_id"]
             value.parent["recovery_store"]["owner"] = flow.client.native["automation_id"]
             value.f.shared.refs["main"] = git.seed
+            if child_modes:
+                value.parent.update(pr_draft=True, repair_pr_mode="draft")
             if final_publication:
                 value.fixture.graph["tickets"] = value.fixture.graph["tickets"][:1]
                 scope = broker_scope(value.parent)
@@ -137,6 +140,15 @@ class NamespaceChildTests(unittest.TestCase):
                 value.definition["delivery"]["final_broker"] = binding
 
         gateway_class = namespace_fx.Gateway
+
+        def mode_gateway(config, directory, store):
+            value = gateway_class(config, directory, store)
+            for helper in value.helpers.values():
+                files = helper["code"]["current"]["files"]
+                scope = json.loads(files["broker_scope.json"])
+                scope.update(pr_draft=True, pr_mode_changes=True)
+                files["broker_scope.json"] = json.dumps(scope)
+            return value
 
         def final_gateway(config, directory, store):
             value = gateway_class(config, directory, store)
@@ -197,6 +209,8 @@ class NamespaceChildTests(unittest.TestCase):
             patch.object(templates.EpicTemplateTests, "setUp", parent_setup),
             patch.object(namespace_fx, "Gateway", side_effect=final_gateway)
             if final_publication
+            else patch.object(namespace_fx, "Gateway", side_effect=mode_gateway)
+            if child_modes
             else nullcontext(),
         ):
             case.setUp()
@@ -382,6 +396,16 @@ class NamespaceChildTests(unittest.TestCase):
                     "ref": payload["ref"],
                     "object": {"type": "commit", "sha": payload["sha"]},
                 }
+            if child_modes and method == "POST" and path == "/graphql":
+                pr = next(
+                    p
+                    for p in prs.values()
+                    if p["node_id"] == payload["variables"]["input"]["pullRequestId"]
+                )
+                draft = "convertPullRequestToDraft" in payload["query"]
+                op = "convertPullRequestToDraft" if draft else "markPullRequestReadyForReview"
+                pr["draft"] = draft
+                return 200, {"data": {op: {"pullRequest": {"id": pr["node_id"], "isDraft": draft}}}}
             if final_publication and method == "PATCH" and "/pulls/" in path:
                 assert payload == {"state": "closed"}
                 pr = prs[int(path.rsplit("/", 1)[1])]
@@ -485,12 +509,90 @@ class NamespaceChildTests(unittest.TestCase):
         )
 
     def finish(self, call):
+        reason = None
         for _ in range(32):
             try:
                 return call()
-            except AdmissionHeld:
-                continue
-        self.fail("No admitted child write")
+            except AdmissionHeld as exc:
+                reason = str(exc)
+        self.fail("No admitted child write: " + str(reason))
+
+    def test_child_modes_share_root_budget_and_recover_original_ready(self):
+        self.scenario(child_modes=True, write_slots=5, bootstrap=True, write_capacity=16)
+        self.finish(lambda: self.broker.branch(self.child, self.git.seed))
+        path = self.engine.load(self.case.root)["graph"]["tickets"][0]["paths"][0]
+        head = self.finish(
+            lambda: self.broker.commit(
+                self.child, self.branch, self.git.seed, {path: "value = 1\n"}, 0
+            )
+        )
+        self.doc.update(head=head, state="opening_pr")
+        self.driver._save(self.child, self.doc)
+        result = self.finish(
+            lambda: self.broker.open_pr(self.child, self.branch, head, self.git.seed, "Draft child")
+        )
+        pr = self.prs[result["number"]]
+        self.assertTrue(pr["draft"])
+        self.doc.update(pr=result, state="reviewing")
+        self.driver._save(self.child, self.doc)
+        for side in ("head", "base"):
+            pr[side]["repo"]["full_name"] = "owner/repo"
+        original = self.context.observe_broker
+        interrupted = []
+
+        def observe(github, operation, found):
+            if operation["operation"] == "ready" and not interrupted:
+                interrupted.append(copy.deepcopy(operation))
+                raise RuntimeError("fixture interrupted after ready helper response")
+            return original(github, operation, found)
+
+        with patch.object(self.context, "observe_broker", side_effect=observe):
+            with self.assertRaises(RuntimeError):
+                self.finish(
+                    lambda: self.broker.draft(
+                        self.child, pr["number"], pr["node_id"], draft=False, cycle=0
+                    )
+                )
+        before = copy.deepcopy(self.case.journal.events(self.child))
+        effects = len(self.case.f.gateway.effects)
+        self.case.journal.aggregate_native_controller = None
+        reader = observation_client(
+            self.engine.config,
+            self.case.journal,
+            self.child,
+            http=self.case.f.gateway,
+            provided=None,
+            control_key=self.case.f.store.key,
+            artifacts=self.engine.artifacts,
+        )
+        for _ in range(2):
+            self.assertEqual(reader.aggregate_observe(interrupted[0])["result"], {"draft": False})
+        self.assertEqual(self.case.journal.events(self.child), before)
+        self.assertEqual(len(self.case.f.gateway.effects), effects)
+        self.case.journal.aggregate_native_controller = self.context
+        self.finish(
+            lambda: self.broker.draft(self.child, pr["number"], pr["node_id"], draft=False, cycle=0)
+        )
+        self.finish(
+            lambda: self.broker.draft(self.child, pr["number"], pr["node_id"], draft=True, cycle=1)
+        )
+        self.assertTrue(pr["draft"])
+        for _ in range(12):
+            if writes.flush(self.context.flow, self.child)["state"] == "ready":
+                break
+        else:
+            self.fail("No final child settlement ACK")
+        self.assertEqual(len(self.prs), 1)
+        self.assertEqual(
+            sum(
+                e["kind"] == "aggregate_permit_consumed"
+                for e in self.case.journal.events(self.child)
+            ),
+            5,
+        )
+        self.assertEqual(
+            sum(method == "POST" and path == "/graphql" for method, path, _ in self.posts), 2
+        )
 
     def test_child_branch_commit_pr_settle_once_and_repeat(self):
         self.scenario()

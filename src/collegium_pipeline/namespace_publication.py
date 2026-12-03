@@ -151,6 +151,12 @@ class Authority:
             or descriptor["kind"] != "broker"
         ):
             raise PolicyError("Child publication requires an exact broker descriptor")
+        if (
+            descriptor["operation"] in {"draft", "ready"}
+            and namespace_policy(self.config, "child").get("child_pr", {}).get("mode_changes")
+            is not True
+        ):
+            raise PolicyError("Child PR mode requires its explicit namespace capability")
         identity = digest(
             {
                 "run": self.child,

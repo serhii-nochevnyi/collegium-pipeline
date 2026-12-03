@@ -503,7 +503,7 @@ class NativeGithubApp(GithubApp):
                 raise PolicyError("Child recovery lacks its immutable publication witness")
             from .integration_refusals import reconcile_requests
 
-            return reconcile_requests(
+            result = reconcile_requests(
                 self.http,
                 self.http.journal,
                 descriptor,
@@ -515,7 +515,15 @@ class NativeGithubApp(GithubApp):
                     }
                 ],
                 config=self.config,
+                mode_success=descriptor["operation"] in {"draft", "ready"},
             )
+            if descriptor["operation"] in {"draft", "ready"} and result is None:
+                raise PolicyError(
+                    "Child PR mode needs its original successful typed helper response"
+                )
+            # A successful receipt authorizes the ordinary typed provider
+            # observation; only a proven refusal short-circuits reconciliation.
+            return None if result and result.get("completed") is True else result
 
     def ci_identity(self, pr):
         from .namespace_client import role_for_config
