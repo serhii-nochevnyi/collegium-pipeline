@@ -715,6 +715,10 @@ def reconcile(config, journal, http, operation, *, control_key=None, artifacts=N
 
     if operation["operation"] != "epic_integration":
         raise PolicyError("Unknown native integration recovery operation")
+    if "aggregate_admission" in config and not config.get("epic_origin"):
+        from scripts.aggregate.broker_http import reconcile_integration
+
+        return reconcile_integration(config, journal, http, operation, control_key, artifacts)
     identity = {
         k: os.environ.get(env, "")
         for k, env in (
@@ -741,23 +745,6 @@ def reconcile(config, journal, http, operation, *, control_key=None, artifacts=N
             control_key,
         )
         identity = frame["native_identity"]
-    literal_aggregate = "aggregate_admission" in config and not config.get("epic_origin")
-    if literal_aggregate:
-        if not control_key:
-            raise PolicyError("Literal aggregate recovery requires its explicit control key")
-        from scripts.aggregate.broker_http import integration_witness
-
-        request = integration_witness(config, journal, operation, control_key, artifacts)
-        if (
-            set(request) != {"method", "path", "payload"}
-            or request["method"] != "EPIC_ACTION"
-            or request["path"] != "/repos/" + config["repository"] + "/epic-integration"
-        ):
-            raise PolicyError("Literal recovery original helper route differs")
-        body = contract.verified(request["payload"], integration_policy(config), control_key)
-        if body["purpose"] != "write":
-            raise PolicyError("Literal recovery needs its original write authority")
-        identity = body["native_identity"]
     actions = Actions(
         config,
         journal,
@@ -770,12 +757,6 @@ def reconcile(config, journal, http, operation, *, control_key=None, artifacts=N
     core = operation["payload"]
     if operation["key"] != "integration:" + action_id(core):
         raise PolicyError("Integration recovery action identity differs")
-    if literal_aggregate:
-        from scripts.aggregate.broker_observation import verify
-
-        return verify(config, journal, actions.transport, operation, integration_actions=actions)[
-            "result"
-        ]
     from .integration_refusals import reconcile as reconcile_refusal
 
     refused = reconcile_refusal(actions, operation)

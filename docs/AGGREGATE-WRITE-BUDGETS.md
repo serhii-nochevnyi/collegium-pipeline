@@ -128,3 +128,15 @@ that authenticated artifact, so it needs no live controller or session identity
 environment. Pass its explicit control key and original artifacts. Recovery does
 not allocate another permit, post another helper mutation or change the journal;
 a resumed controller can subsequently synchronize the observed result.
+
+A later native attempt may append a linked, signed witness only after an exact
+`broker_not_started` proof and verification that the previous wire has neither
+submission intent nor consumed permit. Historical seals remain immutable and are
+validated on recovery. Unknown, submitted or consumed effects cannot use renewal
+as replay permission.
+
+Read-only literal recovery also recognizes the pinned original helper's exact
+`broker_pre_effect_refused` receipt. It returns the no-effect evidence without
+recording journal events or releasing aggregate reservations. The resumed owner
+must persist and account for that evidence separately; an ordinary HTTP 400 or
+current Git absence is insufficient.

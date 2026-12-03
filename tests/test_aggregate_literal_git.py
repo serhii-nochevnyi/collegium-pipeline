@@ -462,6 +462,53 @@ class LiteralGitTests(unittest.TestCase):
             1,
         )
 
+    def test_literal_public_refusal_observation_is_readonly(self):
+        self.scenario()
+        original = helper.execute
+
+        def refused(scope, request):
+            if request["method"] == "EPIC_ACTION":
+                return 400, {"code": "broker_pre_effect_refused", "effect_not_started": True}
+            return original(scope, request)
+
+        with patch.object(helper, "execute", side_effect=refused):
+            for _ in range(32):
+                try:
+                    self.actions.ensure(self.case.engine)
+                except AdmissionHeld:
+                    continue
+                except Exception:
+                    if self.mutations:
+                        break
+                    raise
+                self.fail("Expected fixture helper refusal")
+            else:
+                self.fail("No helper dispatch")
+        operation = [
+            e["data"]["operation"]
+            for e in self.journal.events(self.case.root)
+            if e["kind"] == "effect_attempt"
+            and e["data"]["operation"].get("operation") == "epic_integration"
+        ][-1]
+        before = copy.deepcopy(self.journal.events(self.case.root))
+        self.journal.aggregate_native_controller = None
+        from collegium_pipeline.epic_integration import reconcile
+
+        for _ in range(2):
+            with patch.dict(os.environ, {}, clear=True):
+                result = reconcile(
+                    self.case.config,
+                    self.journal,
+                    self.actions.http,
+                    operation,
+                    control_key=self.actions.key,
+                    artifacts=self.case.engine.artifacts,
+                )
+            self.assertTrue(result["not_started"])
+            self.assertEqual(result["key"], operation["key"])
+        self.assertEqual(before, self.journal.events(self.case.root))
+        self.assertEqual(len(self.mutations), 1)
+
     def test_literal_child_merge_and_probe_share_the_canonical_root_budget(self):
         self.scenario()
 

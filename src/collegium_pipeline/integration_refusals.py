@@ -49,6 +49,7 @@ def reconcile_requests(
     config=None,
     legacy_allowed=False,
     mode_success=False,
+    observation_only=False,
 ):
     """Only a pinned typed receipt for the latest exact attempt proves no effect."""
     root = operation["run_id"]
@@ -105,7 +106,8 @@ def reconcile_requests(
         native, _ = transport.http.request("GET", transport.path + "/runs/" + rid)
         code_ref = native.get("code_ref", "")
         if (
-            native.get("automation_id") != transport.binding["automation_id"]
+            (observation_only and native.get("id") != rid)
+            or native.get("automation_id") != transport.binding["automation_id"]
             or native.get("status") != "succeeded"
             or native.get("output_cut") is not False
             or not re.fullmatch(r"v[1-9][0-9]*", code_ref)
@@ -179,6 +181,8 @@ def reconcile_requests(
             "request_digest": key,
             "historical_code_migration": legacy,
         }
+        if observation_only:
+            return {"key": operation["key"], "not_started": True, "evidence": evidence}
         with journal.transaction():
             journal.record(root, "epic_integration_refusal", evidence)
             journal.record(root, "effect_not_started", {"operation": operation})

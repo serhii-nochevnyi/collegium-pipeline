@@ -192,27 +192,47 @@ def prepare_integration_witness(context, operation, actions):
         for e in journal.events(root)
         if e["kind"] == "aggregate_integration_witness" and e["data"].get("identity") == original
     ]
-    if not previous:
-        request = {
-            "method": "NS_ACTION" if actions.namespaced else "EPIC_ACTION",
-            "path": actions.path,
-            "payload": actions._proof(
-                operation["payload"], actions.write_authority, purpose="write"
-            ),
+    request = {
+        "method": "NS_ACTION" if actions.namespaced else "EPIC_ACTION",
+        "path": actions.path,
+        "payload": actions._proof(operation["payload"], actions.write_authority, purpose="write"),
+    }
+    artifacts = (
+        actions.artifacts
+        if isinstance(actions.artifacts, Artifacts)
+        else Artifacts(actions.artifacts)
+    )
+    prior_request = (
+        integration_witness(context.config, journal, operation, actions.key, artifacts)
+        if previous
+        else None
+    )
+    # A new owner cannot reuse an old attempt's authority. Renew only with
+    # positive pre-submission proof; any consumed/uncertain effect keeps its wire.
+    renew = prior_request is not None and (
+        prior_request["payload"]["body"]["native_identity"] != context.client.native
+        or prior_request["payload"]["body"]["expires_at"] <= request["payload"]["body"]["issued_at"]
+    )
+    if not previous or renew:
+        value = {
+            "descriptor_digest": digest(operation),
+            "request_digest": digest(request),
+            "config_digest": config_digest(context.config),
         }
-        seal = contract.signed(
-            {
-                "descriptor_digest": digest(operation),
-                "request_digest": digest(request),
-                "config_digest": config_digest(context.config),
-            },
-            actions.key,
-        )
-        artifacts = (
-            actions.artifacts
-            if isinstance(actions.artifacts, Artifacts)
-            else Artifacts(actions.artifacts)
-        )
+        if renew:
+            prior = previous[-1]
+            prior_seal = artifacts.get(prior["data"]["artifact_digest"])["seal"]
+            value.update(
+                previous=digest(prior_seal),
+                unstarted_sequence=integration_unstarted(
+                    journal,
+                    operation,
+                    prior,
+                    prior_seal,
+                    before=max(e["sequence"] for e in journal.events(root)) + 1,
+                ),
+            )
+        seal = contract.signed(value, actions.key)
         artifact = artifacts.put({"request": request, "seal": seal})
         journal.record(
             root,
@@ -241,20 +261,43 @@ def integration_witness(config, journal, operation, key, artifacts):
         for e in journal.events(operation["run_id"])
         if e["kind"] == "aggregate_integration_witness" and e["data"].get("identity") == original
     ]
-    if len(saved) != 1:
+    if not saved:
         raise Denied("integration_original_witness_missing")
     artifacts = artifacts if isinstance(artifacts, Artifacts) else Artifacts(artifacts)
-    value = artifacts.get(saved[0]["artifact_digest"])
-    if set(value) != {"request", "seal"}:
-        raise Denied("integration_original_witness_differ")
-    request = value["request"]
-    if signed_checked(value["seal"], key) != {
-        "descriptor_digest": digest(operation),
-        "request_digest": digest(request),
-        "config_digest": config_digest(config),
-    }:
-        raise Denied("integration_original_seal_differ")
+    events = [
+        e
+        for e in journal.events(operation["run_id"])
+        if e["kind"] == "aggregate_integration_witness" and e["data"].get("identity") == original
+    ]
+    prior = prior_seal = request = None
+    for event in events:
+        value = artifacts.get(event["data"]["artifact_digest"])
+        if set(value) != {"request", "seal"}:
+            raise Denied("integration_original_witness_differ")
+        request = value["request"]
+        expected = {
+            "descriptor_digest": digest(operation),
+            "request_digest": digest(request),
+            "config_digest": config_digest(config),
+        }
+        if prior is not None:
+            expected.update(
+                previous=digest(prior_seal),
+                unstarted_sequence=integration_unstarted(
+                    journal, operation, prior, prior_seal, before=event["sequence"]
+                ),
+            )
+        if signed_checked(value["seal"], key) != expected:
+            raise Denied("integration_original_seal_differ")
+        prior, prior_seal = event, value["seal"]
     return request
+
+
+def integration_unstarted(journal, operation, prior, seal, *, before):
+    """Share the target adapter's full no-submission/non-consumption proof."""
+    from collegium_pipeline.aggregate_targets import _unstarted
+
+    return _unstarted(journal, operation, {**prior, "data": {"seal": seal}}, before=before)
 
 
 def integration_request(config, journal, operation, actions, *, native=None):
@@ -295,6 +338,53 @@ def integration_request(config, journal, operation, actions, *, native=None):
             raise Denied("integration_current_writer_differ")
         namespace.current_authority(body)
     return request
+
+
+def reconcile_integration(config, journal, http, operation, key, artifacts):
+    """DEV-only literal recovery stays outside the legacy runtime archive."""
+    from collegium_pipeline import epic_integration_contract as contract
+    from collegium_pipeline.domain import PolicyError
+    from collegium_pipeline.epic_integration import Actions
+    from collegium_pipeline.epic_profile import integration_policy
+    from collegium_pipeline.integration_refusals import reconcile_requests
+
+    from .broker_observation import verify
+
+    if not key:
+        raise PolicyError("Literal aggregate recovery requires its explicit control key")
+    request = integration_witness(config, journal, operation, key, artifacts)
+    if (
+        set(request) != {"method", "path", "payload"}
+        or request["method"] != "EPIC_ACTION"
+        or request["path"] != "/repos/" + config["repository"] + "/epic-integration"
+    ):
+        raise PolicyError("Literal recovery original helper route differs")
+    body = contract.verified(request["payload"], integration_policy(config), key)
+    if body["purpose"] != "write":
+        raise PolicyError("Literal recovery needs its original write authority")
+    actions = Actions(
+        config,
+        journal,
+        http,
+        operation["run_id"],
+        key,
+        body["native_identity"],
+        artifacts=artifacts,
+    )
+    integration_checked(config, journal, operation, actions)
+    refused = reconcile_requests(
+        actions.transport,
+        journal,
+        operation,
+        [request],
+        config=config,
+        observation_only=True,
+    )
+    if refused is not None:
+        return refused
+    return verify(config, journal, actions.transport, operation, integration_actions=actions)[
+        "result"
+    ]
 
 
 def final_checked(context, operation, authority):

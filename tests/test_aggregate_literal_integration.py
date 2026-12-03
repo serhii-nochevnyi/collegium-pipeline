@@ -64,6 +64,79 @@ class LiteralIntegrationContractTests(unittest.TestCase):
                 native=self.actions.identity,
             )
 
+    def _retry_attempt(self):
+        identity = broker_http.consumption._broker_identity(self.operation)
+        self.journal.record(
+            self.f.root,
+            "broker_intent",
+            {
+                "key": self.operation["key"],
+                "identity": identity,
+                "operation": self.operation["operation"],
+            },
+        )
+        intent = self.journal.events(self.f.root)[-1]["sequence"]
+        self.journal.record(
+            self.f.root,
+            "broker_not_started",
+            {
+                "key": self.operation["key"],
+                "identity": identity,
+                "intent_sequence": intent,
+                "descriptor_digest": broker_http.consumption.digest(self.operation),
+            },
+        )
+        self.actions.identity = {**self.f.identity, "attempt_id": "att_retry"}
+        self.actions.write_authority = {
+            **self.actions.write_authority,
+            "native_identity": self.actions.identity,
+        }
+        self.context.client.native = self.actions.identity
+
+    def test_proven_unsubmitted_retry_appends_authenticated_witness_chain(self):
+        original = broker_http.prepare_integration_witness(
+            self.context, self.operation, self.actions
+        )
+        self._retry_attempt()
+        renewed = broker_http.prepare_integration_witness(
+            self.context, self.operation, self.actions
+        )
+        self.assertNotEqual(original, renewed)
+        self.assertEqual(renewed["payload"]["body"]["native_identity"], self.actions.identity)
+        before = copy.deepcopy(self.journal.events(self.f.root))
+        self.assertEqual(
+            broker_http.integration_witness(
+                self.f.config,
+                self.journal,
+                self.operation,
+                self.actions.key,
+                self.actions.artifacts,
+            ),
+            renewed,
+        )
+        self.assertEqual(
+            broker_http.prepare_integration_witness(self.context, self.operation, self.actions),
+            renewed,
+        )
+        self.assertEqual(before, self.journal.events(self.f.root))
+
+    def test_original_submission_prevents_witness_renewal(self):
+        original = broker_http.prepare_integration_witness(
+            self.context, self.operation, self.actions
+        )
+        self._retry_attempt()
+        self.journal.record(
+            self.f.root,
+            "broker_rpc_intent",
+            {
+                "key": broker_http.consumption.digest(original),
+            },
+        )
+        before = copy.deepcopy(self.journal.events(self.f.root))
+        with self.assertRaisesRegex(ValueError, "original submission"):
+            broker_http.prepare_integration_witness(self.context, self.operation, self.actions)
+        self.assertEqual(before, self.journal.events(self.f.root))
+
     def test_literal_membership_refuses_changed_child_owner_before_witness(self):
         doc = self.actions.document()
         key = next(iter(doc["nodes"]))
