@@ -265,6 +265,10 @@ def serve(event, root, environ, hooks, http=None):
         raise PolicyError("Independent controls are DEV only")
     key = environ["PIPELINE_CONTROL_KEY"]
     http = http or JsonHttp(scope["server"], {"X-Api-Key": key})
+    if event == {"action": "delivery-control", "operation": "overview"} and isinstance(
+        http, JsonHttp
+    ):
+        http.timeout = 3
     identity = hooks["cloud_identity"](environ)
     a, _ = http.request("GET", "/api/automations/" + identity["automation_id"])
     parent, _ = http.request("GET", "/api/automations/" + scope["owner"])
@@ -275,9 +279,13 @@ def serve(event, root, environ, hooks, http=None):
         or parent["project_id"] != scope["project_id"]
     ):
         raise PolicyError("Control and owner must remain paused in the same DEV project")
-    result = handle(
-        event, Path(environ["ARANARIUM_STATE_DIR"]) / "controls", scope, key, http, identity
-    )
+    if event == {"action": "delivery-control", "operation": "overview"}:
+        person_run(http, identity, event)
+        result = hooks["overview"](scope, http)
+    else:
+        result = handle(
+            event, Path(environ["ARANARIUM_STATE_DIR"]) / "controls", scope, key, http, identity
+        )
     print(
         json.dumps({**result, "mac": mac(result, key)})
         if event.get("action") in {"publish", "fault"}

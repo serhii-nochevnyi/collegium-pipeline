@@ -31,6 +31,10 @@ def event_for(command, lane, *, payload=None, root=None, jira=None, profile=None
         and lane == "ticket"
     ):
         raise PolicyError("Selected delivery profile is not available for this lane")
+    if command == "overview":
+        if any(v is not None for v in (payload, root, jira, profile, source_id)):
+            raise PolicyError("Overview accepts no task, profile or run input")
+        return {"action": "delivery-control", "operation": "overview"}
     if command == "refresh-base":
         if (
             lane != "ticket"
@@ -243,6 +247,33 @@ def summarize(record):
     """
     result = record.get("result")
     result = result if isinstance(result, dict) else {}
+    if result.get("schema_version") == "operations-overview/v1":
+        return {
+            "status": record.get("status"),
+            **{
+                k: result.get(k)
+                for k in (
+                    "schema_version",
+                    "project_id",
+                    "coverage",
+                    "complete",
+                    "sources",
+                    "unavailable",
+                    "canonical_runs",
+                    "state_counts",
+                    "accounted_tokens",
+                    "unknown_token_runs",
+                    "billed_usd",
+                    "billed_usd_state",
+                    "captured_at",
+                    "acceptance_authority",
+                )
+            },
+            "visible_rows": len(result.get("rows", [])),
+            "visible_workers": len(result.get("workers", [])),
+            "omitted_rows": result.get("omitted_rows"),
+            "omitted_workers": result.get("omitted_workers"),
+        }
     quality = result.get("quality")
     quality = quality if isinstance(quality, dict) else {}
     final = result.get("final_pr")
@@ -299,6 +330,8 @@ def save(path, value):
 
 def submit(http, path, lane, event, *, config=None):
     # An existing receipt always means observe the original request. Never POST again.
+    if event.get("operation") == "overview" and (config is not None or lane != "ticket"):
+        raise PolicyError("Overview uses only its fixed project control channel")
     path.parent.mkdir(parents=True, exist_ok=True)
     owner = INVESTIGATE if lane == "investigate" else CONTROLLER
     project = PROJECT
@@ -372,7 +405,8 @@ def submit(http, path, lane, event, *, config=None):
     if row["status"] != "paused" or row["project_id"] != project:
         raise PolicyError("Manual operator requires its paused DEV project automation")
     if (
-        (
+        event.get("operation") == "overview"
+        or (
             lane == "ticket"
             or lane == "epic"
             and event.get("profile") in {"epic-execution", "epic-native", "epic-template"}
@@ -392,7 +426,7 @@ def submit(http, path, lane, event, *, config=None):
         event = {
             "action": "delivery-control",
             "operation": event["operation"],
-            "run_id": event["run_id"],
+            **({"run_id": event["run_id"]} if event.get("run_id") else {}),
         }
     record = {"automation_id": owner, "event": event, "status": "submission_pending"}
     with path.open("x") as out:
@@ -477,6 +511,7 @@ def main(argv=None):
             "cancel",
             "drain",
             "observe",
+            "overview",
             "preflight",
             "mcp-preflight",
             "evidence",
@@ -519,12 +554,15 @@ def main(argv=None):
     args = parser.parse_args(argv)
     http = local_platform(server=DEV_SERVER, timeout=45)
     if args.command != "observe":
-        if not args.lane:
+        if not args.lane and args.command != "overview":
             parser.error("--lane is required")
+        if args.command == "overview" and (args.config or args.lane):
+            parser.error("overview uses its installed project sources without lane/config")
+        lane = args.lane or "ticket"
         payload = json.loads(args.input.read_text()) if args.input else None
         event = event_for(
             args.command,
-            args.lane,
+            lane,
             payload=payload,
             root=args.run_id,
             jira=args.jira,
@@ -534,9 +572,9 @@ def main(argv=None):
         if args.config:
             from .config import load_config
 
-            record = submit(http, args.receipt, args.lane, event, config=load_config(args.config))
+            record = submit(http, args.receipt, lane, event, config=load_config(args.config))
         else:
-            record = submit(http, args.receipt, args.lane, event)
+            record = submit(http, args.receipt, lane, event)
     else:
         record = observe(http, args.receipt)
     end = time.monotonic() + args.wait
