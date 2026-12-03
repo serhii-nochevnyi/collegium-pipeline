@@ -61,7 +61,9 @@ except Denied:
 else:
     raise AssertionError('Malformed aggregate settings were accepted')
 import collegium_pipeline.config
+import collegium_pipeline.aggregate_targets
 assert '/runtime.zip/collegium_pipeline/' in collegium_pipeline.config.__file__
+assert '/runtime.zip/collegium_pipeline/' in collegium_pipeline.aggregate_targets.__file__
 print('isolated aggregate source closure verified')
 """
         from collegium_pipeline.control_bundle import control_loader

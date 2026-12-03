@@ -21,13 +21,19 @@ def verify(
     namespace_authority=None,
     integration_actions=None,
     publication_authority=None,
+    target_actions=None,
 ):
     from .controller import settings_checked
 
     settings = settings_checked(config)
     root = operation["run_id"]
     expected_config = config
-    if publication_authority is not None:
+    if target_actions is not None:
+        from collegium_pipeline.aggregate_targets import request as target_request
+
+        target_request(config, journal, operation, target_actions)
+        expected_config = target_actions.transport_config
+    elif publication_authority is not None:
         from .broker_http import final_request
 
         final_request(config, journal, operation, publication_authority)
@@ -80,7 +86,13 @@ def verify(
     from collegium_pipeline.namespace_client import role_for_config
 
     role = role_for_config(config)
-    if publication_authority is not None:
+    if target_actions is not None:
+        from collegium_pipeline.aggregate_targets import request as target_request
+
+        request, writer = target_request(config, journal, operation, target_actions)
+        if any(writer[k] != claim["source"][k] for k in ("automation_id", "run_id", "attempt_id")):
+            raise Denied("target_original_consumed_writer_differ")
+    elif publication_authority is not None:
         from .broker_http import final_request
 
         request, writer = final_request(config, journal, operation, publication_authority)
@@ -166,7 +178,11 @@ def verify(
     if not isinstance(body, dict):
         raise Denied("broker_observation_typed_result_missing")
     kind, payload = operation["operation"], operation["payload"]
-    if kind == "epic_integration":
+    if target_actions is not None:
+        from collegium_pipeline.aggregate_targets import result as target_result
+
+        expected = target_result(target_actions, body)
+    elif kind == "epic_integration":
         action = payload["action"]
         expected_ref = integration_actions.policy["integration_branch"]
         if action["kind"] == "refresh":

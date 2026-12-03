@@ -329,9 +329,7 @@ class Actions:
             raise PolicyError("Target readback changed the canonical Git object identity")
         return {k: v for k, v in result.items() if k != "observed"}
 
-    def reconcile_refusal(self):
-        from .integration_refusals import reconcile_requests
-
+    def write_requests(self):
         frames = [self.body["write"]]
         for event in self.journal.events(self.root):
             if event["kind"] != "epic_target_retry_authority":
@@ -347,7 +345,7 @@ class Actions:
             if frame["core"] != self.prepared["core"] or frame["purpose"] != "write":
                 raise PolicyError("Target refusal changed its original effect")
             frames.append(value["write"])
-        requests = [
+        return [
             {
                 "method": self.METHOD,
                 "path": self.path,
@@ -358,6 +356,11 @@ class Actions:
             }
             for frame in frames
         ]
+
+    def reconcile_refusal(self):
+        from .integration_refusals import reconcile_requests
+
+        requests = self.write_requests()
         keys = {contract.identity(request) for request in requests}
         if not any(
             e["kind"] == "broker_rpc_started" and e["data"]["key"] in keys
@@ -399,6 +402,10 @@ class Actions:
             raise PolicyError("Target write requires the independent write-ahead checkpoint hook")
 
         def checkpoint(operation):
+            if operation == {"kind": "tick", "run_id": self.root}:
+                # Aggregate admission persists its root before granting an effect.
+                # A tick delegates durability but never creates a target permit.
+                return previous(operation)
             if operation != descriptor:
                 raise PolicyError("Target checkpoint changed its prepared descriptor")
             self.journal.durable_checkpoint = None

@@ -233,7 +233,15 @@ def authorize(context, transport, request, wire):
 
     role = role_for_config(context.config)
     transport_config = context.config
-    if scope.get("publication_authority") is not None:
+    if scope.get("target_actions") is not None:
+        from collegium_pipeline.aggregate_targets import request as target_request
+
+        actions = scope["target_actions"]
+        expected, _ = target_request(
+            context.config, journal, operation, actions, native=client.native
+        )
+        transport_config = actions.transport_config
+    elif scope.get("publication_authority") is not None:
         authority = scope["publication_authority"]
         final_checked(context, operation, authority)
         expected, _ = final_request(
