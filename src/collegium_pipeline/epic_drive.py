@@ -370,8 +370,9 @@ def _drive(engine, root, *, control, native_run, pause, clock, fence):
     while True:
         window_exhausted = False
         journal.checkpoint({"kind": "tick", "run_id": root})
-        mode = control.exchange(journal, root)
-        from .shutdown import requested
+        from .shutdown import poll, requested
+
+        mode = poll(control, journal, root)
         from .shutdown import run as shutdown
 
         local = requested(journal, root)
@@ -392,16 +393,18 @@ def _drive(engine, root, *, control, native_run, pause, clock, fence):
             finally:
                 fence["settling"] = False
             if settled["state"] in TERMINAL:
-                latest = control.exchange(journal, root)
-                if latest == "cancel" and settled["mode"] != "cancel":
-                    continue
+                accounted = False
                 if clock() < until + 120:
                     fence["settling"] = True
                     try:
-                        flush_resource_step(engine, root)
+                        accounted = flush_resource_step(engine, root)
                     finally:
                         fence["settling"] = False
-                return result(engine, root)
+                latest = poll(control, journal, root)
+                if latest == "cancel" and settled["mode"] != "cancel":
+                    continue
+                if accounted:
+                    return result(engine, root)
             if clock() >= until + 120:
                 # This bound settles an actual person's shutdown, not ordinary
                 # window expiry or an executor returning after a slow tick.
@@ -417,7 +420,7 @@ def _drive(engine, root, *, control, native_run, pause, clock, fence):
             or visited
             and boundary(engine, root)
         ):
-            if control.exchange(journal, root):
+            if poll(control, journal, root):
                 continue  # Re-enter the durable mailbox before releasing the native owner.
             accounted = (
                 flush_resource_step(engine, root)
@@ -427,14 +430,10 @@ def _drive(engine, root, *, control, native_run, pause, clock, fence):
                 )
                 == "ready"
             )
-            if (
-                not accounted
-                and not engine.load(root)["paused"]
-                and clock() < until
-                and engine.load(root)["state"]
-                in {"ready_for_acceptance", "awaiting_external_merge"}
-            ):
+            if not accounted and not engine.load(root)["paused"] and clock() < until:
                 pause(5)
+                continue
+            if poll(control, journal, root):
                 continue
             return result(engine, root)
         elif clock() >= until:
@@ -474,7 +473,7 @@ def _drive(engine, root, *, control, native_run, pause, clock, fence):
             print("COLLEGIUM_DELIVERY_PROGRESS=" + json.dumps(progress), flush=True)
             previous = progress
         if window_exhausted:
-            if control.exchange(journal, root):
+            if poll(control, journal, root):
                 continue  # A person's cancel/drain still owns the final boundary.
             return result(engine, root)
         # Re-enter the mailbox before terminal acceptance or another stage.

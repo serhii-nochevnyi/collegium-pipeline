@@ -11,6 +11,20 @@ def requested(journal, root):
     return rows[-1] if rows else None
 
 
+def poll(control, journal, root):
+    mode = control.exchange(journal, root) if control else None
+    if mode is not None:
+        if mode not in {"cancel", "drain"}:
+            raise PolicyError("Unknown manual delivery control mode")
+        prior = requested(journal, root)
+        chosen = "cancel" if mode == "cancel" or prior and prior["mode"] == "cancel" else "drain"
+        if not prior or prior["mode"] != chosen:
+            journal.record(root, "manual_shutdown", {"mode": chosen, "scope_root": root})
+            journal.checkpoint({"kind": "tick", "run_id": root})
+        return chosen
+    return None
+
+
 def snapshot(journal, root):
     rows = [e["data"] for e in journal.events(root) if e["kind"] == "manual_shutdown_result"]
     return rows[-1] if rows else None

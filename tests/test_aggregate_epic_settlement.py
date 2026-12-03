@@ -180,6 +180,62 @@ class EpicResourceBoundaryTests(unittest.TestCase):
         self.addCleanup(self.f.tearDown)
         self.f.admit()
 
+    def test_shutdown_waits_for_resources_and_retains_one_shot_late_cancel(self):
+        f = self.f
+        f.journal.record(f.root, "aggregate_admission_step", {"key": "fixture-shutdown"})
+        attempts = []
+
+        def initialize(pool):
+            def flush(root):
+                self.assertEqual(root, f.root)
+                state = "held" if len(attempts) < 2 else "ready"
+                attempts.append(state)
+                return {"state": state, "configured": True}
+
+            pool.flush_resources = flush
+
+        f.engine.worker_initializer = initialize
+        mailbox = Mailbox()
+        cancelled = []
+
+        def command():
+            current = mailbox.snapshots[-1]
+            if len(mailbox.snapshots) == 1:
+                return "drain"
+            if (
+                not cancelled
+                and current["resources"]["state"] == "ready"
+                and (current.get("shutdown") or {}).get("mode") == "drain"
+            ):
+                cancelled.append(True)
+                return "cancel"
+            return None
+
+        mailbox.mode = command
+        with contextlib.redirect_stdout(io.StringIO()):
+            result = drive(
+                f.engine,
+                f.root,
+                native_run="run_shutdown_resources",
+                control=mailbox,
+                pause=lambda _: None,
+            )
+        self.assertEqual(attempts, ["held", "held", "ready"])
+        self.assertEqual(result["state"], "cancelled")
+        self.assertEqual(result["resources"]["state"], "ready")
+        self.assertEqual(mailbox.snapshots[-1]["state"], "cancelled")
+        self.assertEqual(mailbox.snapshots[-1]["resources"]["state"], "ready")
+        self.assertEqual(f.http.created, 0)
+        for owner in [f.root, *[n["run_id"] for n in f.engine.load(f.root)["nodes"].values()]]:
+            self.assertEqual(
+                [
+                    e["data"]["mode"]
+                    for e in f.journal.events(owner)
+                    if e["kind"] == "manual_shutdown"
+                ],
+                ["drain", "cancel"],
+            )
+
     def test_wrapped_rpc_window_expiry_pauses_graph_without_replacement_jobs(self):
         from collegium_pipeline.epic_drive import _WindowExpired
 
@@ -301,6 +357,7 @@ class EpicResourceBoundaryTests(unittest.TestCase):
             )
             self.assertEqual(final["state"], "ready_for_acceptance")
             self.assertEqual(final["resources"]["state"], "ready")
+            self.assertEqual(mailbox.snapshots[-1]["resources"]["state"], "ready")
             created = f.http.created
             drive(
                 f.engine,

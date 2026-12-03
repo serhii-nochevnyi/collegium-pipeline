@@ -16,6 +16,8 @@ def drive(driver, journal, root, *, control=None, pause=time.sleep, clock=time.m
     from .automatic_service import install
 
     after_step = install(driver, journal, root, control)
+    from .shutdown import poll
+
     resource_result = None
 
     def accounted():
@@ -31,27 +33,11 @@ def drive(driver, journal, root, *, control=None, pause=time.sleep, clock=time.m
             raise PolicyError("Final resource settlement denied; inspect the original request")
         return result["state"] == "ready"
 
-    def exchange():
-        from .shutdown import requested
-
-        mode = control.exchange(journal, root) if control else None
-        if mode is not None:
-            if mode not in {"cancel", "drain"}:
-                raise PolicyError("Unknown manual delivery control mode")
-            prior = requested(journal, root)
-            chosen = (
-                "cancel" if mode == "cancel" or prior and prior["mode"] == "cancel" else "drain"
-            )
-            if not prior or prior["mode"] != chosen:
-                journal.record(root, "manual_shutdown", {"mode": chosen, "scope_root": root})
-                journal.checkpoint({"kind": "tick", "run_id": root})
-            return chosen
-        return None
-
     def publish_final():
         from .shutdown import requested, snapshot
 
-        exchange()  # Publish status after accounting, retaining any newly returned command.
+        # Publish accounting status and retain any newly returned command.
+        poll(control, journal, root)
         stop, applied = requested(journal, root), snapshot(journal, root)
         return not stop or bool(
             applied
@@ -89,7 +75,7 @@ def drive(driver, journal, root, *, control=None, pause=time.sleep, clock=time.m
             raise PolicyError("Manual delivery deadline exceeded; inspect the original run")
         if control:
             journal.checkpoint({"kind": "tick", "run_id": root})
-        mode = exchange()
+        mode = poll(control, journal, root)
         if mode or local:
             shutdown(
                 journal,
@@ -104,7 +90,7 @@ def drive(driver, journal, root, *, control=None, pause=time.sleep, clock=time.m
                 if publish_final():
                     return status(journal, root, driver.config)
             else:
-                exchange()
+                poll(control, journal, root)
             pause(5)
             continue
         if current["state"] in TERMINAL or paused(journal, root):
