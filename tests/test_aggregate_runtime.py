@@ -31,7 +31,7 @@ class AggregateRuntimeTests(unittest.TestCase):
 
     def test_isolated_native_and_control_bootstrap_import_exact_aggregate_sources(self):
         packed = self.output / "controller/aggregate.b85"
-        raw = lzma.decompress(base64.b85decode(packed.read_bytes()))
+        raw = lzma.decompress(base64.b85decode(packed.read_bytes()), memlimit=64 * 1024 * 1024)
         modules = []
         with zipfile.ZipFile(io.BytesIO(raw)) as archive:
             self.assertEqual(

@@ -39,6 +39,24 @@ class NamespaceContextTests(unittest.TestCase):
         self.cache = namespace.ContextCache(self.path, self.policy)
         self.authorize = Mock()
 
+    def test_v2_capabilities_are_explicit_and_do_not_reuse_v1_ceiling(self):
+        v1 = copy.deepcopy(self.policy)
+        v2 = {
+            **v1,
+            "schema_version": "epic-namespace-policy/v2",
+            "child_pr": {"draft": True, "mode_changes": True},
+        }
+        self.assertEqual(namespace.policy_checked(v2), v2)
+        self.assertNotEqual(namespace.ceiling_digest(v1), namespace.ceiling_digest(v2))
+        self.assertEqual(
+            namespace.ceiling_digest(v2), namespace.ceiling_digest({**v2, "role": "integration"})
+        )
+        for capability in (None, {}, {"draft": True, "mode_changes": 1}):
+            with self.assertRaises(ValueError):
+                namespace.policy_checked({**v2, "child_pr": capability})
+        with self.assertRaises(ValueError):
+            namespace.policy_checked({**v1, "child_pr": v2["child_pr"]})
+
     def context(self, root=None, *, tickets=3, large=False):
         root = root or str(uuid4())
 

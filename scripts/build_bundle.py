@@ -281,7 +281,12 @@ def _build(
             archive.writestr(member, source.read_bytes())
     # Extra match search shrinks new archives without changing their source ZIP,
     # codec or the preset6 dictionary required by the bounded runtime decoder.
-    runtime_bytes = lzma.compress(runtime.getvalue(), preset=6 | lzma.PRESET_EXTREME)
+    # Source archives benefit from a single position context. Keep the existing
+    # preset/dictionary and 64 MiB decoder bound; only new archive bytes change.
+    runtime_bytes = lzma.compress(
+        runtime.getvalue(),
+        filters=[{"id": lzma.FILTER_LZMA2, "preset": 6 | lzma.PRESET_EXTREME, "pb": 0}],
+    )
     write("controller/runtime.b64", base64.b85encode(runtime_bytes).decode())
     aggregate_sha = ""
     if config["server"] == DEV_SERVER:

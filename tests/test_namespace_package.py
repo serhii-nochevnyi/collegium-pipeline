@@ -1,6 +1,7 @@
 """Install/provision use one complete isolated helper closure and exact role claims."""
 
 import copy
+import json
 import runpy
 import subprocess
 import sys
@@ -75,6 +76,34 @@ class NamespacePackageTests(unittest.TestCase):
                 k: receipt[k] for k in ("automation_id", "approved_digest")
             }
         self.config = Template(self.parent, self.definition).profile(VALIDATION_ROOT)
+
+    def test_mode_profile_packages_v2_capabilities_and_current_writer(self):
+        parent = {**self.parent, "pr_draft": True, "repair_pr_mode": "draft"}
+        config = Template(parent, self.definition).profile(VALIDATION_ROOT)
+        ceilings = []
+        for role in ("child", "integration"):
+            body = automation(SOURCE, config, role, "pipeline-namespace-" + role + "-v2")
+            prefix = "epic-namespace/" + role + "/"
+            files = body["code"]["files"]
+            policy = json.loads(files[prefix + "namespace_scope.json"])
+            self.assertEqual(policy["schema_version"], "epic-namespace-policy/v2")
+            self.assertEqual(policy["child_pr"], {"draft": True, "mode_changes": True})
+            scope = json.loads(files[prefix + "broker_scope.json"])
+            self.assertTrue(scope["pr_draft"])
+            self.assertTrue(scope["pr_mode_changes"])
+            self.assertEqual(
+                files[prefix + "native_github_broker.py"],
+                (SOURCE / "scripts/native_github_broker.py").read_text(),
+            )
+            self.assertLess(sum(len(v.encode()) for v in files.values()), 256000)
+            self.assertEqual(body["status"], "paused")
+            ceilings.append({k: v for k, v in policy.items() if k != "role"})
+        self.assertEqual(*ceilings)
+        legacy = automation(SOURCE, self.config, "child", "legacy")
+        self.assertEqual(
+            legacy["code"]["files"]["epic-namespace/child/native_github_broker.py"],
+            (SOURCE / "scripts/compat/native_github_broker_v1.py").read_text(),
+        )
 
     def test_isolated_helper_closure_imports_both_roles_and_manifest_uses_same_bytes(self):
         manifest, claims, written = {"automations": []}, {}, {}

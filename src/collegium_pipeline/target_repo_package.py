@@ -5,7 +5,7 @@ import re
 
 from . import target_repo
 from .domain import PolicyError
-from .helper_source import retained_helper
+from .helper_source import namespace_v1_source, retained_helper
 
 
 def files(source, policy):
@@ -39,6 +39,10 @@ def files(source, policy):
         result["collegium_pipeline/" + name + ".py"] = (
             source / "src/collegium_pipeline" / (name + ".py")
         ).read_text()
+    if policy["namespace"]["schema_version"] == "epic-namespace-policy/v1":
+        result["collegium_pipeline/epic_namespace.py"] = namespace_v1_source(
+            source, "epic_namespace.py"
+        )
     result["target_repo_scope.json"] = json.dumps(policy, sort_keys=True)
     if sum(len(v.encode()) for v in result.values()) > 256000:
         raise PolicyError("Repository target helper closure exceeds its code.files limit")

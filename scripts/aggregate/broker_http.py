@@ -21,7 +21,11 @@ def namespace_authority_checked(context, authority, operation):
         or authority.journal is not context.client.journal
         or authority.child != operation.get("run_id")
         or authority.identity != context.client.native
-        or operation.get("operation") not in {"branch", "commit", "pr"}
+        or operation.get("operation") not in {"branch", "commit", "pr", "draft", "ready"}
+        or (
+            operation.get("operation") in {"draft", "ready"}
+            and context.config.get("repair_pr_mode") != "draft"
+        )
     ):
         raise Denied("namespace_requires_exact_publication_authority")
     validate_membership(context.client.journal, context.config)
@@ -38,7 +42,11 @@ def namespace_request(config, journal, operation, authority, *, native=None):
         or authority.config != config
         or authority.journal is not journal
         or authority.child != operation.get("run_id")
-        or operation.get("operation") not in {"branch", "commit", "pr"}
+        or operation.get("operation") not in {"branch", "commit", "pr", "draft", "ready"}
+        or (
+            operation.get("operation") in {"draft", "ready"}
+            and config.get("repair_pr_mode") != "draft"
+        )
     ):
         raise Denied("namespace_original_authority_differ")
     intents = [
