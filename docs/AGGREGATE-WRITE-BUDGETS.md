@@ -141,7 +141,7 @@ recording journal events or releasing aggregate reservations. The resumed owner
 must persist and account for that evidence separately; an ordinary HTTP 400 or
 current Git absence is insufficient.
 
-### Permanent retirement after an authenticated integration refusal
+### Permanent retirement after an authenticated broker refusal
 
 For fixed-branch and namespace-derived aggregate epics, the owner can reconcile a pinned helper's
 pre-effect refusal during ordinary resource settlement. It re-reads the exact
@@ -169,9 +169,19 @@ location to its controller after restore. Missing dependencies leave settlement
 held. Both profile types use the authenticated original envelope and existing
 context artifacts; namespace recovery neither uploads a cache nor changes the
 journal. Namespace role/ref/payload and literal graph/children remain separately
-validated. Other non-integration publication adapters still need their own
-owner-side retirement integration. Installed native acceptance remains a separate
-gate.
+validated.
+
+The same owner-side barrier applies to native branch/commit/PR and draft/ready
+publication after an authenticated typed refusal. Its descriptor comes from the
+original recorded effect attempt. Namespace children reconstruct the immutable
+signed child witness; final epic publication reconstructs its exact signed final
+role and accepted revision. These readers do not prepare a new authority or
+upload context. Standalone publication uses its original native helper request.
+Ordinary scope errors, missing receipts and provider absence remain held, and an
+earlier unresolved semantic attempt still prevents absence settlement.
+
+Target revision/probe and Jira adapters still require their own owner-side
+retirement integration. Installed native acceptance remains a separate gate.
 
 ### Read-only source registration preflight
 

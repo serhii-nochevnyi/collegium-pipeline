@@ -421,6 +421,52 @@ def reconcile_integration(config, journal, http, operation, key, artifacts):
     ]
 
 
+def publication_refusal(config, journal, http, operation, key, artifacts):
+    """GET-only original typed refusal; never publish, renew or infer provider absence."""
+    from collegium_pipeline.integration_refusals import reconcile_requests
+    from collegium_pipeline.namespace_client import role_for_config
+    from collegium_pipeline.native_broker import NativeGithubApp
+    from collegium_pipeline.recovery_clients import observation_client
+
+    if operation.get("operation") not in {"branch", "commit", "pr", "draft", "ready"}:
+        raise Denied("write_retirement_publication_not_integrated")
+    root = operation["run_id"]
+    if config.get("epic_origin", {}).get("root_id") == root:
+        from collegium_pipeline.epic_final_pr import FinalAuthority
+
+        authority = FinalAuthority(
+            config, journal, artifacts, root, key, None, observation_only=True
+        )
+        request, _ = final_request(config, journal, operation, authority)
+        client = NativeGithubApp(authority.transport_config, http, journal, root)
+    else:
+        client = NativeGithubApp(config, http, journal, root)
+        if role_for_config(config) == "child":
+            observer = observation_client(
+                config,
+                journal,
+                root,
+                http=http,
+                provided=None,
+                control_key=key,
+                artifacts=artifacts,
+            )
+            client = observer._client
+            request = namespace_request(config, journal, operation, client.namespace_authority)
+        elif role_for_config(config) is not None:
+            raise Denied("write_retirement_publication_role_differ")
+        else:
+            request = mutation_request(
+                config["repository"], operation["operation"], operation["payload"]
+            )
+    result = reconcile_requests(
+        client.http, journal, operation, [request], config=config, observation_only=True
+    )
+    if result is None:
+        raise Denied("write_retirement_requires_authenticated_refusal")
+    return result
+
+
 def final_checked(context, operation, authority):
     from collegium_pipeline.epic_final_pr import FinalAuthority
 

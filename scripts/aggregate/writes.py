@@ -116,7 +116,7 @@ def flush(flow, root, *, exclude=None):
         outcome = "settled"
         if not done:
             try:
-                retire_integration(flow, root, original)
+                retire_write(flow, root, original)
             except (Denied, ValueError) as error:
                 return flow._held(str(error))
             outcome = "absent"
@@ -207,11 +207,11 @@ def permanent_checked(connection, root, original, proof, before, source):
     }
 
 
-def retire_integration(flow, root, original):
+def retire_write(flow, root, original):
     """Owner re-observes the pinned refusal; no caller-supplied evidence is accepted."""
     from collegium_pipeline.config import config_digest
 
-    from .broker_http import reconcile_integration
+    from .broker_http import publication_refusal, reconcile_integration
     from .controller import Controller
 
     journal = flow.client.journal
@@ -226,7 +226,7 @@ def retire_integration(flow, root, original):
         or journal.get(root)["config_digest"] != config_digest(context.config)
         or journal.connection.in_transaction
     ):
-        raise Denied("write_retirement_requires_current_integration_controller")
+        raise Denied("write_retirement_requires_current_controller")
     origin.current_source(
         context.http,
         "/api/automations/" + flow.client.writer["automation_id"],
@@ -237,28 +237,33 @@ def retire_integration(flow, root, original):
     if existing is None:
         operations = []
         for event in journal.events(root):
-            if event["kind"] != "epic_integration_prepared":
+            if event["kind"] == "epic_integration_prepared":
+                core = event["data"]["core"]
+                operation = {
+                    "kind": "broker",
+                    "run_id": root,
+                    "key": "integration:" + core["action_id"],
+                    "operation": "epic_integration",
+                    "payload": core,
+                }
+            elif event["kind"] == "effect_attempt":
+                operation = event["data"].get("operation", {})
+                if operation.get("kind") != "broker":
+                    continue
+            else:
                 continue
-            core = event["data"]["core"]
-            operation = {
-                "kind": "broker",
-                "run_id": root,
-                "key": "integration:" + core["action_id"],
-                "operation": "epic_integration",
-                "payload": core,
-            }
             if identity(root, operation) == original and operation not in operations:
                 operations.append(operation)
         if len(operations) != 1:
-            raise Denied("write_retirement_requires_exact_prepared_integration")
+            raise Denied("write_retirement_requires_exact_original_descriptor")
         operation = operations[0]
-        observed = reconcile_integration(
-            context.config,
-            journal,
-            context.http,
-            operation,
-            context.key,
-            context.artifacts,
+        reader = (
+            reconcile_integration
+            if operation["operation"] == "epic_integration"
+            else publication_refusal
+        )
+        observed = reader(
+            context.config, journal, context.http, operation, context.key, context.artifacts
         )
         if observed.get("not_started") is not True:
             raise Denied("write_retirement_requires_authenticated_refusal")
@@ -272,7 +277,13 @@ def retire_integration(flow, root, original):
             raise Denied("write_retirement_intent_differ")
         intent = intents[-1]
         with journal.transaction():
-            journal.record(root, "epic_integration_refusal", observed["evidence"])
+            journal.record(
+                root,
+                "epic_integration_refusal"
+                if operation["operation"] == "epic_integration"
+                else "broker_publication_refusal",
+                observed["evidence"],
+            )
             if not journal.effect_not_started(operation):
                 journal.record(root, "effect_not_started", {"operation": operation})
             previous = [
