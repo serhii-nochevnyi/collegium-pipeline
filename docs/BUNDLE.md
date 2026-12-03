@@ -136,6 +136,14 @@ request, which returns its existing turn or sends the first one once. A checkpoi
 recorded before the external call is separate from an ambiguous response, so an adopted
 journal may safely retry an action known never to have started.
 
+The session-continuation utility also checkpoints its `session_update` and `prompt`
+phases. Restoring one of these pre-effect frames validates the original request,
+session claim, configured agent and completed anchor. Without a checkpointed causal
+response, it reports `continuations[].state = reconciling` and retains the claim;
+repeating restore or send cannot issue another PATCH or prompt. A matching current
+setting or matching message text does not prove which request produced it. The
+original response must be reconciled before that held continuation can advance.
+
 Commit reconciliation retains the original expected parent, action marker and full tree
 comparison. PR reconciliation checks repository IDs, branch, base/head and the original run
 marker. It records the observed existing result; it never republishes an uncertain mutation.
@@ -224,3 +232,8 @@ the full source config, manifest, connection catalogue/status and tool ceilings 
 Large HTTP JSON bodies are written to a private temporary0600 file and sent with
 curl data-binary; credentials stay on stdin and bodies are never command-line arguments
 or oversized curl config lines. This preserves the existing checkpoint chunk protocol.
+
+For the local aggregate admission implementation, size the immutable lifetime write
+budget before admitting a run; settlement does not replenish effect slots. See
+[Aggregate write budgets](AGGREGATE-WRITE-BUDGETS.md). This guide does not enable
+aggregate mode or replace native installation and custody checks.

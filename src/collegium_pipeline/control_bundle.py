@@ -24,6 +24,7 @@ def control_loader(text):
         "_BUNDLE_RUNTIME_SHA256",
         "_BUNDLE_RUNTIME_ENCODING",
         "_BUNDLE_RUNTIME_TEXT_ENCODING",
+        "_BUNDLE_AGGREGATE_SHA256",
     }
     body = [
         node
@@ -120,6 +121,9 @@ def add_control(
             sort_keys=True,
         ),
     }
+    aggregate = output / "controller/aggregate.b85"
+    if aggregate.is_file():
+        files["controller/aggregate.b85"] = aggregate.read_text()
     for name, body in files.items():
         target = output / name
         target.parent.mkdir(parents=True, exist_ok=True)

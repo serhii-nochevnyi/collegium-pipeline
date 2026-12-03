@@ -90,9 +90,13 @@ def apply(ledger, command):
         }
 
 
-def execute(previous, policy, owner, writer, key, command):
+def execute(previous, policy, owner, writer, key, command, *, denial_code=None):
     """Use a scratch cache; no live cache, native state or network is changed."""
     command = json.loads(encoded(command_checked(command)))
+    if denial_code is not None and (
+        not isinstance(denial_code, str) or not re.fullmatch(r"[a-z_]{1,100}", denial_code)
+    ):
+        raise Denied("invalid_forced_denial_code")
     policy = json.loads(encoded(policy))
     writer = json.loads(encoded(custody.context_checked(writer)))
     owner = dict(owner)
@@ -107,7 +111,11 @@ def execute(previous, policy, owner, writer, key, command):
         else:
             ledger, _ = custody.restore(connection, previous, policy, owner, key)
         baseline = json.loads(encoded(ledger.snapshot()))
-        result = apply(ledger, command)
+        result = (
+            apply(ledger, command)
+            if denial_code is None
+            else {"status": "denied", "code": denial_code}
+        )
         following = ledger.snapshot()
         custody.forward(baseline, following, policy)
         parent = hashlib.sha256(previous).hexdigest() if previous is not None else None
@@ -179,9 +187,9 @@ def receipt_checked(receipt, checkpoint, policy, writer, key, command):
     return body
 
 
-def replay_checked(previous, prepared, policy, owner, writer, key, command):
+def replay_checked(previous, prepared, policy, owner, writer, key, command, *, denial_code=None):
     """Replay against the same prior state before any adapter publishes a candidate."""
-    expected = execute(previous, policy, owner, writer, key, command)
+    expected = execute(previous, policy, owner, writer, key, command, denial_code=denial_code)
     if (
         set(prepared) != set(expected)
         or prepared["native_verified"] is not False

@@ -135,6 +135,7 @@ class Epics:
         native_identity=None,
         control_key=None,
         target_registry=None,
+        worker_initializer=None,
     ):
         self.config, self.journal, self.github_factory, self.http = (
             config,
@@ -144,6 +145,9 @@ class Epics:
         )
         self.artifacts = Artifacts(artifacts)
         self.clock = clock
+        if worker_initializer is not None and not callable(worker_initializer):
+            raise PolicyError("Epic worker initializer must be callable")
+        self.worker_initializer = worker_initializer
         self.final_policy = final_policy
         self.native_actions = None
         self.target_registry = target_registry
@@ -262,6 +266,18 @@ class Epics:
                     )
             return self.save(root, doc)
 
+    def jobs(self):
+        jobs = NativeJobs(
+            self.config,
+            self.journal,
+            self.http,
+            self.artifacts,
+            **({"clock": self.clock} if self.clock else {}),
+        )
+        if self.worker_initializer is not None:
+            self.worker_initializer(jobs)
+        return jobs
+
     def driver(self, root):
         github = self.github_factory(root)
         if self.config.get("epic_origin"):
@@ -292,11 +308,12 @@ class Epics:
             github,
             self.http,
             self.artifacts.directory,
+            workers=self.jobs(),
             **({"clock": self.clock} if self.clock else {}),
         )
 
     def settle(self, root, doc=None):
-        jobs = NativeJobs(self.config, self.journal, self.http, self.artifacts)
+        jobs = self.jobs()
         result = jobs.drain(root)
         if doc is not None:
             doc["tokens"] += result["tokens"] - doc.get("drained_tokens", 0)
@@ -447,6 +464,16 @@ class Epics:
         }
 
     def step(self, root, *, expected_base=None):
+        if "aggregate_admission" in self.config:
+            context = getattr(self.journal, "aggregate_native_controller", None)
+            if (
+                context is None
+                or context.config != self.config
+                or self.worker_initializer != context.initialize
+            ):
+                raise PolicyError(
+                    "Aggregate epic execution requires its verified native pool route"
+                )
         from .shutdown import requested
 
         if requested(self.journal, root):
@@ -788,7 +815,7 @@ class Epics:
             or admission["config_digest"] != config_digest(self.config)
         ):
             raise PolicyError("JSON retry differs from its pinned integration revision")
-        jobs = NativeJobs(self.config, self.journal, self.http, self.artifacts)
+        jobs = self.jobs()
         from .domain import select_model
 
         binding = jobs.binding(
@@ -910,13 +937,7 @@ class Epics:
             doc["integration_head"] = head
             self.save(root, doc)
             self.journal.checkpoint({"kind": "tick", "run_id": root, "head": head})
-            jobs = NativeJobs(
-                self.config,
-                self.journal,
-                self.http,
-                self.artifacts,
-                **({"clock": self.clock} if self.clock else {}),
-            )
+            jobs = self.jobs()
             context = {
                 "plan": {"graph": doc["graph"], "merged": doc["nodes"]},
                 "candidate": {"head": head},

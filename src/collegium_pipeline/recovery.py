@@ -569,6 +569,8 @@ class Checkpoints:
 class WriteAhead:
     def __init__(self, config, journal, artifacts, checkpoints, identity, *, profiles=None):
         recovery_owner(config, identity)
+        if "aggregate_admission" in config:
+            journal.aggregate_policy_required = True
         self.config, self.journal = config, journal
         self.profiles = profiles
         self.artifacts, self.checkpoints, self.identity = Path(artifacts), checkpoints, identity
@@ -826,6 +828,13 @@ def reconcile_workers(config, journal, http, *, run_ids=None, profiles=None):
             or request["acceptance"] != run["task"]
         ):
             raise PolicyError("Original recovery request scope differs")
+        if request.get("continuation") is not None:
+            from scripts.aggregate.continuation_receipts import recover
+
+            # Only a checkpointed direct response is an original receipt. No POST,
+            # grant consumption or matching-text/session-name discovery here.
+            recovered.append(recover(journal, run["id"], request, http))
+            continue
         if sessions is None:
             sessions, headers = http.request(
                 "GET", "/session?project_id=" + config["project_id"] + "&foreign=none"
@@ -921,6 +930,16 @@ def reconcile_workers(config, journal, http, *, run_ids=None, profiles=None):
 def reconcile_broker(
     config, journal, github, operation, *, http=None, control_key=None, artifacts=None
 ):
+    if operation.get("operation") == "jira_projection_transition":
+        from scripts.aggregate.jira_projection import reconcile
+
+        return reconcile(config, journal, operation)
+
+    if operation.get("operation") in {"jira_export_create", "jira_export_link"}:
+        from scripts.aggregate.jira_export import reconcile
+
+        return reconcile(config, journal, operation)
+
     from .broker import PRBroker
 
     if operation.get("operation") == "epic_target_probe_close":
@@ -953,7 +972,13 @@ def reconcile_broker(
         from .epic_profile import reconcile_publication
 
         return reconcile_publication(
-            config, journal, github, operation, http=http, control_key=control_key
+            config,
+            journal,
+            github,
+            operation,
+            http=http,
+            control_key=control_key,
+            artifacts=artifacts,
         )
     from .recovery_clients import observation_client
 
@@ -1277,12 +1302,18 @@ def restore_checkpoint(
             if operation["kind"] not in {
                 "broker",
                 "session_create",
+                "session_continue",
                 "prompt",
                 "tick",
                 "jira_projection",
                 "epic_context",
             }:
                 raise PolicyError("Unknown checkpoint effect type")
+            from .continuation_recovery import reconcile as reconcile_continuations
+
+            continuations = reconcile_continuations(
+                config, journal, http, profiles=profiles, operation=operation
+            )
             broker = None
             if profiles is None:
                 workers = reconcile_workers(config, journal, http)
@@ -1303,7 +1334,7 @@ def restore_checkpoint(
                     broker = (
                         {"kind": "jira_projection", "not_started": True}
                         if not_started(journal, operation)
-                        else reconcile(journal, operation)
+                        else reconcile(journal, operation, config=config)
                     )
             else:
                 workers, brokers = _reconcile_effects(
@@ -1362,6 +1393,7 @@ def restore_checkpoint(
             "checkpoint": checkpoint,
             "workers": workers,
             "broker": broker,
+            "continuations": continuations,
             "external_mutations": 0,
         }
         temporary = receipt_path.with_suffix(".tmp")
@@ -1478,7 +1510,7 @@ def _reconcile_effects(
         broker[key] = (
             {"kind": "jira_projection", "action_id": operation["key"], "not_started": True}
             if not_started(journal, operation)
-            else reconcile_jira(journal, operation)
+            else reconcile_jira(journal, operation, config=admitted[operation["run_id"]])
         )
     return workers, broker
 
@@ -1490,11 +1522,15 @@ def reconcile_existing(
     workers, broker = _reconcile_effects(
         config, journal, http, github, profiles, control_key=control_key, artifacts=artifacts
     )
-    if workers is None:
+    from .continuation_recovery import reconcile as reconcile_continuations
+
+    continuations = reconcile_continuations(config, journal, http, profiles=profiles)
+    if workers is None and not continuations:
         return None
     return {
         "mode": "adopted_journal",
-        "workers": workers,
+        "workers": workers or [],
+        "continuations": continuations,
         "broker": list(broker.values()),
         "external_mutations": 0,
     }

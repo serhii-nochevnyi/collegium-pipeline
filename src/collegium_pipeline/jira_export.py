@@ -53,9 +53,52 @@ def preview(engine, root, policy):
     }
 
 
+def issue_inputs(policy, spec, parent):
+    """The exact legacy write shape, shared with aggregate semantic admission."""
+    inputs = {
+        "projectKey": policy["project_key"],
+        "issueType": "Epic" if spec["node"] == "epic" else "Task",
+        "summary": spec["summary"],
+        "description": spec["description"],
+        "labels": [policy["service_label"], spec["marker"]],
+    }
+    if parent:
+        inputs["parent"] = parent
+    else:
+        inputs["additional_fields"] = policy["epic_fields"]
+    return inputs
+
+
+def link_inputs(spec, source, target):
+    return {"linkType": spec["type"], "inwardIssue": source, "outwardIssue": target}
+
+
+def response_object(tool, value):
+    value = result_object(value)
+    # Atlassian primary tools return raw entities in structuredContent issues.nodes;
+    # text content and empty searches retain the REST-shaped envelope.
+    collection = value.get("issues")
+    if isinstance(collection, dict) and isinstance(collection.get("nodes"), list):
+        nodes = collection["nodes"]
+        if tool == "searchJiraIssuesUsingJql":
+            page = collection.get("pageInfo", {})
+            if type(page.get("hasNextPage")) is not bool:
+                raise ExportError("Jira structured search has no pagination proof")
+            return {
+                "issues": nodes,
+                "isLast": not page["hasNextPage"],
+                "nextPageToken": page.get("endCursor"),
+            }
+        if len(nodes) != 1 or not isinstance(nodes[0], dict):
+            raise ExportError("Jira response has no unique issue")
+        return nodes[0]
+    return value
+
+
 class Export:
-    def __init__(self, engine, root, policy, connection):
+    def __init__(self, engine, root, policy, connection, *, guard=None):
         self.engine, self.root, self.policy, self.connection = engine, root, policy, connection
+        self.guard = guard
         self.plan = preview(engine, root, policy)
         self.doc = engine.load(root)
         self.record = self.doc.setdefault(
@@ -69,25 +112,11 @@ class Export:
         self.engine.journal.checkpoint({"kind": "tick", "run_id": self.root})
 
     def call(self, tool, **inputs):
-        value = result_object(self.connection.call(tool, cloudId=self.policy["cloud_id"], **inputs))
-        # Atlassian primary tools return raw entities in structuredContent issues.nodes;
-        # text content and empty searches retain the REST-shaped envelope.
-        collection = value.get("issues")
-        if isinstance(collection, dict) and isinstance(collection.get("nodes"), list):
-            nodes = collection["nodes"]
-            if tool == "searchJiraIssuesUsingJql":
-                page = collection.get("pageInfo", {})
-                if type(page.get("hasNextPage")) is not bool:
-                    raise ExportError("Jira structured search has no pagination proof")
-                return {
-                    "issues": nodes,
-                    "isLast": not page["hasNextPage"],
-                    "nextPageToken": page.get("endCursor"),
-                }
-            if len(nodes) != 1 or not isinstance(nodes[0], dict):
-                raise ExportError("Jira response has no unique issue")
-            return nodes[0]
-        return value
+        if self.guard is not None and tool not in {"getJiraIssue", "searchJiraIssuesUsingJql"}:
+            raise ExportError("Metered Jira export reads cannot bypass the guarded writer")
+        return response_object(
+            tool, self.connection.call(tool, cloudId=self.policy["cloud_id"], **inputs)
+        )
 
     def issue(self, key):
         return self.call(
@@ -136,6 +165,8 @@ class Export:
             seen.add(token)
 
     def create(self, spec, parent):
+        if self.guard is not None:
+            return self.guard.create(self, spec, parent)
         state = self.record["issues"].get(spec["node"], {})
         if state.get("key"):
             found = self.verify(self.issue(state["key"]), spec, parent)
@@ -156,17 +187,7 @@ class Export:
                     "marker": spec["marker"],
                 }
                 self.save()
-                inputs = {
-                    "projectKey": self.policy["project_key"],
-                    "issueType": "Epic" if spec["node"] == "epic" else "Task",
-                    "summary": spec["summary"],
-                    "description": spec["description"],
-                    "labels": [self.policy["service_label"], spec["marker"]],
-                }
-                if parent:
-                    inputs["parent"] = parent
-                else:
-                    inputs["additional_fields"] = self.policy["epic_fields"]
+                inputs = issue_inputs(self.policy, spec, parent)
                 created = self.call("executeWrite", name="createJiraIssue", inputs=inputs)
                 # Keep a returned identity before a verification read can fail/indexing can lag.
                 if not created.get("id") or not created.get("key"):
@@ -208,6 +229,9 @@ class Export:
             if spec["node"] == "epic":
                 epic = key
         for spec in self.plan["links"]:
+            if self.guard is not None:
+                self.guard.link(self, spec)
+                continue
             marker = digest(spec)
             source = self.record["issues"][spec["from"]]["key"]
             target = self.record["issues"][spec["to"]]["key"]
@@ -221,11 +245,7 @@ class Export:
                 self.call(
                     "executeWrite",
                     name="createJiraIssueLink",
-                    inputs={
-                        "linkType": spec["type"],
-                        "inwardIssue": source,
-                        "outwardIssue": target,
-                    },
+                    inputs=link_inputs(spec, source, target),
                 )
                 if not self.linked(source, target):
                     self.record["state"] = "reconciling"
@@ -233,6 +253,8 @@ class Export:
                     return self.record
             self.record["links"][marker] = {**spec, "state": "verified"}
             self.save()
+        if self.guard is not None:
+            self.guard.finish(self)
         self.record["state"] = "verified"
         self.save()
         return self.record
@@ -307,6 +329,13 @@ def _dispatch(engine, event, policy, journal, http, identity):
     if event.get("profile") != "working" or not policy:
         raise ExportError("Jira export requires its installed working policy")
     root = event["run_id"]
+    aggregate = getattr(journal, "aggregate_native_controller", None)
+    config = getattr(engine, "config", None)
+    if isinstance(config, dict) and "aggregate_admission" in config and aggregate is None:
+        raise ExportError("Metered Jira export requires its configured native controller")
+    if aggregate is not None and event["operation"] == "reconcile-jira":
+        raise ExportError("Metered Jira denial cannot rearm an original write")
+    held = False
     plan = preview(engine, root, policy)
     if event["operation"] == "reconcile-jira":
         _, checkpoint = journal.before_effect.__self__.checkpoints.get()
@@ -321,13 +350,32 @@ def _dispatch(engine, event, policy, journal, http, identity):
         person_run(http, identity, event)
         if event["plan_digest"] != digest(plan):
             raise ExportError("Jira export plan differs from reviewed preview")
-        value = {"export": Export(engine, root, policy, connection("atlassian-rovo")).run()}
+        export = Export(engine, root, policy, connection("atlassian-rovo"))
+        if aggregate is None:
+            value = {"export": export.run()}
+        else:
+            from scripts.aggregate.jira_export import run
+
+            from .domain import AdmissionHeld
+
+            try:
+                value = {"export": run(export, aggregate)}
+            except AdmissionHeld as exc:
+                reason = str(exc)
+                export.record["state"] = (
+                    "reconciling"
+                    if "reconciliation" in reason or "readback" in reason
+                    else "waiting_jira_admission"
+                )
+                export.save()
+                value = {"export": export.record, "admission": {"state": "held", "reason": reason}}
+                held = True
     journal.checkpoint({"kind": "tick", "run_id": root})
     print(
         "COLLEGIUM_EPIC_RESULT="
         + json.dumps({"run_id": root, **value, "agent_started": False, "paused": True})
     )
-    return 0
+    return 2 if held else 0
 
 
 def dispatch(engine, event, policy, journal, http, identity):

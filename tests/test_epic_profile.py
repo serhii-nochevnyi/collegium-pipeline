@@ -118,6 +118,7 @@ class EpicProfileTests(unittest.TestCase):
             resolve_recovery_profile(self.parent, config_digest(self.config))
 
     def test_final_target_is_frozen_and_recovery_only_observes(self):
+        self.config["epic_service_test"] = {"fixture": True}
         root = self.engine.admit(self.graph)["run_id"]
         doc = self.engine.load(root)
         doc["integration_head"] = "d" * 40
@@ -147,9 +148,22 @@ class EpicProfileTests(unittest.TestCase):
                 ),
             },
         )
-        self.assertEqual(
-            reconcile_publication(self.config, self.f.journal, github, op), {"branch": branch}
-        )
+        from unittest.mock import patch
+
+        from collegium_pipeline import recovery_clients
+
+        canonical = config_digest(self.config)
+        with patch.object(
+            recovery_clients, "observation_client", wraps=recovery_clients.observation_client
+        ) as selected:
+            self.assertEqual(
+                reconcile_publication(self.config, self.f.journal, github, op), {"branch": branch}
+            )
+        actual = selected.call_args.args[0]
+        self.assertNotIn("epic_service_test", actual)
+        self.assertEqual(actual["base_branch"], "main")
+        self.assertEqual(actual["native_broker"], self.spec["final_broker"])
+        self.assertEqual(config_digest(self.config), canonical)
         from collegium_pipeline.recovery import reconcile_broker
 
         self.assertEqual(

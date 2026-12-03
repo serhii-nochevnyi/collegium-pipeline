@@ -57,9 +57,19 @@ class Journal:
         """)
 
     def checkpoint(self, operation):
-        if self.before_effect is not None:
+        aggregate_required = getattr(self, "aggregate_policy_required", False)
+        if self.before_effect is not None or aggregate_required:
             self.record(operation["run_id"], "effect_attempt", {"operation": operation})
             try:
+                if (
+                    aggregate_required
+                    and operation.get("kind") != "tick"
+                    and (
+                        getattr(self, "aggregate_native_controller", None) is None
+                        or not callable(self.before_effect)
+                    )
+                ):
+                    raise PolicyError("Aggregate execution requires its verified native controller")
                 self.before_effect(operation)
             except Exception as exc:
                 # The actual external call follows this hook and was never reached.

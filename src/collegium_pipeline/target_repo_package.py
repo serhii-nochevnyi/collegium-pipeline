@@ -5,12 +5,17 @@ import re
 
 from . import target_repo
 from .domain import PolicyError
+from .helper_source import retained_helper
 
 
 def files(source, policy):
     target_repo.policy_checked(policy)
     result = {
-        name: (source / "scripts" / name).read_text()
+        name: (
+            retained_helper(source)
+            if name == "native_github_broker.py"
+            else (source / "scripts" / name).read_text()
+        )
         for name in (
             "epic_target_repo_entry.py",
             "epic_target_entry.py",

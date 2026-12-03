@@ -36,7 +36,35 @@ def budget_action(epoch, root, original):
     return str(uuid5(UUID(epoch), root + ":" + original))
 
 
-def current_source(http, path, source, origin):
+def canonical_epic(connection, root):
+    tables = {r[0] for r in connection.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+    candidates = set()
+    if (
+        "epics" in tables
+        and connection.execute("SELECT 1 FROM epics WHERE run_id=?", (root,)).fetchone()
+    ):
+        candidates.add(root)
+    if "epic_nodes" in tables:
+        candidates.update(
+            r[0]
+            for r in connection.execute(
+                "SELECT epic_id FROM epic_nodes WHERE run_id=?",
+                (root,),
+            )
+        )
+    if "ticket_claims" in tables:
+        claim = connection.execute(
+            "SELECT document FROM ticket_claims WHERE run_id=?",
+            (root,),
+        ).fetchone()
+        if claim and json.loads(claim[0]).get("epic"):
+            candidates.add(json.loads(claim[0])["epic"])
+    if any(not root_id(epic) for epic in candidates) or len(candidates) > 1:
+        raise Denied("source_epic_identity_differ")
+    return next(iter(candidates), None)
+
+
+def current_source(http, path, source, origin, *, allow_inactive=False):
     row, _ = http.request("GET", path)
     code, _ = http.request("GET", path + "/code")
     current = code.get("current") or {}
@@ -51,6 +79,17 @@ def current_source(http, path, source, origin):
         raise Denied("source_code_or_scope_changed")
     native, _ = http.request("GET", path + "/runs/" + origin["run_id"])
     attempts = native.get("attempts") or []
+    if allow_inactive:
+        if (
+            native.get("id") != origin["run_id"]
+            or native.get("automation_id") != origin["automation_id"]
+            or native.get("code_ref") != "v" + str(current["version"])
+            or native.get("status") not in {"running", "succeeded", "failed", "cancelled"}
+            or len(attempts) not in {1, 2}
+            or not any(a.get("id") == origin["attempt_id"] for a in attempts)
+        ):
+            raise Denied("source_denial_origin_not_correlated")
+        return current
     if (
         native.get("id") != origin["run_id"]
         or native.get("automation_id") != origin["automation_id"]
@@ -74,7 +113,16 @@ def current_source(http, path, source, origin):
 
 
 def authorize(
-    command, policy, sources, http, read_snapshot, authority_binding, *, request=None, _ack=None
+    command,
+    policy,
+    sources,
+    http,
+    read_snapshot,
+    authority_binding,
+    *,
+    request=None,
+    _ack=None,
+    denial_only=False,
 ):
     command = json.loads(encoded(command_checked(command)))
     if request is not None:
@@ -84,7 +132,7 @@ def authorize(
         if request["command"] != command:
             raise Denied("source_request_command_differ")
     policy, sources = json.loads(encoded(policy)), json.loads(encoded(sources))
-    if command["operation"] == "stop":
+    if command["operation"] == "stop" and not (denial_only or _ack is not None):
         raise Denied("operator_command_requires_native_person_gate")
     if getattr(http, "origin", None) != DEV:
         raise Denied("source_authorization_is_dev_only")
@@ -101,7 +149,7 @@ def authorize(
         raise Denied("source_not_uniquely_registered")
     source = matches[0]
     if (
-        set(source)
+        set(source) - {"job_abandonment_guard"}
         != {
             "automation_id",
             "project_id",
@@ -113,10 +161,18 @@ def authorize(
         or source["namespace"] != "delivery"
         or source["recovery_store"].get("owner") != origin["automation_id"]
         or not isinstance(source["repositories"], dict)
+        or (
+            "job_abandonment_guard" in source
+            and source["job_abandonment_guard"]
+            != {
+                "schema_version": "aggregate-job-abandonment/v1",
+                "approved_digest": source["approved_digest"],
+            }
+        )
     ):
         raise Denied("source_registry_differ")
     path = "/api/automations/" + origin["automation_id"]
-    current = current_source(http, path, source, origin)
+    current = current_source(http, path, source, origin, allow_inactive=denial_only)
     strict = command["operation"] == "absent_job" or (
         command["operation"] == "settle_write" and command["arguments"]["outcome"] == "absent"
     )
@@ -152,10 +208,32 @@ def authorize(
             anchor = bindings.checked(json.loads(row[0]), policy, authority_binding["project_id"])
             if anchor["authority"] != authority_binding:
                 raise Denied("source_authority_binding_differ")
-            root, sequence = intent(connection, command, policy, source, request=request)
+            root, sequence = intent(
+                connection,
+                command,
+                policy,
+                source,
+                request=request,
+                scope_only=denial_only or _ack is not None,
+            )
+            if denial_only:
+                if request is None or _ack is not None:
+                    raise Denied("source_denial_requires_original_request")
+                for table in ("aggregate_client_observations", "aggregate_client_ack_intents"):
+                    if (
+                        connection.execute(
+                            "SELECT 1 FROM sqlite_master WHERE name=?", (table,)
+                        ).fetchone()
+                        and connection.execute(
+                            "SELECT 1 FROM " + table + " WHERE request_digest=?", (digest(request),)
+                        ).fetchone()
+                    ):
+                        raise Denied("source_denial_original_reply_already_observed")
             from . import settlements
 
-            if _ack is not None:
+            if denial_only:
+                settlement = None
+            elif _ack is not None:
                 from . import acks
 
                 acks.source_checked(connection, _ack, policy, authority_binding)
@@ -164,10 +242,11 @@ def authorize(
                 settlement = settlements.checked(connection, command, root, sequence, source, http)
         finally:
             connection.close()
-    after = current_source(http, path, source, origin)
+    after = current_source(http, path, source, origin, allow_inactive=denial_only)
     if after != current:
         raise Denied("source_code_moved_during_authorization")
     return {
+        "denial_only": denial_only,
         "origin": dict(origin),
         "root": root,
         "intent_sequence": sequence,
@@ -178,6 +257,7 @@ def authorize(
         "settlement_evidence": settlement,
         "requires_current_source_head": True,
         "strict_negative": strict if _ack is None else False,
+        "job_abandonment_guard": source.get("job_abandonment_guard"),
         **({"ack": _ack} if _ack is not None else {}),
         "command": command,
         "authority_binding": dict(authority_binding),
@@ -186,7 +266,7 @@ def authorize(
     }
 
 
-def intent(connection, command, policy, source, *, request=None):
+def intent(connection, command, policy, source, *, request=None, scope_only=False):
     wanted = digest(request if request is not None else command)
     payload = "request" if request is not None else "command"
     expected = request if request is not None else command
@@ -236,6 +316,8 @@ def intent(connection, command, policy, source, *, request=None):
     repo = source["repositories"][row[0]]
     if type(repo) is not int or repo <= 0:
         raise Denied("source_repository_identity_differ")
+    if scope_only:
+        return _held(connection, root, wanted, value, sequence, request, current=False)
     op, arguments = command["operation"], command["arguments"]
     target_root = arguments.get("root", arguments.get("request", {}).get("root"))
     if target_root is not None and target_root != root:
@@ -291,33 +373,23 @@ def intent(connection, command, policy, source, *, request=None):
         raise Denied("source_unexpected_action_identity")
     if op == "reserve":
         domains = {"global", "project:" + source["project_id"], "repository:" + str(repo)}
-        tables = {
-            r[0] for r in connection.execute("SELECT name FROM sqlite_master WHERE type='table'")
-        }
-        epic = (
-            root
-            if "epics" in tables
-            and connection.execute("SELECT 1 FROM epics WHERE run_id=?", (root,)).fetchone()
-            else None
-        )
-        if "ticket_claims" in tables:
-            claim = connection.execute(
-                "SELECT document FROM ticket_claims WHERE run_id=?", (root,)
-            ).fetchone()
-            if claim and json.loads(claim[0]).get("epic"):
-                epic = json.loads(claim[0])["epic"]
+        epic = canonical_epic(connection, root)
         if epic:
             if not root_id(epic):
                 raise Denied("source_epic_identity_differ")
             domains.add("epic:" + epic)
         if set(arguments["request"]["domains"]) != domains:
             raise Denied("source_budget_domains_differ")
+    return _held(connection, root, wanted, value, sequence, request)
+
+
+def _held(connection, root, wanted, value, sequence, request, *, current=True):
     latest = connection.execute(
         "SELECT sequence FROM events WHERE run_id=? AND kind='aggregate_command_intent' "
         "ORDER BY sequence DESC LIMIT 1",
         (root,),
     ).fetchone()
-    if latest is None or latest[0] != sequence:
+    if current and (latest is None or latest[0] != sequence):
         raise Denied("source_command_is_not_current")
     held = connection.execute(
         "SELECT root,document,state FROM aggregate_client_requests WHERE request_digest=?",
@@ -342,6 +414,8 @@ def fence(authorization, policy, sources, http, read_snapshot):
     """Final negative-fact recheck; SDK must hold source intent until reply commits."""
     if not authorization.get("requires_current_source_head"):
         return
+    if authorization.get("denial_only"):
+        raise Denied("denial_scope_cannot_authorize_effect")
     if authorization.get("ack") is not None:
         latest = authorize_ack(
             authorization["ack"],
@@ -363,7 +437,10 @@ def fence(authorization, policy, sources, http, read_snapshot):
         ):
             raise Denied("source_ack_changed_before_preparation")
         return
-    if not authorization["strict_negative"]:
+    permanent_job = (authorization.get("settlement_evidence") or {}).get(
+        "kind"
+    ) == "source_job_permanent_absence" and authorization.get("job_abandonment_guard") is not None
+    if not authorization["strict_negative"] or permanent_job:
         latest = authorize(
             authorization["command"],
             policy,
@@ -378,6 +455,10 @@ def fence(authorization, policy, sources, http, read_snapshot):
             for k in ("root", "intent_sequence", "request_digest", "policy_digest")
         ):
             raise Denied("source_current_hold_changed_before_preparation")
+        if permanent_job and any(
+            latest[k] != authorization[k] for k in ("settlement_evidence", "job_abandonment_guard")
+        ):
+            raise Denied("source_job_abandonment_changed_before_settlement")
         return
     origin = authorization["origin"]
     source = next(

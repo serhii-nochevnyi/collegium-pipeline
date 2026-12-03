@@ -16,9 +16,39 @@ def drive(driver, journal, root, *, control=None, pause=time.sleep, clock=time.m
     from .automatic_service import install
 
     after_step = install(driver, journal, root, control)
+    from .shutdown import poll
+
+    resource_result = None
+
+    def accounted():
+        nonlocal resource_result
+        from .ticket_cloud import flush_resources
+
+        if resource_result is None:
+            resource_result = flush_resources(driver.workers, journal, root)
+        result = resource_result
+        if result.get("configured") is False:
+            return True
+        if result["state"] == "denied":
+            raise PolicyError("Final resource settlement denied; inspect the original request")
+        return result["state"] == "ready"
+
+    def publish_final():
+        from .shutdown import requested, snapshot
+
+        # Publish accounting status and retain any newly returned command.
+        poll(control, journal, root)
+        stop, applied = requested(journal, root), snapshot(journal, root)
+        return not stop or bool(
+            applied
+            and applied["mode"] == stop["mode"]
+            and applied["state"] in {"cancelled", "drained"}
+        )
+
     while True:
         from .ticket_cloud import paused, status
 
+        resource_result = None
         current = status(journal, root, driver.config)
         if previous is None and (current.get("ci") or {}).get("external_actions"):
             driver.retry_external_checks(root)
@@ -27,8 +57,17 @@ def drive(driver, journal, root, *, control=None, pause=time.sleep, clock=time.m
         from .shutdown import run as shutdown
 
         local = requested(journal, root)
-        # Existing terminal admissions are never re-registered by a later start.
-        if previous is None and current["state"] in TERMINAL:
+        # Preserve the no-op legacy replay path. Aggregate-backed tickets still
+        # reconcile their accounting, without rerunning delivery stages.
+        if (
+            previous is None
+            and not control
+            and current["state"] in TERMINAL
+            and (
+                not callable(getattr(driver.workers, "flush_resources", None))
+                or getattr(driver.workers, "resource_accounting_enabled", None) is False
+            )
+        ):
             return current
         if clock() >= until:
             driver.workers.stop_root(root)
@@ -36,7 +75,7 @@ def drive(driver, journal, root, *, control=None, pause=time.sleep, clock=time.m
             raise PolicyError("Manual delivery deadline exceeded; inspect the original run")
         if control:
             journal.checkpoint({"kind": "tick", "run_id": root})
-        mode = control.exchange(journal, root) if control else None
+        mode = poll(control, journal, root)
         if mode or local:
             shutdown(
                 journal,
@@ -47,14 +86,18 @@ def drive(driver, journal, root, *, control=None, pause=time.sleep, clock=time.m
                 "cancel" if mode == "cancel" or local and local["mode"] == "cancel" else "drain",
             )
             current = status(journal, root, driver.config)
-            if control:
-                control.exchange(journal, root)
-            if current["state"] in TERMINAL:
-                return current
+            if current["state"] in TERMINAL and accounted():
+                if publish_final():
+                    return status(journal, root, driver.config)
+            else:
+                poll(control, journal, root)
             pause(5)
             continue
         if current["state"] in TERMINAL or paused(journal, root):
-            return current
+            if (current["state"] not in TERMINAL or accounted()) and publish_final():
+                return status(journal, root, driver.config)
+            pause(5)
+            continue
         driver.step(root)
         after_step()
         journal.checkpoint({"kind": "tick", "run_id": root})
@@ -64,6 +107,7 @@ def drive(driver, journal, root, *, control=None, pause=time.sleep, clock=time.m
             print("COLLEGIUM_DELIVERY_PROGRESS=" + json.dumps(progress), flush=True)
             previous = progress
         if not control and (current["state"] in TERMINAL or current["paused"]):
-            return current
+            if current["state"] not in TERMINAL or accounted():
+                return status(journal, root, driver.config)
         # Re-enter the mailbox before another step, including final acceptance.
         pause(5 if control else 10)

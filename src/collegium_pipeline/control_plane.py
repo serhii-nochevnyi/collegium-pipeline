@@ -206,7 +206,11 @@ def handle(event, directory, scope, key, http, identity):
                 "No long-start snapshot for this root; use the legacy idle controller"
             )
         mode = event["operation"]
-        if mode != "status" and record["snapshot"]["state"] not in TERMINAL:
+        resource_pending = (record["snapshot"].get("resources") or {}).get("state") in {
+            "held",
+            "denied",
+        }
+        if mode != "status" and (record["snapshot"]["state"] not in TERMINAL or resource_pending):
             chosen = "cancel" if mode == "cancel" or record.get("mode") == "cancel" else "drain"
             if chosen != record.get("mode"):
                 record.update(mode=chosen, requested_at=time.time(), request_run=identity["run_id"])

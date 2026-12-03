@@ -109,6 +109,20 @@ def check_scope(scope, request):
             raise ValueError("Commit repository changed")
         branch_name(branch.get("branchName"))
         commit_sha(payload.get("expectedHeadOid"))
+    elif method == "PR_MODE" and suffix == "/pull-mode":
+        if scope.get("pr_mode_changes") is not True or not isinstance(payload, dict):
+            raise ValueError("PR mode changes are not in the pinned scope")
+        if (
+            set(payload) != {"pullRequestId", "number", "branchName", "expectedHeadOid", "draft"}
+            or type(payload["number"]) is not int
+            or payload["number"] <= 0
+            or not isinstance(payload["pullRequestId"], str)
+            or not re.fullmatch(r"[A-Za-z0-9_=-]{1,256}", payload["pullRequestId"])
+            or type(payload["draft"]) is not bool
+        ):
+            raise ValueError("PR mode identity is invalid")
+        branch_name(payload["branchName"])
+        commit_sha(payload["expectedHeadOid"])
     else:
         raise ValueError("Only scoped reads, branch/PR creation and leased commits are permitted")
 
@@ -394,6 +408,48 @@ def publish_commit(scope, payload, *, before_effect=lambda: None):
         return 200, {"commit": {"oid": head}}
 
 
+def change_pr_mode(scope, payload, *, before_effect):
+    """Fixed GraphQL operation after repository/run/head ownership readback."""
+    status, pr = http_request(
+        "GET", "/repos/" + scope["repository"] + "/pulls/" + str(payload["number"])
+    )
+    branch = payload["branchName"]
+    if (
+        status != 200
+        or pr.get("number") != payload["number"]
+        or pr.get("node_id") != payload["pullRequestId"]
+        or pr.get("state") != "open"
+        or pr.get("head", {}).get("ref") != branch
+        or pr.get("head", {}).get("sha") != payload["expectedHeadOid"]
+        or pr.get("head", {}).get("repo", {}).get("full_name") != scope["repository"]
+        or pr.get("base", {}).get("ref") != scope["base_branch"]
+        or pr.get("base", {}).get("repo", {}).get("full_name") != scope["repository"]
+        or f"<!-- collegium-run:{branch.split('/')[1]} -->" not in pr.get("body", "")
+    ):
+        raise PreEffectRefused("PR mode target differs from the owned repository/run/head")
+    draft = payload["draft"]
+    name = "convertPullRequestToDraft" if draft else "markPullRequestReadyForReview"
+    input_type = "ConvertPullRequestToDraftInput" if draft else "MarkPullRequestReadyForReviewInput"
+    query = f"mutation($input:{input_type}!){{{name}(input:$input){{pullRequest{{id isDraft}}}}}}"
+    before_effect()
+    status, body = http_request(
+        "POST",
+        "/graphql",
+        {"query": query, "variables": {"input": {"pullRequestId": pr["node_id"]}}},
+    )
+    result = body.get("data", {}).get(name) or {}
+    returned = result.get("pullRequest") or {}
+    if (
+        status != 200
+        or body.get("errors")
+        or returned.get("id") != pr["node_id"]
+        or returned.get("isDraft") is not draft
+    ):
+        # A partial GraphQL result may have changed the PR; never retry it here.
+        return 500, {"code": "broker_pr_mode_unresolved"}
+    return 200, {"pullRequest": {"id": pr["node_id"], "isDraft": draft}}
+
+
 def execute(scope, request, *, before_effect=lambda: None):
     check_scope(scope, request)
     if request["method"] == "GET" and re.fullmatch(
@@ -402,6 +458,8 @@ def execute(scope, request, *, before_effect=lambda: None):
         return job_logs(request["path"])
     if request["method"] == "GIT_COMMIT":
         return publish_commit(scope, request["payload"], before_effect=before_effect)
+    if request["method"] == "PR_MODE":
+        return change_pr_mode(scope, request["payload"], before_effect=before_effect)
     if request["method"] != "GET":
         before_effect()
     return http_request(request["method"], request["path"], request.get("payload"))

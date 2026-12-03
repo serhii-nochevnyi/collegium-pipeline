@@ -3,7 +3,7 @@
 import json
 import time
 
-from .domain import PolicyError
+from .domain import AdmissionHeld, PolicyError
 from .store import CheckpointError
 
 TERMINAL = {"ready_for_acceptance", "failed", "blocked", "cancelled", "drained"}
@@ -76,6 +76,76 @@ def settings(parent, definition, policy):
     return profile
 
 
+def resource_roots(journal, root, doc):
+    from .ticket_cloud import resource_status
+
+    ids = [root, *sorted(n["run_id"] for n in doc["nodes"].values())]
+    return {run: status for run in ids if (status := resource_status(journal, run))}
+
+
+def resource_summary(journal, root, doc):
+    roots = resource_roots(journal, root, doc)
+    if not roots:
+        return None
+    pending = [
+        {"run_id": run, "reason": value.get("reason")}
+        for run, value in roots.items()
+        if value["state"] != "ready"
+    ]
+    return {
+        "state": "held" if pending else "ready",
+        "root_closed": False,
+        "roots": len(roots),
+        "pending_count": len(pending),
+        "pending": pending[:8],
+        "truncated": len(pending) > 8,
+    }
+
+
+def flush_resource_step(engine, root):
+    """Progress one root, after mailbox processing; the cursor is only fairness."""
+    from .ticket_cloud import flush_resources, record_resource_status
+
+    pending = [
+        run
+        for run, status in resource_roots(engine.journal, root, engine.load(root)).items()
+        if status["state"] != "ready"
+    ]
+    if not pending:
+        return True
+    last = getattr(engine, "_resource_cursor", None)
+    selected = pending[(pending.index(last) + 1) % len(pending)] if last in pending else pending[0]
+    engine._resource_cursor = selected
+    try:
+        result = flush_resources(engine.jobs(), engine.journal, selected)
+    except Exception as error:
+        if not window_expired(error):
+            raise
+        record_resource_status(
+            engine.journal,
+            selected,
+            {
+                "state": "held",
+                "reason": "observation_window_exhausted",
+            },
+        )
+        return False
+    if result["state"] == "denied":
+        raise PolicyError("Epic resource settlement denied; inspect the original request")
+    return resource_summary(engine.journal, root, engine.load(root))["state"] == "ready"
+
+
+def result(engine, root):
+    resources = resource_summary(engine.journal, root, engine.load(root))
+    if resources and resources["state"] != "ready":
+        resources["required_action"] = (
+            "reconcile_accounting"
+            if engine.load(root)["state"] in {"cancelled", "drained"}
+            else "resume_accounting"
+        )
+    return {"run_id": root, **engine.load(root), **({"resources": resources} if resources else {})}
+
+
 def snapshot(engine, root):
     from .control_plane import workers
     from .shutdown import snapshot as shutdown_snapshot
@@ -120,6 +190,11 @@ def snapshot(engine, root):
             {"observation_window": doc["observation_window"]} if "observation_window" in doc else {}
         ),
         **({"finalization_hold": doc["finalization_hold"]} if "finalization_hold" in doc else {}),
+        **(
+            {"resources": resources}
+            if (resources := resource_summary(engine.journal, root, doc))
+            else {}
+        ),
     }
 
     # Match the control service's real serializer. Only additive diagnostics may
@@ -180,9 +255,20 @@ class _WindowExpired(Exception):
     """The observation owner cannot start another external workflow effect."""
 
 
+def window_expired(error):
+    seen = set()
+    while error is not None and id(error) not in seen:
+        if isinstance(error, _WindowExpired):
+            return True
+        seen.add(id(error))
+        error = error.__cause__
+    return False
+
+
 def drive(engine, root, *, control, native_run, pause=time.sleep, clock=time.monotonic):
     journal = engine.journal
     previous_hook = journal.before_effect
+    previous_rpc_guard = getattr(journal, "aggregate_rpc_guard", None)
     fence = {"until": None, "settling": False}
 
     def check(operation):
@@ -201,7 +287,19 @@ def drive(engine, root, *, control, native_run, pause=time.sleep, clock=time.mon
         # A durable checkpoint can itself consume the remaining window.
         check(operation)
 
+    def rpc_guard(member):
+        def check_rpc():
+            limit = fence["until"]
+            if limit is not None and clock() >= limit + (120 if fence["settling"] else 0):
+                raise _WindowExpired()
+
+        check_rpc()
+        if previous_rpc_guard is not None:
+            previous_rpc_guard(member)
+        check_rpc()
+
     journal.before_effect = before_effect
+    journal.aggregate_rpc_guard = rpc_guard
     try:
         return _drive(
             engine,
@@ -214,6 +312,7 @@ def drive(engine, root, *, control, native_run, pause=time.sleep, clock=time.mon
         )
     finally:
         journal.before_effect = previous_hook
+        journal.aggregate_rpc_guard = previous_rpc_guard
 
 
 def _drive(engine, root, *, control, native_run, pause, clock, fence):
@@ -271,8 +370,9 @@ def _drive(engine, root, *, control, native_run, pause, clock, fence):
     while True:
         window_exhausted = False
         journal.checkpoint({"kind": "tick", "run_id": root})
-        mode = control.exchange(journal, root)
-        from .shutdown import requested
+        from .shutdown import poll, requested
+
+        mode = poll(control, journal, root)
         from .shutdown import run as shutdown
 
         local = requested(journal, root)
@@ -293,10 +393,18 @@ def _drive(engine, root, *, control, native_run, pause, clock, fence):
             finally:
                 fence["settling"] = False
             if settled["state"] in TERMINAL:
-                latest = control.exchange(journal, root)
+                accounted = False
+                if clock() < until + 120:
+                    fence["settling"] = True
+                    try:
+                        accounted = flush_resource_step(engine, root)
+                    finally:
+                        fence["settling"] = False
+                latest = poll(control, journal, root)
                 if latest == "cancel" and settled["mode"] != "cancel":
                     continue
-                return {"run_id": root, **engine.load(root)}
+                if accounted:
+                    return result(engine, root)
             if clock() >= until + 120:
                 # This bound settles an actual person's shutdown, not ordinary
                 # window expiry or an executor returning after a slow tick.
@@ -312,9 +420,22 @@ def _drive(engine, root, *, control, native_run, pause, clock, fence):
             or visited
             and boundary(engine, root)
         ):
-            if control.exchange(journal, root):
+            if poll(control, journal, root):
                 continue  # Re-enter the durable mailbox before releasing the native owner.
-            return {"run_id": root, **engine.load(root)}
+            accounted = (
+                flush_resource_step(engine, root)
+                if clock() < until
+                else (resource_summary(journal, root, engine.load(root)) or {}).get(
+                    "state", "ready"
+                )
+                == "ready"
+            )
+            if not accounted and not engine.load(root)["paused"] and clock() < until:
+                pause(5)
+                continue
+            if poll(control, journal, root):
+                continue
+            return result(engine, root)
         elif clock() >= until:
             # Observation time is not a request to discard already admitted work.
             # Preserve active claims and effects for a later authenticated resume;
@@ -335,12 +456,16 @@ def _drive(engine, root, *, control, native_run, pause, clock, fence):
         else:
             try:
                 engine.step(root)
-            except CheckpointError as exc:
-                if not isinstance(exc.__cause__, _WindowExpired):
+            except AdmissionHeld:
+                pass  # The same request advances/ACKs on later mailbox ticks.
+            except Exception as exc:
+                if not window_expired(exc):
                     raise
                 # The intent remains proven unstarted. The next loop publishes
                 # the paused graph before returning its resumable checkpoint.
             visited = True
+            if clock() < until:
+                flush_resource_step(engine, root)
         journal.checkpoint({"kind": "tick", "run_id": root})
         current = snapshot(engine, root)
         progress = {k: current[k] for k in ("run_id", "lane", "state", "head", "nodes")}
@@ -348,9 +473,9 @@ def _drive(engine, root, *, control, native_run, pause, clock, fence):
             print("COLLEGIUM_DELIVERY_PROGRESS=" + json.dumps(progress), flush=True)
             previous = progress
         if window_exhausted:
-            if control.exchange(journal, root):
+            if poll(control, journal, root):
                 continue  # A person's cancel/drain still owns the final boundary.
-            return {"run_id": root, **engine.load(root)}
+            return result(engine, root)
         # Re-enter the mailbox before terminal acceptance or another stage.
         pause(5)
 

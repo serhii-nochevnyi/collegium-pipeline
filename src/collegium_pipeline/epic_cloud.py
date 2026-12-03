@@ -3,6 +3,7 @@
 import json
 import sqlite3
 from contextlib import closing
+from types import SimpleNamespace
 
 from .config import config_digest
 from .delivery import serial_lock
@@ -19,6 +20,21 @@ from .recovery import (
     recovery_owner,
 )
 from .store import Journal
+
+AGGREGATE_OPERATIONS = {
+    "export-preview",
+    "export-jira",
+    "prepare",
+    "start",
+    "import-jira",
+    "start-jira",
+    "status",
+    "pause",
+    "resume",
+    "cancel",
+    "drain",
+    "tick",
+}
 
 
 def summary(result):
@@ -39,9 +55,23 @@ def summary(result):
     return value
 
 
+def completion_exit_code(result, *, driving):
+    return (
+        2
+        if driving
+        and (
+            result["state"]
+            in {"blocked", "failed", "blocked_children", "waiting_final_target_refresh"}
+            or (result.get("resources") or {}).get("state") in {"held", "denied"}
+        )
+        else 0
+    )
+
+
 def read_status(state, config, root):
     path = state / "journal.sqlite3"
     row = None
+    resources = None
     if path.is_file():
         with closing(sqlite3.connect(path.absolute().as_uri() + "?mode=ro", uri=True)) as db:
             if db.execute("SELECT 1 FROM sqlite_master WHERE name='epics'").fetchone():
@@ -50,9 +80,15 @@ def read_status(state, config, root):
                     "WHERE runs.id=? AND runs.config_digest=?",
                     (root, config_digest(config)),
                 ).fetchone()
+                if row is not None:
+                    from .epic_drive import resource_summary
+
+                    resources = resource_summary(
+                        SimpleNamespace(connection=db), root, json.loads(row[0])
+                    )
     if row is None:
         raise PolicyError("Epic missing or its configuration changed")
-    return {"run_id": root, **json.loads(row[0])}
+    return {"run_id": root, **json.loads(row[0]), **({"resources": resources} if resources else {})}
 
 
 def launch_evidence(journal, after):
@@ -110,6 +146,8 @@ def dispatch(
     template_catalog=None,
     target_registry=None,
 ):
+    if "aggregate_admission" in config and event.get("operation") not in AGGREGATE_OPERATIONS:
+        raise PolicyError("Aggregate epic action is not integrated")
     guard = {}
     try:
         return _dispatch(
@@ -499,6 +537,13 @@ def _dispatch(
                 journal.before_effect = WriteAhead(
                     execution, journal, state / "artifacts", store, identity, profiles=profiles
                 ).save
+                if "aggregate_admission" in execution:
+                    if operation not in AGGREGATE_OPERATIONS:
+                        raise PolicyError("Aggregate epic action is not integrated")
+                    from scripts.aggregate.controller import configure
+
+                    aggregate = configure(execution, journal, environ, http, identity)
+                    engine.worker_initializer = aggregate.initialize
                 if operation == "preview-final-target":
                     from .decision_handoff import person_run
 
@@ -720,13 +765,7 @@ def _dispatch(
                         }
                     )
                 )
-                return (
-                    2
-                    if driving
-                    and result["state"]
-                    in {"blocked", "failed", "blocked_children", "waiting_final_target_refresh"}
-                    else 0
-                )
+                return completion_exit_code(result, driving=driving)
             except Exception as exc:
                 if after is not None:
                     evidence = launch_evidence(journal, after)

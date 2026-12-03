@@ -26,6 +26,65 @@ def paused(journal, root):
     return controls[-1]["data"]["paused"] if controls else False
 
 
+def resource_frontier(journal, root):
+    return journal.connection.execute(
+        "SELECT COALESCE(MAX(sequence),0) FROM events WHERE run_id=? AND kind IN "
+        "('aggregate_admission_step','aggregate_admission_generation','aggregate_command_intent')",
+        (root,),
+    ).fetchone()[0]
+
+
+def resource_status(journal, root):
+    resources = [
+        json.loads(row[0])
+        for row in journal.connection.execute(
+            "SELECT data FROM events WHERE run_id=? AND kind='resource_settlement' "
+            "ORDER BY sequence DESC LIMIT 1",
+            (root,),
+        )
+    ]
+    frontier = resource_frontier(journal, root)
+    registered = journal.connection.execute(
+        "SELECT 1 FROM sqlite_master WHERE name='aggregate_admission_roots'"
+    ).fetchone()
+    registered = (
+        registered
+        and journal.connection.execute(
+            "SELECT 1 FROM aggregate_admission_roots WHERE root=?", (root,)
+        ).fetchone()
+    )
+    if (frontier or registered) and (
+        not resources or resources[-1].get("through_sequence") != frontier
+    ):
+        return {"state": "held", "reason": "accounting_frontier_changed", "root_closed": False}
+    return resources[-1] if resources else None
+
+
+def flush_resources(workers, journal, root):
+    flush = getattr(workers, "flush_resources", None)
+    if not callable(flush):
+        return {"state": "ready", "configured": False}
+    result = flush(root)
+    if result.get("configured") is False:
+        return result
+    record_resource_status(journal, root, result)
+    return result
+
+
+def record_resource_status(journal, root, result):
+    state = {
+        "state": result["state"],
+        "reason": result.get("reason"),
+        "root_closed": False,
+        "through_sequence": resource_frontier(journal, root),
+    }
+    prior = [e["data"] for e in journal.events(root) if e["kind"] == "resource_settlement"]
+    if not prior or prior[-1] != state:
+        journal.record(root, "resource_settlement", state)
+        journal.checkpoint({"kind": "tick", "run_id": root})
+        print("COLLEGIUM_RESOURCE_PROGRESS=" + json.dumps({"run_id": root, **state}), flush=True)
+
+
 def status(journal, root, config):
     run = journal.get(root)
     if run["config_digest"] != config_digest(config):
@@ -51,7 +110,9 @@ def status(journal, root, config):
     from .shutdown import snapshot
 
     control = snapshot(journal, root)
+    resources = resource_status(journal, root)
     return {
+        **({"resources": resources} if resources else {}),
         "shutdown": control,
         "run_id": root,
         "state": control["state"] if control else doc.get("state", "queued"),
@@ -98,6 +159,24 @@ def dispatch(
     projection_write_policy=None,
 ):
     operation = event.get("operation")
+    if "aggregate_admission" in config and operation not in {
+        "projection-preview",
+        "projection-apply",
+        "projection-reconcile",
+        "prepare",
+        "import-jira",
+        "start",
+        "start-jira",
+        "review-findings",
+        "refresh-base",
+        "status",
+        "pause",
+        "resume",
+        "cancel",
+        "drain",
+        "preview-jira",
+    }:
+        raise PolicyError("Aggregate ticket action is not integrated")
     fields = {
         "prepare": {"action", "operation", "task"},
         "start": {"action", "operation", "task"},
@@ -168,6 +247,10 @@ def dispatch(
                 journal.before_effect = WriteAhead(
                     execution, journal, state / "artifacts", store, identity, profiles=profiles
                 ).save
+                if operation == "projection-apply" and "aggregate_admission" in execution:
+                    from scripts.aggregate.controller import configure
+
+                    configure(execution, journal, environ, http, identity)
                 if operation in {"prepare", "import-jira", "start", "start-jira"}:
                     task = (
                         task_checked(event["task"])
@@ -213,6 +296,11 @@ def dispatch(
                     if config["server"] != DEV_SERVER or automation["status"] != "paused":
                         raise PolicyError("Manual start requires its paused DEV automation")
                     github = NativeGithubApp(execution, http, journal, root)
+                    aggregate = None
+                    if "aggregate_admission" in execution:
+                        from scripts.aggregate.controller import configure
+
+                        aggregate = configure(execution, journal, environ, http, identity)
                     reconcile_existing(
                         execution,
                         journal,
@@ -223,6 +311,8 @@ def dispatch(
                         artifacts=state / "artifacts",
                     )
                     driver = Delivery(execution, journal, github, http, state / "artifacts")
+                    if aggregate is not None:
+                        aggregate.initialize(driver.workers)
                     if operation == "refresh-base":
                         from .base_refresh import refresh
 
@@ -312,7 +402,9 @@ def dispatch(
                         ]
                         if len(actions) != 1:
                             raise PolicyError("Reconcile needs one recorded Jira projection action")
-                        result["jira_projection"] = reconcile(journal, actions[0], connector)
+                        result["jira_projection"] = reconcile(
+                            journal, actions[0], connector, config=execution
+                        )
                     else:
                         mapped_cloud = (jira_config or config).get("epic", {}).get("jira") or {}
                         if not projection_policy or projection_policy.get(
@@ -321,18 +413,32 @@ def dispatch(
                             raise PolicyError(
                                 "Configure projection against its original Jira intake cloud"
                             )
-                        result["jira_projection"] = apply(
-                            journal,
-                            result,
-                            projection_policy,
-                            projection_write_policy,
-                            event["plan_digest"],
-                            connector,
-                            verify_target=lambda: terminal_target(journal, result, execution, http),
-                        )
+                        from .domain import AdmissionHeld
+
+                        try:
+                            result["jira_projection"] = apply(
+                                journal,
+                                result,
+                                projection_policy,
+                                projection_write_policy,
+                                event["plan_digest"],
+                                connector,
+                                verify_target=lambda: terminal_target(
+                                    journal, result, execution, http
+                                ),
+                            )
+                        except AdmissionHeld as exc:
+                            result["jira_projection"] = {
+                                "kind": "jira_projection",
+                                "status": "held",
+                                "reason": str(exc),
+                                "plan_digest": event["plan_digest"],
+                            }
                     if operation == "projection-apply":
                         journal.checkpoint({"kind": "tick", "run_id": root})
                 print("COLLEGIUM_TICKET_RESULT=" + json.dumps(result))
+                if result.get("jira_projection", {}).get("status") == "held":
+                    return 2
                 if driving and result["state"] in {
                     "blocked",
                     "failed",

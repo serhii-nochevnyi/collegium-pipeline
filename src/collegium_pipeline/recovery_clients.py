@@ -34,8 +34,39 @@ class ObservationGithub:
     def mutate(self, *args, **kwargs):
         raise PolicyError("Recovery observation client cannot mutate GitHub")
 
+    def aggregate_observe(self, operation, observed=None):
+        from scripts.aggregate import broker_observation
 
-def observation_client(profile, journal, root, *, http, provided, control_key=None, artifacts=None):
+        from .native_broker import NativeGithubApp, ScriptTransport
+
+        if (
+            type(self._client) is not NativeGithubApp
+            or type(self._client.http) is not ScriptTransport
+        ):
+            raise PolicyError("Aggregate observation needs its original native script broker")
+        authority = self._client.publication_authority
+        return broker_observation.verify(
+            authority.config if authority is not None else self._client.config,
+            self._client.http.journal,
+            self._client.http,
+            operation,
+            observed,
+            namespace_authority=self._client.namespace_authority,
+            publication_authority=authority,
+        )
+
+
+def observation_client(
+    profile,
+    journal,
+    root,
+    *,
+    http,
+    provided,
+    control_key=None,
+    artifacts=None,
+    canonical_config=None,
+):
     if profile.get("broker_transport") == "collegium_script":
         if http is None:
             raise PolicyError("Native recovery needs explicit platform HTTP, not another broker")
@@ -70,6 +101,23 @@ def observation_client(profile, journal, root, *, http, provided, control_key=No
                 frame["native_identity"],
                 observation_only=True,
             )
+        elif "aggregate_admission" in profile and profile.get("epic_origin"):
+            from .epic_final_pr import FinalAuthority
+
+            if canonical_config is None or artifacts is None or not control_key:
+                raise PolicyError("Final recovery needs canonical config, key and artifacts")
+            authority = FinalAuthority(
+                canonical_config,
+                journal,
+                artifacts,
+                root,
+                control_key,
+                None,
+                observation_only=True,
+            )
+            if authority.transport_config != profile:
+                raise PolicyError("Final recovery differs from its original derived profile")
+            client.publication_authority = authority
     else:
         # The local prototype supplies its own adapter; it has no native role grant.
         if provided is None:

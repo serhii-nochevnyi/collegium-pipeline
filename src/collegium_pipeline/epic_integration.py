@@ -652,6 +652,31 @@ class Actions:
             or not delivery.get("ci_green")
         ):
             raise PolicyError("Native merge requires an accepted current child")
+        if node.get("native_merge"):
+            # The accepted action used the previous base. Reconstructing it at
+            # the advanced ref would create a different logical action. Observe
+            # the original receipt instead; this cannot admit another write.
+            events = self.journal.events(self.root)
+            completed = {
+                e["data"]["key"]
+                for e in events
+                if e["kind"] == "broker_done" and e["data"]["result"] == node["native_merge"]
+            }
+            originals = {
+                e["data"]["core"]["action_id"]: e["data"]["core"]
+                for e in events
+                if e["kind"] == "epic_integration_prepared"
+                and e["data"]["core"]["action"].get("kind") == "merge"
+                and e["data"]["core"]["action"].get("child_key") == node_key
+                and e["data"]["core"]["action"].get("head") == delivery["head"]
+                and "integration:" + e["data"]["core"]["action_id"] in completed
+            }
+            if len(originals) != 1:
+                raise PolicyError("Accepted native merge lacks one original completed action")
+            result = self.perform(next(iter(originals.values())), observation_only=True)
+            if result != node["native_merge"]:
+                raise PolicyError("Accepted native merge differs from its original result")
+            return result
         if self.namespaced and (
             delivery["base"] != doc.get("native_head")
             or any(

@@ -198,6 +198,18 @@ def publication_policy(config, root, doc, *, journal=None, control_key=None):
     }
 
 
+def publication_config(config, policy):
+    """Use one exact derived final-helper profile for execution and recovery."""
+    actual = {
+        **config,
+        "execution_enabled": True,
+        "broker_enabled": True,
+        **{k: policy[k] for k in ("base_branch", "allowed_paths", "native_broker")},
+    }
+    actual.pop("epic_service_test", None)
+    return actual
+
+
 def recovery_base_compatible(left, right):
     """Only exact registry profiles may cross the explicitly paired base refs."""
     definitions = []
@@ -219,7 +231,9 @@ def recovery_base_compatible(left, right):
     )
 
 
-def reconcile_publication(config, journal, github, operation, *, http=None, control_key=None):
+def reconcile_publication(
+    config, journal, github, operation, *, http=None, control_key=None, artifacts=None
+):
     """Recover a final branch/PR using the frozen epic target, never mutate."""
     from .broker import PRBroker
 
@@ -239,14 +253,19 @@ def reconcile_publication(config, journal, github, operation, *, http=None, cont
         or final.get("target_head") != policy["target_head"]
     ):
         raise PolicyError("Recovery final epic policy differs")
-    actual = {
-        **config,
-        "base_branch": policy["base_branch"],
-        "native_broker": policy["native_broker"],
-    }
+    actual = publication_config(config, policy)
     from .recovery_clients import observation_client
 
-    github = observation_client(actual, journal, operation["run_id"], http=http, provided=github)
+    github = observation_client(
+        actual,
+        journal,
+        operation["run_id"],
+        http=http,
+        provided=github,
+        control_key=control_key,
+        artifacts=artifacts,
+        canonical_config=config,
+    )
     broker = PRBroker(actual, journal, github, observation_only=True)
     root = operation["run_id"]
     payload = operation["payload"]

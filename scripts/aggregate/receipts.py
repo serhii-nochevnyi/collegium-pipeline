@@ -74,7 +74,7 @@ def checked(records, snapshot, policy, owner, key):
     return records
 
 
-def advance(records, previous, prepared, policy, owner, writer, key, command):
+def advance(records, previous, prepared, policy, owner, writer, key, command, *, denial_code=None):
     """Carry immutable permits, add a replay-verified permit, retire terminal only."""
     if not isinstance(records, list):
         raise Denied("receipt_registry_schema")
@@ -86,7 +86,9 @@ def advance(records, previous, prepared, policy, owner, writer, key, command):
     else:
         prior = custody.verify(previous, policy, owner, key)["snapshot"]
         checked(records, prior, policy, owner, key)
-    commands.replay_checked(previous, prepared, policy, owner, writer, key, command)
+    commands.replay_checked(
+        previous, prepared, policy, owner, writer, key, command, denial_code=denial_code
+    )
     following = custody.verify(prepared["checkpoint"], policy, owner, key)["snapshot"]
     body = commands.receipt_checked(
         prepared["receipt"], prepared["checkpoint"], policy, writer, key, command

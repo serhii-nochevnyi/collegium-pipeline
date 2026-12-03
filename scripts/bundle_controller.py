@@ -9,6 +9,7 @@ _BUNDLE_RUNTIME_SHA256 = ""
 _BUNDLE_RUNTIME = None
 _BUNDLE_RUNTIME_ENCODING = "zip"
 _BUNDLE_RUNTIME_TEXT_ENCODING = "base64"
+_BUNDLE_AGGREGATE_SHA256 = ""
 
 
 def activate_runtime(root, *, environ=None):
@@ -84,11 +85,50 @@ def activate_runtime(root, *, environ=None):
             raise ValueError("Unexpected runtime members")
         if value.testzip() is not None:
             raise ValueError("Corrupt bundle runtime")
+    aggregate = None
+    if _BUNDLE_AGGREGATE_SHA256:
+        import lzma
+
+        with (root / "aggregate.b85").open("rb") as stream:
+            encoded = stream.read(128001)
+        if len(encoded) > 128000:
+            raise ValueError("Oversized aggregate runtime")
+        packed = base64.b85decode(encoded)
+        if (
+            base64.b85encode(packed) != encoded
+            or hashlib.sha256(packed).hexdigest() != _BUNDLE_AGGREGATE_SHA256
+        ):
+            raise ValueError("Aggregate runtime hash or encoding differs")
+        decoder = lzma.LZMADecompressor(memlimit=64 * 1024 * 1024)
+        aggregate = decoder.decompress(packed, max_length=512001)
+        if len(aggregate) > 512000 or not decoder.eof or decoder.unused_data:
+            raise ValueError("Oversized or trailing aggregate runtime")
+        with zipfile.ZipFile(io.BytesIO(aggregate)) as value:
+            files = value.infolist()
+            names = {f.filename for f in files}
+            if (
+                not 3 <= len(files) <= 40
+                or len(names) != len(files)
+                or not {"scripts/__init__.py", "scripts/aggregate/__init__.py"} <= names
+                or sum(f.file_size for f in files) > 512000
+                or any(
+                    not re.fullmatch(r"scripts/(?:__init__|aggregate/[a-z_]+)\.py", f.filename)
+                    for f in files
+                )
+            ):
+                raise ValueError("Unexpected aggregate runtime members")
+            if value.testzip() is not None:
+                raise ValueError("Corrupt aggregate runtime")
     _BUNDLE_RUNTIME = tempfile.TemporaryDirectory(prefix="collegium-runtime-")
     target = Path(_BUNDLE_RUNTIME.name) / "runtime.zip"
     target.write_bytes(raw)
     target.chmod(0o600)
     sys.path.insert(0, str(target))
+    if aggregate is not None:
+        target = Path(_BUNDLE_RUNTIME.name) / "aggregate.zip"
+        target.write_bytes(aggregate)
+        target.chmod(0o600)
+        sys.path.insert(0, str(target))
 
 
 def verify_control(config, integrations, http):

@@ -143,6 +143,8 @@ def dispatch(
     mcp_connect=None,
     delivery_config=None,
 ):
+    if "aggregate_admission" in config:
+        raise PolicyError("Aggregate investigation boundaries are not integrated")
     fields = {
         "preflight": {"action", "operation"},
         "prepare": {"action", "operation", "intake"},

@@ -13,6 +13,8 @@ from pathlib import Path
 from collegium_pipeline.config import load_config
 from collegium_pipeline.credentials import DEV_SERVER
 from collegium_pipeline.domain import PolicyError, digest
+from collegium_pipeline.helper_source import publication_helper, retained_helper
+from collegium_pipeline.native_broker import broker_scope
 from collegium_pipeline.pilot_bundle import frozen_checkpoint_codec
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -75,7 +77,7 @@ def add_native_broker(config, spec, compiled, manifest, claims, write):
 
     prefix = "epic-native-broker/"
     files = {
-        prefix + "native_github_broker.py": (ROOT / "scripts/native_github_broker.py").read_text(),
+        prefix + "native_github_broker.py": retained_helper(ROOT),
         prefix + "epic_integration_broker.py": (
             ROOT / "scripts/epic_integration_broker.py"
         ).read_text(),
@@ -244,6 +246,7 @@ def _build(
         "pilot_bundle.py",
         "control_bundle.py",
         "runtime_package.py",
+        "helper_source.py",
         "candidate_artifacts.py",
         "candidate_recovery.py",
         "pilot_replan.py",
@@ -272,8 +275,37 @@ def _build(
             member.compress_type = zipfile.ZIP_STORED
             member.external_attr = 0o100600 << 16
             archive.writestr(member, source.read_bytes())
-    runtime_bytes = lzma.compress(runtime.getvalue(), preset=6)
+    # Extra match search shrinks new archives without changing their source ZIP,
+    # codec or the preset6 dictionary required by the bounded runtime decoder.
+    runtime_bytes = lzma.compress(runtime.getvalue(), preset=6 | lzma.PRESET_EXTREME)
     write("controller/runtime.b64", base64.b85encode(runtime_bytes).decode())
+    aggregate_sha = ""
+    if config["server"] == DEV_SERVER:
+        aggregate = io.BytesIO()
+        sources = {
+            "scripts/__init__.py": b'"""Pinned controller aggregate support."""\n',
+            **{
+                "scripts/aggregate/" + p.name: p.read_bytes()
+                for p in sorted((ROOT / "scripts/aggregate").glob("*.py"))
+            },
+        }
+        if not 3 <= len(sources) <= 40 or sum(map(len, sources.values())) > 512000:
+            raise PolicyError("Aggregate runtime source closure exceeds its bounds")
+        with zipfile.ZipFile(aggregate, "w", compression=zipfile.ZIP_STORED) as archive:
+            for name, content in sources.items():
+                member = zipfile.ZipInfo(name, date_time=(1980, 1, 1, 0, 0, 0))
+                member.compress_type = zipfile.ZIP_STORED
+                member.external_attr = 0o100600 << 16
+                archive.writestr(member, content)
+        if len(aggregate.getvalue()) > 512000:
+            raise PolicyError("Aggregate runtime archive exceeds its expansion bound")
+        packed = lzma.compress(aggregate.getvalue(), preset=6)
+        encoded = base64.b85encode(packed)
+        if len(encoded) > 128000:
+            raise PolicyError("Aggregate runtime exceeds its encoded byte bound")
+        write("controller/aggregate.b85", encoded.decode())
+        aggregate_sha = hashlib.sha256(packed).hexdigest()
+        script_files.append("controller/aggregate.b85")
     write(
         "controller/entry.py",
         (ROOT / "scripts/bundle_controller.py")
@@ -288,6 +320,9 @@ def _build(
             '_BUNDLE_RUNTIME_TEXT_ENCODING = "base64"',
             '_BUNDLE_RUNTIME_TEXT_ENCODING = "base85"',
             1,
+        )
+        .replace(
+            '_BUNDLE_AGGREGATE_SHA256 = ""', f'_BUNDLE_AGGREGATE_SHA256 = "{aggregate_sha}"', 1
         ),
     )
     settings = {
@@ -719,14 +754,11 @@ def _build(
         script_files = [p for p in script_files if p not in packed_names] + [
             "controller/" + PROFILES_FILE
         ]
-    write("native_github_broker.py", (ROOT / "scripts/native_github_broker.py").read_text())
-    data(
-        "broker_scope.json", {k: config[k] for k in ("repository", "base_branch", "allowed_paths")}
-    )
+    write("native_github_broker.py", publication_helper(ROOT, config))
+    data("broker_scope.json", broker_scope(config))
     broker_name = f"pipeline-native-broker-{config['repository_id']}-v1"
     claims["automation/" + broker_name] = config["native_broker"]["automation_id"]
-    if sum(len((output / name).read_bytes()) for name in script_files) > 256_000:
-        raise PolicyError("Cloud controller exceeds the platform code.files budget")
+    # Check complete scripts after optional verified DEV runtime carrier packaging.
     manifest = {
         "apiVersion": "lap.airslate.com/v1alpha1",
         "kind": "Bundle",
@@ -804,12 +836,12 @@ def _build(
         broker_settings = working_settings if manual_working else epic_settings
         write(
             prefix + "native_github_broker.py",
-            (ROOT / "scripts/native_github_broker.py").read_text(),
+            publication_helper(ROOT, broker_settings),
         )
         write(
             prefix + "broker_scope.json",
             json.dumps(
-                {k: broker_settings[k] for k in ("repository", "base_branch", "allowed_paths")},
+                broker_scope(broker_settings),
                 sort_keys=True,
             ),
         )
@@ -847,7 +879,7 @@ def _build(
         name = f"pipeline-epic-integration-broker-{config['repository_id']}-v1"
         write(
             prefix + "native_github_broker.py",
-            (ROOT / "scripts/native_github_broker.py").read_text(),
+            retained_helper(ROOT),
         )
         write(
             prefix + "broker_scope.json",
@@ -991,7 +1023,7 @@ def _build(
         prefix = "epic-service-broker/"
         write(
             prefix + "native_github_broker.py",
-            (ROOT / "scripts/native_github_broker.py").read_text(),
+            retained_helper(ROOT),
         )
         write(
             prefix + "epic_service_broker.py", (ROOT / "scripts/epic_service_broker.py").read_text()

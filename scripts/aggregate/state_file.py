@@ -123,7 +123,18 @@ def decode(blob, policy, owner, key):
     }
 
 
-def prepare(previous, policy, owner, writer, key, command, *, request=None, verified_acks=()):
+def prepare(
+    previous,
+    policy,
+    owner,
+    writer,
+    key,
+    command,
+    *,
+    request=None,
+    verified_acks=(),
+    denial_code=None,
+):
     """Outbox request/ACK arguments are internal adapter inputs, not task data."""
     prior = decode(previous, policy, owner, key) if previous is not None else None
     checkpoint = prior["checkpoint"] if prior else None
@@ -152,7 +163,9 @@ def prepare(previous, policy, owner, writer, key, command, *, request=None, veri
                 else {"authority_roots": []}
             )
             outbox.credit(records, snapshot, request["root"])
-    prepared = commands.execute(checkpoint, policy, owner, writer, key, command)
+    prepared = commands.execute(
+        checkpoint, policy, owner, writer, key, command, denial_code=denial_code
+    )
     registry = receipts.advance(
         prior["registry"] if prior else [],
         checkpoint,
@@ -162,6 +175,7 @@ def prepare(previous, policy, owner, writer, key, command, *, request=None, veri
         writer,
         key,
         command,
+        denial_code=denial_code,
     )
     following_snapshot = custody.verify(prepared["checkpoint"], policy, owner, key)["snapshot"]
     if request is not None and not replay:

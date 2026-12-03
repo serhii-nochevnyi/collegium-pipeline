@@ -157,6 +157,8 @@ class ScriptTransport:
                 raise PolicyError("Native namespace broker role or ceiling differs")
         if self.config.get("pr_draft"):
             expected_scope["pr_draft"] = True
+        if self.config.get("repair_pr_mode") == "draft":
+            expected_scope["pr_mode_changes"] = True
         if scope != expected_scope:
             raise PolicyError("Native broker path/branch policy differs")
         # Connection kind is checked through the authoritative project connection list.
@@ -169,6 +171,11 @@ class ScriptTransport:
         if len(own) != 1 or own[0].get("kind") != "github_app":
             raise PolicyError("Native broker requires the project's GitHub App connection")
         self.approved_files_digest = digest(code["current"]["files"])
+        if "aggregate_admission" in self.config:
+            version = code["current"].get("version")
+            if type(version) is not int or version < 1:
+                raise PolicyError("Aggregate broker needs the actual helper code version")
+            self.approved_code_ref = "v" + str(version)
         return {"kind": "github_app", "credential_location": "native_egress_proxy"}
 
     def request(self, method, path, payload=None, *, idempotent_context=False):
@@ -186,6 +193,8 @@ class ScriptTransport:
             raise PolicyError("Native broker write authority is disabled")
         self.scope()
         request = {"method": method, "path": path, "payload": payload}
+        if "aggregate_admission" in self.config:
+            request = json.loads(json.dumps(request, allow_nan=False))
         if method != "GET" and self.config.get("epic_service_test"):
             from .epic_service import authorize_rpc
 
@@ -193,10 +202,14 @@ class ScriptTransport:
                 self.config, self.journal, self.run_id, request
             )
         wire = encode_request(request, compress=self.config.get("broker_compress_requests", False))
+        if "aggregate_admission" in self.config:
+            wire = json.loads(json.dumps(wire, allow_nan=False))
         key = digest(request)
         # This opt-in is accepted only for the pinned helper's typed cache route.
         # Its own immutable-key protocol permits replay; GitHub writes never do.
         mutation = method != "GET" and not idempotent_context
+        aggregate_write = mutation and "aggregate_admission" in self.config
+        aggregate_cache = idempotent_context and "aggregate_admission" in self.config
         events = self.journal.events(self.run_id)
         prior = (
             [
@@ -221,6 +234,11 @@ class ScriptTransport:
             if mutation
             else []
         )
+        approved_code_ref = (
+            intents[-1]["data"].get("approved_code_ref")
+            if aggregate_write and intents
+            else getattr(self, "approved_code_ref", None)
+        )
         if prior:
             remote_run = prior[-1]["remote_run"]
         elif queued:
@@ -228,13 +246,55 @@ class ScriptTransport:
             self.journal.record(
                 self.run_id,
                 "broker_rpc_started",
-                {"key": key, "remote_run": remote_run, "mutation": mutation},
+                {
+                    "key": key,
+                    "remote_run": remote_run,
+                    "mutation": mutation,
+                    **(
+                        {"causal_receipt": queued[-1].get("causal_receipt") is True}
+                        if aggregate_write
+                        else {}
+                    ),
+                },
             )
         else:
             if intents:
                 raise PolicyError("Unresolved broker submission; never launch a replacement")
             if mutation:
-                self.journal.record(self.run_id, "broker_rpc_intent", {"key": key})
+                self.journal.record(
+                    self.run_id,
+                    "broker_rpc_intent",
+                    {
+                        "key": key,
+                        **(
+                            {"approved_code_ref": approved_code_ref, "wire_digest": digest(wire)}
+                            if aggregate_write
+                            else {}
+                        ),
+                    },
+                )
+            if aggregate_cache:
+                context = getattr(self.journal, "aggregate_native_controller", None)
+                if context is None:
+                    raise PolicyError("Aggregate cache HTTP needs its verified controller")
+                selected = context.before_context_http(self, request, wire)
+                if selected != approved_code_ref:
+                    raise PolicyError("Aggregate cache helper changed before its POST")
+            if aggregate_write:
+                context = getattr(self.journal, "aggregate_native_controller", None)
+                try:
+                    if context is None:
+                        raise PolicyError("Aggregate broker HTTP needs its verified controller")
+                    selected = context.before_broker_http(self, request, wire)
+                    if selected != approved_code_ref:
+                        raise PolicyError("Aggregate helper code changed before its POST")
+                except Exception:
+                    self.journal.record(
+                        self.run_id,
+                        "aggregate_broker_prepost_refused",
+                        {"key": key, "remote_run_created": False},
+                    )
+                    raise
             try:
                 started, _ = self.http.request("POST", self.path + "/run", {"data": wire})
             except RemoteError as exc:
@@ -253,14 +313,29 @@ class ScriptTransport:
                         "Broker submission omitted its run ID", unknown_outcome=mutation
                     )
                 self.journal.record(
-                    self.run_id, "broker_rpc_queued", {"key": key, "item_id": item_id}
+                    self.run_id,
+                    "broker_rpc_queued",
+                    {
+                        "key": key,
+                        "item_id": item_id,
+                        **({"causal_receipt": True} if aggregate_write else {}),
+                    },
                 )
+                if aggregate_write:
+                    self.journal.checkpoint({"kind": "tick", "run_id": self.run_id})
                 remote_run = self.assigned_run(item_id, mutation)
             self.journal.record(
                 self.run_id,
                 "broker_rpc_started",
-                {"key": key, "remote_run": remote_run, "mutation": mutation},
+                {
+                    "key": key,
+                    "remote_run": remote_run,
+                    "mutation": mutation,
+                    **({"causal_receipt": True} if aggregate_write else {}),
+                },
             )
+            if aggregate_write:
+                self.journal.checkpoint({"kind": "tick", "run_id": self.run_id})
         deadline = self.clock() + 180
         while self.clock() < deadline:
             row, _ = self.http.request("GET", self.path + "/runs/" + remote_run)
@@ -270,6 +345,17 @@ class ScriptTransport:
             if row["status"] != "succeeded" or row.get("output_cut") is not False:
                 raise RemoteError(
                     "Broker job failed or output is incomplete", unknown_outcome=mutation
+                )
+            if (aggregate_write or aggregate_cache) and (
+                row.get("id") != remote_run
+                or row.get("automation_id") != self.binding["automation_id"]
+                or not isinstance(approved_code_ref, str)
+                or row.get("code_ref") != approved_code_ref
+                or digest((row.get("item") or {}).get("event", {}).get("data"))
+                != (intents[-1]["data"].get("wire_digest") if intents else digest(wire))
+            ):
+                raise RemoteError(
+                    "Aggregate broker producer identity differs", unknown_outcome=True
                 )
             lines = [
                 line[len(MARKER) :]
@@ -314,6 +400,15 @@ class ScriptTransport:
         )
 
 
+def broker_scope(config):
+    scope = {k: config[k] for k in ("repository", "base_branch", "allowed_paths")}
+    if config.get("pr_draft"):
+        scope["pr_draft"] = True
+    if config.get("repair_pr_mode") == "draft":
+        scope["pr_mode_changes"] = True
+    return scope
+
+
 def mutation_request(repository, operation, payload):
     prefix = "/repos/" + repository
     routes = {
@@ -321,8 +416,14 @@ def mutation_request(repository, operation, payload):
         "branch": ("POST", "/git/refs"),
         "pr": ("POST", "/pulls"),
     }
+    if operation in {"draft", "ready"}:
+        return {
+            "method": "PR_MODE",
+            "path": prefix + "/pull-mode",
+            "payload": {**payload, "draft": operation == "draft"},
+        }
     if operation not in routes:
-        raise PolicyError("Native egress cannot use GraphQL draft/ready mutations")
+        raise PolicyError("Unknown native broker operation")
     method, path = routes[operation]
     return {"method": method, "path": prefix + path, "payload": payload}
 
@@ -330,6 +431,7 @@ def mutation_request(repository, operation, payload):
 class NativeGithubApp(GithubApp):
     def __init__(self, config, http, journal, run_id, *, namespace_authority=None):
         self.config, self.namespace_authority = config, namespace_authority
+        self.publication_authority = None
         # Read authority is explicit in the admitted config. Mutations never use
         # this client or fall back to a person's credential.
         self.reader = (

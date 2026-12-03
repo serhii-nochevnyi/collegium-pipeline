@@ -11,6 +11,181 @@ from .native_broker import NativeGithubApp
 TARGET_REASON = "Final target differs from admission; target revision requires explicit policy"
 
 
+class FinalAuthority:
+    """Canonical root accounting for one exact derived final-publication role."""
+
+    def __init__(self, config, journal, artifacts, root, key, identity, *, observation_only=False):
+        from .artifacts import Artifacts
+        from .epic_profile import publication_config, publication_policy
+        from .epic_templates import validate_membership
+
+        if (
+            not config.get("epic_origin")
+            or root != config["epic_origin"]["root_id"]
+            or not key
+            or artifacts is None
+        ):
+            raise PolicyError("Final authority needs its canonical namespace root and key")
+        validate_membership(journal, config)
+        self.config, self.journal, self.root = config, journal, root
+        self.key, self.identity, self.observation_only = key, identity, observation_only
+        self.artifacts = artifacts if isinstance(artifacts, Artifacts) else Artifacts(artifacts)
+        self.policy = publication_policy(
+            config, root, self.document(), journal=journal, control_key=key
+        )
+        self.transport_config = publication_config(config, self.policy)
+
+    def document(self):
+        import json
+
+        from .config import config_digest
+
+        row = self.journal.connection.execute(
+            "SELECT document FROM epics WHERE run_id=?", (self.root,)
+        ).fetchone()
+        if not row or self.journal.get(self.root)["config_digest"] != config_digest(self.config):
+            raise PolicyError("Final authority differs from canonical root admission")
+        return json.loads(row[0])
+
+    def checked(self, operation, *, write=False):
+        import json
+
+        from .config import config_digest
+        from .domain import Task
+        from .epic_profile import publication_config, publication_policy
+        from .native_broker import mutation_request
+        from .shutdown import requested
+
+        doc = self.document()
+        policy = publication_policy(
+            self.config, self.root, doc, journal=self.journal, control_key=self.key
+        )
+        final = doc.get("final_pr") or {}
+        expected = {
+            "head": policy["head"],
+            "base": policy["target_head"],
+            "config_digest": config_digest(self.config),
+            "acceptance_digest": Task(
+                **json.loads(self.journal.get(self.root)["task"])
+            ).acceptance_digest,
+        }
+        if (
+            policy != self.policy
+            or self.transport_config != publication_config(self.config, policy)
+            or doc["graph_digest"] != digest(doc["graph"])
+            or doc.get("native_head") != policy["head"]
+            or final.get("policy_digest") != digest(policy)
+            or final.get("head") != policy["head"]
+            or final.get("target_head") != policy["target_head"]
+            or not doc["nodes"]
+            or not all(
+                n.get("merged") and n["state"] == "merged" and n.get("native_merge")
+                for n in doc["nodes"].values()
+            )
+            or any(
+                (doc.get(stage) or {}).get("revision") != expected
+                or (doc.get(stage) or {}).get("verdict") != "pass"
+                or not (doc.get(stage) or {}).get("session_id")
+                for stage in ("validation", "review")
+            )
+            or doc["validation"]["session_id"] == doc["review"]["session_id"]
+        ):
+            raise PolicyError("Final authority lacks its exact accepted combined revision")
+        if write and (
+            self.observation_only
+            or doc.get("paused")
+            or requested(self.journal, self.root)
+            or self.config.get("execution_enabled") is not True
+            or self.config.get("broker_enabled") is not True
+            or self.config.get("execution_profile", "delivery") != "delivery"
+            or not self.identity
+            or self.identity.get("automation_id") != self.config["recovery_store"]["owner"]
+        ):
+            raise PolicyError("Final write lacks current active root authority")
+        if (
+            set(operation) != {"kind", "run_id", "key", "operation", "payload"}
+            or operation["kind"] != "broker"
+            or operation["run_id"] != self.root
+            or operation["operation"] not in {"branch", "pr"}
+            or operation["key"] != operation["operation"]
+        ):
+            raise PolicyError("Final authority requires its exact branch or PR action")
+        payload = operation["payload"]
+        branch = "collegium/" + self.root
+        if operation["operation"] == "branch":
+            if payload != {"ref": "refs/heads/" + branch, "sha": policy["head"]}:
+                raise PolicyError("Final authority cannot create another ref or candidate")
+        elif (
+            set(payload) != {"title", "body", "head", "base", "draft", "maintainer_can_modify"}
+            or payload["head"] != branch
+            or payload["base"] != policy["base_branch"]
+            or payload["draft"] is not False
+            or payload["maintainer_can_modify"] is not False
+            or payload["title"] != "[Collegium epic] " + doc["graph"]["epic"]["title"][:150]
+            or not payload["body"].startswith("<!-- collegium-run:" + self.root + " -->\n\n")
+        ):
+            raise PolicyError("Final PR leaves its accepted target or identity")
+        return mutation_request(self.config["repository"], operation["operation"], payload)
+
+    def witness(self, operation, *, prepare=False, native=None):
+        from . import epic_integration_contract as contract
+        from .namespace_publication import signed_checked
+
+        request = self.checked(operation, write=native is not None)
+        identity = digest(operation)
+        saved = [
+            e["data"]
+            for e in self.journal.events(self.root)
+            if e["kind"] == "aggregate_final_witness"
+            and e["data"].get("descriptor_digest") == identity
+        ]
+        if prepare and not saved:
+            if native is None or self.observation_only or native != self.identity:
+                raise PolicyError("Final witness needs its current original writer")
+            body = self._binding(operation, request, native)
+            artifact = self.artifacts.put(
+                {"request": request, "seal": contract.signed(body, self.key)}
+            )
+            self.journal.record(
+                self.root,
+                "aggregate_final_witness",
+                {"descriptor_digest": identity, "artifact_digest": artifact},
+            )
+            saved = [{"artifact_digest": artifact}]
+        if len(saved) != 1:
+            raise PolicyError("Final observation needs one original immutable witness")
+        value = self.artifacts.get(saved[0]["artifact_digest"])
+        if set(value) != {"request", "seal"}:
+            raise PolicyError("Final original witness differs")
+        body = signed_checked(value["seal"], self.key)
+        writer = body.get("native_identity")
+        if (
+            not isinstance(writer, dict)
+            or set(writer) != {"automation_id", "run_id", "attempt_id"}
+            or writer.get("automation_id") != self.config["recovery_store"]["owner"]
+            or body != self._binding(operation, request, writer)
+            or value["request"] != request
+            or native is not None
+            and (writer != native or native != self.identity)
+        ):
+            raise PolicyError("Final original request or writer differs")
+        return request, writer
+
+    def _binding(self, operation, request, writer):
+        from .config import config_digest
+
+        return {
+            "schema_version": "aggregate-final-witness/v1",
+            "config_digest": config_digest(self.config),
+            "transport_config_digest": config_digest(self.transport_config),
+            "policy_digest": digest(self.policy),
+            "graph_digest": self.document()["graph_digest"],
+            "descriptor_digest": digest(operation),
+            "request_digest": digest(request),
+            "native_identity": writer,
+        }
+
+
 def hold_changed_target(engine, root, doc, github, head, *, clear_paused=False):
     """Expose a frozen-target mismatch without granting target-refresh authority."""
     from .shutdown import requested
@@ -266,16 +441,19 @@ def _publish(engine, root, policy, *, observation_only=False):
         != "green"
     ):
         raise PolicyError("Combined head is not currently green")
-    config = {
-        **engine.config,
-        "execution_enabled": True,
-        "broker_enabled": True,
-        **{k: policy[k] for k in ("base_branch", "allowed_paths", "native_broker")},
-    }
-    config.pop("epic_service_test", None)
+    from .epic_profile import publication_config
+
+    config = publication_config(engine.config, policy)
     github = NativeGithubApp(config, engine.http, engine.journal, root)
     github.scope()
-    broker = PRBroker(config, engine.journal, github, observation_only=observation_only)
+    from .recovery_clients import ObservationGithub
+
+    broker = PRBroker(
+        config,
+        engine.journal,
+        ObservationGithub(github) if observation_only else github,
+        observation_only=observation_only,
+    )
     final = doc.setdefault(
         "final_pr",
         {
@@ -287,6 +465,16 @@ def _publish(engine, root, policy, *, observation_only=False):
     )
     if final["policy_digest"] != digest(policy):
         raise PolicyError("Final publication policy changed after admission")
+    if "aggregate_admission" in engine.config:
+        github.publication_authority = FinalAuthority(
+            engine.config,
+            engine.journal,
+            engine.artifacts,
+            root,
+            engine.control_key,
+            engine.native_identity,
+            observation_only=observation_only,
+        )
 
     def observe_target():
         value = github.ref(policy["base_branch"])

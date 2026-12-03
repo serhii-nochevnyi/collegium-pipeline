@@ -26,6 +26,39 @@ def operator_stop(http, execution):
         raise Denied("authority_stop_requires_native_person")
 
 
+def _refusal(previous, config, owner, writer, key, request, denied, http, read_snapshot, binding):
+    """Only a verified still-unobserved source hold may occupy a denial slot."""
+    if request is not None:
+        try:
+            scope = origin.authorize(
+                request["command"],
+                config["policy"],
+                config["sources"],
+                http,
+                read_snapshot,
+                binding,
+                request=request,
+                denial_only=True,
+            )
+            if scope.get("denial_only") is not True:
+                raise Denied("authority_denial_scope_differ")
+            following = state_file.prepare(
+                previous,
+                config["policy"],
+                owner,
+                writer,
+                key,
+                request["command"],
+                request=request,
+                denial_code=denied,
+            )
+            return following, scope
+        except (Denied, RuntimeError, OSError):
+            pass
+    command = {"operation": "status", "arguments": {}, "origin": writer}
+    return state_file.prepare(previous, config["policy"], owner, writer, key, command), None
+
+
 def exchange(directory, config, writer, event, http, key, read_snapshot):
     config, writer, event = (json.loads(encoded(x)) for x in (config, writer, event))
     execution = native_execution.current(http, config, writer, event)
@@ -37,6 +70,7 @@ def exchange(directory, config, writer, event, http, key, read_snapshot):
     request = None
     ack = None
     verified_acks = []
+    refusal_scope = None
     try:
         if event == {"action": "aggregate", "operation": "stop"}:
             operator_stop(http, execution)
@@ -79,6 +113,8 @@ def exchange(directory, config, writer, event, http, key, read_snapshot):
                     execution["binding"],
                     request=request,
                 )
+                if authorization.get("denial_only"):
+                    raise Denied("authority_denial_scope_not_grant")
             except (RuntimeError, OSError) as error:
                 raise Denied("source_evidence_unavailable") from error
         else:
@@ -98,8 +134,18 @@ def exchange(directory, config, writer, event, http, key, read_snapshot):
         # native run must not poison future base verification or reset state.
         text = str(error)
         denied = text if re.fullmatch(r"[a-z_]{1,100}", text) else "authority_request_denied"
-        command = {"operation": "status", "arguments": {}, "origin": writer}
-        following = state_file.prepare(previous, config["policy"], owner, writer, key, command)
+        following, refusal_scope = _refusal(
+            previous,
+            config,
+            owner,
+            writer,
+            key,
+            request,
+            denied,
+            http,
+            read_snapshot,
+            execution["binding"],
+        )
     # No local state change until actual executor and current committed base
     # are re-observed. Source authorization never grants an external operation.
     native_execution.unchanged(
@@ -115,6 +161,37 @@ def exchange(directory, config, writer, event, http, key, read_snapshot):
                 if isinstance(error, Denied) and re.fullmatch(r"[a-z_]{1,100}", text)
                 else "source_evidence_unavailable"
             )
+            following, refusal_scope = _refusal(
+                previous,
+                config,
+                owner,
+                writer,
+                key,
+                request,
+                denied,
+                http,
+                read_snapshot,
+                execution["binding"],
+            )
+    if refusal_scope is not None:
+        try:
+            latest = origin.authorize(
+                request["command"],
+                config["policy"],
+                config["sources"],
+                http,
+                read_snapshot,
+                execution["binding"],
+                request=request,
+                denial_only=True,
+            )
+            if latest.get("denial_only") is not True or any(
+                latest[k] != refusal_scope[k]
+                for k in ("root", "request_digest", "policy_digest", "command", "authority_binding")
+            ):
+                raise Denied("authority_denial_scope_changed")
+        except (Denied, RuntimeError, OSError):
+            refusal_scope = None
             command = {"operation": "status", "arguments": {}, "origin": writer}
             following = state_file.prepare(previous, config["policy"], owner, writer, key, command)
     native_execution.unchanged(execution, native_execution.current(http, config, writer, event))
@@ -127,7 +204,13 @@ def exchange(directory, config, writer, event, http, key, read_snapshot):
         (
             r
             for r in result["responses"]
-            if not denied and request is not None and r["request"]["id"] == request["id"]
+            if request is not None
+            and r["request"] == request
+            and (
+                not denied
+                or refusal_scope is not None
+                and json.loads(r["receipt"])["body"]["result"]["status"] == "denied"
+            )
         ),
         None,
     )

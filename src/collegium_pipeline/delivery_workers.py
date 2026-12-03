@@ -15,6 +15,18 @@ class CheckoutProtocolError(PolicyError):
     """A completed worker changed/failed its checkout; launch ambiguity is excluded."""
 
 
+def require_aggregate_route(config, journal, pool):
+    if "aggregate_admission" not in config:
+        return
+    context = getattr(journal, "aggregate_native_controller", None)
+    if (
+        context is None
+        or context.config != config
+        or getattr(pool.platform, "admissions", None) is not context.flow
+    ):
+        raise PolicyError("Aggregate execution requires its verified native pool route")
+
+
 def parse_result(answer):
     """Accept one complete final envelope, retaining all revision checks downstream."""
     try:
@@ -217,6 +229,14 @@ print("COLLEGIUM_CHECKOUT="+json.dumps(out,sort_keys=True))
 
 
 class NativeJobs:
+    @property
+    def resource_accounting_enabled(self):
+        return callable(getattr(self.platform, "finish_root", None))
+
+    def flush_resources(self, root):
+        finish = getattr(self.platform, "finish_root", None)
+        return finish(root) if callable(finish) else {"state": "ready", "configured": False}
+
     def __init__(self, config, journal, http, artifacts, *, clock=time.time):
         self.config, self.journal, self.http, self.artifacts = config, journal, http, artifacts
         self.platform, self.clock = Collegium(http), clock
@@ -484,6 +504,7 @@ class NativeJobs:
         repaired=False,
     ):
         """Shared immutable launch/observation contract; caller constructs the stage packet."""
+        require_aggregate_route(self.config, self.journal, self)
         task = Task(**json.loads(self.journal.get(root)["task"]))
         if (
             self.config.get("repository") == "pdffiller/qa-pdffiller-tests"

@@ -8,6 +8,7 @@ relabelled as unstarted by this protocol.
 import base64
 import json
 import time
+from contextlib import nullcontext
 from pathlib import Path
 
 from . import epic_namespace as namespace
@@ -255,24 +256,31 @@ class Contexts:
                 continue
             if index is not None and str(index) in known:
                 raise PolicyError("Observed context part differs from its accepted artifact")
-            self.journal.record(
-                self.root,
-                "epic_context_intent",
-                {"operation": operation, "idempotency_key": digest(operation)},
-            )
-            self.journal.checkpoint(operation)
-            proof = self.proof(
-                role,
-                "context-part" if index is not None else "context-finish",
-                {"index": index, "data": part} if index is not None else None,
-                purpose="context-write",
-            )
-            response, _ = self.transport(role).request(
-                "NS_CONTEXT",
-                "/repos/" + self.config["repository"] + "/epic-context",
-                proof,
-                idempotent_context=True,
-            )
+            scope = nullcontext()
+            if "aggregate_admission" in self.config:
+                context = getattr(self.journal, "aggregate_native_controller", None)
+                if context is None:
+                    raise PolicyError("Graph cache requires its native aggregate controller")
+                scope = context.context_scope(self, operation)
+            with scope:
+                self.journal.record(
+                    self.root,
+                    "epic_context_intent",
+                    {"operation": operation, "idempotency_key": digest(operation)},
+                )
+                self.journal.checkpoint(operation)
+                proof = self.proof(
+                    role,
+                    "context-part" if index is not None else "context-finish",
+                    {"index": index, "data": part} if index is not None else None,
+                    purpose="context-write",
+                )
+                response, _ = self.transport(role).request(
+                    "NS_CONTEXT",
+                    "/repos/" + self.config["repository"] + "/epic-context",
+                    proof,
+                    idempotent_context=True,
+                )
             accepted = namespace.checked_receipt(response, proof["body"], self.key)
             if not accepted and (
                 index is None or response["body"]["parts"].get(str(index)) != expected

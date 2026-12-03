@@ -761,6 +761,10 @@ def github_recovery_probe(event, state, config, environ, http):
 
 def recovery_probe(event, state, config, environ, http):
     """One fixed private-Claude diagnostic, in a separate journal; no GitHub mutations."""
+    if "aggregate_admission" in config:
+        from .domain import PolicyError
+
+        raise PolicyError("Aggregate recovery probe boundaries are not integrated")
     import time
 
     from collegium_pipeline.config import config_digest

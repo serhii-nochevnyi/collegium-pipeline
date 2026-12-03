@@ -157,6 +157,66 @@ class AggregateSettlementTests(unittest.TestCase):
         with self.assertRaisesRegex(Denied, "settlement_job_has_launch"):
             self.authorize(fx, op)
 
+    def tombstone(self, fx, op):
+        db, _, _, _, root, job, _, _, _, *_ = fx
+        operation = {"kind": "session_create", "run_id": job, "intent": self.intent}
+        self.record(db, job, "effect_attempt", {"operation": operation})
+        self.record(db, job, "effect_not_started", {"operation": operation})
+        before = db.execute("SELECT MAX(sequence)+1 FROM events").fetchone()[0]
+        proof = settlements.absent_job(db, op, before)
+        _, request, _ = settlements.job_dispatch(db, job, before)
+        anchor = json.loads(
+            db.execute("SELECT document FROM aggregate_client_binding").fetchone()[0]
+        )
+        document = {
+            "schema_version": "aggregate-job-abandonment/v1",
+            "root": root,
+            "job": job,
+            "intent": self.intent,
+            "config_digest": "a" * 64,
+            "binding_digest": digest(anchor),
+            "dispatch_digest": digest(request),
+            "owner": {k: op["origin"][k] for k in ("project_id", "automation_id")},
+            "absence": proof,
+        }
+        db.execute("CREATE TABLE aggregate_job_abandonments(job TEXT PRIMARY KEY,document TEXT)")
+        db.execute(
+            "INSERT INTO aggregate_job_abandonments VALUES(?,?)", (job, encoded(document).decode())
+        )
+        self.record(db, root, "aggregate_job_permanently_abandoned", document)
+
+    def test_registered_permanent_job_guard_allows_receipt_ticks_but_not_new_launch(self):
+        fx = self.fixture()
+        op = command("absent_job", job=fx[5])
+        self.tombstone(fx, op)
+        source = fx[6]
+        source["job_abandonment_guard"] = {
+            "schema_version": "aggregate-job-abandonment/v1",
+            "approved_digest": source["approved_digest"],
+        }
+        authorized = self.authorize(fx, op)
+        self.assertEqual(authorized["settlement_evidence"]["kind"], "source_job_permanent_absence")
+        self.record(fx[0], fx[4], "aggregate_rpc_receipt", {"fixture": True})
+        origin.fence(authorized, fx[1], [source], fx[7], fx[8])
+        operation = {"kind": "session_create", "run_id": fx[5], "intent": self.intent}
+        self.record(fx[0], fx[5], "effect_attempt", {"operation": operation})
+        with self.assertRaisesRegex(Denied, "settlement_positive_absence_missing"):
+            origin.fence(authorized, fx[1], [source], fx[7], fx[8])
+        self.record(fx[0], fx[5], "effect_not_started", {"operation": operation})
+        origin.fence(authorized, fx[1], [source], fx[7], fx[8])
+        self.launch(fx)
+        with self.assertRaisesRegex(Denied, "settlement_job_has_launch"):
+            origin.fence(authorized, fx[1], [source], fx[7], fx[8])
+
+    def test_unregistered_source_keeps_the_original_whole_journal_negative_fence(self):
+        fx = self.fixture()
+        op = command("absent_job", job=fx[5])
+        self.tombstone(fx, op)
+        authorized = self.authorize(fx, op)
+        self.record(fx[0], fx[4], "aggregate_rpc_receipt", {"fixture": True})
+        with self.assertRaisesRegex(Denied, "source_checkpoint_changed"):
+            origin.fence(authorized, fx[1], [fx[6]], fx[7], fx[8])
+
     def test_observed_write_and_positive_absence_need_original_broker_identity(self):
         fx = self.fixture()
         db, p, _, _, root, *_ = fx

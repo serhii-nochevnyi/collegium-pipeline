@@ -36,6 +36,8 @@ def check_task(task, policy, config):
 
 def run(event, root, environ, hooks, http=None):
     config = load_config(root / "settings.json")
+    if "aggregate_admission" in config:
+        raise PolicyError("Aggregate pilot boundaries are not integrated")
     policy = json.loads((root / "policy.json").read_text())
     operation = event.get("operation")
     expected = {"action", "operation", "task" if operation in {"prepare", "start"} else "run_id"}

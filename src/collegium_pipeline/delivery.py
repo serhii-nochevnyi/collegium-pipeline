@@ -558,6 +558,9 @@ class Delivery:
             self.broker.draft(run_id, pr["number"], pr["node_id"], draft=True, cycle=doc["cycle"])
 
     def step(self, run_id, *, epic_owner=None, expected_base=None):
+        from .delivery_workers import require_aggregate_route
+
+        require_aggregate_route(self.config, self.journal, self.workers)
         from .capacity import Capacity
         from .ticket_cloud import paused
 
@@ -603,7 +606,17 @@ class Delivery:
             return {"run_id": run_id, **(doc or {"state": "queued"}), "action": "waiting_capacity"}
         self.expected_base = expected_base
         self.epic_owner = epic_owner if claim and claim["epic"] == epic_owner else None
-        result = self._step(run_id)
+        from .domain import AdmissionHeld
+
+        try:
+            result = self._step(run_id)
+        except AdmissionHeld as held:
+            return {
+                "run_id": run_id,
+                **(self._load(run_id) or {"state": "queued"}),
+                "action": "aggregate_held",
+                "reason": str(held),
+            }
         if result["state"] in {"ready_for_acceptance", "blocked", "failed"}:
             if result["state"] == "ready_for_acceptance" and claim and claim["epic"]:
                 capacity.hold_ready(run_id)

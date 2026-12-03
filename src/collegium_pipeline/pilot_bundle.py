@@ -12,6 +12,8 @@ from pathlib import Path
 from .config import load_config
 from .credentials import DEV_SERVER
 from .domain import PolicyError
+from .helper_source import publication_helper
+from .native_broker import broker_scope
 
 
 def frozen_checkpoint_codec(root):
@@ -91,17 +93,14 @@ def add_pilot(
         "python3 controller/supervisor.py mcp-pilot/entry.py",
         secrets=["PIPELINE_CONTROL_KEY"],
     )
+    if (output / "controller/aggregate.b85").is_file():
+        manifest["automations"][-1]["script"]["files"].append("controller/aggregate.b85")
     prefix = "mcp-pilot-broker/"
-    write(
-        prefix + "native_github_broker.py", (root / "scripts/native_github_broker.py").read_text()
-    )
+    write(prefix + "native_github_broker.py", publication_helper(root, config))
     write(
         prefix + "broker_scope.json",
         json.dumps(
-            {
-                **{k: config[k] for k in ("repository", "base_branch", "allowed_paths")},
-                **({"pr_draft": True} if config.get("pr_draft") else {}),
-            },
+            broker_scope(config),
             sort_keys=True,
         ),
     )
@@ -205,6 +204,9 @@ def _standalone(
 
     for path in ["controller/entry.py", "controller/runtime.b64", "rules/quality.md"]:
         write(path, (base_bundle / path).read_text())
+    aggregate = base_bundle / "controller/aggregate.b85"
+    if aggregate.is_file():
+        write("controller/aggregate.b85", aggregate.read_text())
     if namespace == "qa":
         entry = (output / "controller/entry.py").read_text()
         base85 = '_BUNDLE_RUNTIME_TEXT_ENCODING = "base85"' in entry
