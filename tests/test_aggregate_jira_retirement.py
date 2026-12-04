@@ -118,10 +118,27 @@ class JiraRetirementTests(unittest.TestCase):
                 break
         else:
             self.fail("No acknowledged status request")
+        saw_receipt_before_ack = False
         for _ in range(16):
             result = writes.flush(context.flow, root)
+            step = journal.connection.execute(
+                "SELECT document FROM aggregate_admission_steps WHERE root=? AND key=?",
+                (root, "write-settle:" + original),
+            ).fetchone()
+            if step:
+                wanted = json.loads(step[0])["request_digest"]
+                observed = journal.connection.execute(
+                    "SELECT r.state FROM aggregate_client_requests r "
+                    "JOIN aggregate_client_observations o USING(request_digest) "
+                    "WHERE r.request_digest=?",
+                    (wanted,),
+                ).fetchone()
+                if observed and observed[0] == 1:
+                    saw_receipt_before_ack = True
+                    self.assertFalse(jira_http._absence_acknowledged(context, operation))
             if result["state"] == "ready":
                 break
+        self.assertTrue(saw_receipt_before_ack)
         self.assertEqual(result["state"], "ready", result)
         self.assertEqual(
             writes.retirement(journal.connection, root, original)["descriptor"], operation
