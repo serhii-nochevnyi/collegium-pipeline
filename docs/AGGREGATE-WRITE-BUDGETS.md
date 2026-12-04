@@ -265,3 +265,14 @@ existing full-journal behavior. A settled export preserves `not_started` on the
 affected issue/link and the export record, and the public handler returns that
 state with a structured held reason rather than leaving `creating` visible.
 The complete legacy catalogue remains in its bundle-size regression test.
+
+Already durable permanent Jira no-write barriers use the same local
+`effect_not_started` recovery fact as registered-profile recovery, matched to
+the original descriptor/root/config. This allows importing that fact without
+revalidating an old run against a new deployment version; it grants no new
+write and does not settle a pending authority reservation. Public repeats can
+return an already acknowledged absence from its exact original settlement
+receipt before flushing unrelated later writes. Projection apply returns an
+explicit `not_started` result after retirement instead of aborting its result
+stream. HTTP intent existence checking and insertion share one transaction;
+native controller execution remains serialized.

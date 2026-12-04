@@ -203,7 +203,15 @@ class Projection:
             for e in journal.events(root)
         ):
             if jira_http.settle_refused(context, operation):
-                raise Denied("jira_write_retired_before_socket")
+                return {
+                    "kind": "jira_projection",
+                    "action_id": core["key"],
+                    "plan_digest": digest(core["plan"]),
+                    "status": "not_started",
+                    "not_started": True,
+                    "reason": "jira_write_retired_before_socket",
+                    "transition_dispatch_attempted": False,
+                }
             raise AdmissionHeld("projection_original_response_requires_reconciliation")
         observed = self.observe()
         if observed["status"] not in {"projected", "already_projected"}:

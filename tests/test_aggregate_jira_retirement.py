@@ -371,6 +371,7 @@ class ReviewJiraRecoveryTests(unittest.TestCase):
             "descriptor",
             "wire",
             "endpoint",
+            "endpoint_port",
             "source_pin",
             "native_run",
             "native_attempt",
@@ -386,6 +387,10 @@ class ReviewJiraRecoveryTests(unittest.TestCase):
                     fact["wire_digest"] = "0" * 64
                 elif changed == "endpoint":
                     fact["endpoint"] = "https://elsewhere.test/atlassian-rovo/mcp"
+                elif changed == "endpoint_port":
+                    fact["endpoint"] = (
+                        "https://agentic-platform.infrateam-dev.xyz:bad/atlassian-rovo/mcp"
+                    )
                 elif changed == "source_pin":
                     fact["source_pin"]["approved_digest"] = "0" * 64
                 elif changed in {"native_run", "native_attempt"}:
@@ -528,8 +533,23 @@ class ReviewJiraRecoveryTests(unittest.TestCase):
         self.assertEqual(journal.events(root), before)
         self.assertEqual(len(f.jira.posts), 0)
         journal.aggregate_native_controller = context
-        with self.assertRaisesRegex(Denied, "jira_write_retired_before_socket"):
-            f.finish()
+        result = f.finish()
+        self.assertEqual(result["status"], "not_started")
+        self.assertTrue(result["not_started"])
+        self.assertEqual(result["action_id"], core["key"])
+        self.assertEqual(result["plan_digest"], f.key)
+        # An acknowledged original absence does not flush a later root write.
+        with patch.object(writes, "flush", side_effect=AssertionError("No unrelated root flush")):
+            self.assertEqual(f.finish(), result)
+        # As in registered recovery, a durable permanent no-write fact can be imported
+        # without revalidating its old native producer against a newly deployed version.
+        unavailable = Mock()
+        unavailable.request.side_effect = AssertionError("No old producer revalidation")
+        self.assertTrue(
+            jira_http.reconcile_refusals(context.config, journal, unavailable, root)[0][
+                "not_started"
+            ]
+        )
         from collegium_pipeline.jira_projection_apply import completed, not_started, pending
 
         self.assertTrue(not_started(journal, core))

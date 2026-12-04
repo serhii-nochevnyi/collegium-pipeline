@@ -225,12 +225,12 @@ def connection(context, operation, wanted, *, export=None, projection=None, sdk=
                 permanent_guard(journal, root, identity)
                 if projection is not None:
                     projection.preflight()
-                if any(
-                    e["kind"] == "jira_http_intent" and e["data"].get("identity") == identity
-                    for e in journal.events(root)
-                ):
-                    raise Denied("jira_http_original_submission_requires_reconciliation")
                 with journal.transaction():
+                    if any(
+                        e["kind"] == "jira_http_intent" and e["data"].get("identity") == identity
+                        for e in journal.events(root)
+                    ):
+                        raise Denied("jira_http_original_submission_requires_reconciliation")
                     journal.record(
                         root,
                         "jira_http_intent",
@@ -343,6 +343,7 @@ def connection(context, operation, wanted, *, export=None, projection=None, sdk=
 
 def reconcile_refusals(config, journal, http, root):
     """Verify only positive refusal identities, not unrelated later Jira replies."""
+    from . import writes
     from .writes import identity
 
     history = journal.events(root)
@@ -360,7 +361,19 @@ def reconcile_refusals(config, journal, http, root):
         ]
         if len(operations) != 1:
             raise Denied("jira_refusal_original_operation_missing")
-        results.append(refusal(config, journal, http, operations[0], None, None))
+        operation = operations[0]
+        retired = writes.retirement(journal.connection, root, original)
+        if (
+            journal.effect_not_started(operation)
+            and retired
+            and retired.get("root") == root
+            and retired.get("identity") == original
+            and retired.get("descriptor") == operation
+            and retired.get("config_digest") == journal.get(root)["config_digest"]
+        ):
+            results.append({"key": operation["key"], "not_started": True})
+        else:
+            results.append(refusal(config, journal, http, operation, None, None))
     return results
 
 
@@ -392,6 +405,24 @@ def settle_refused(context, operation):
         for e in journal.events(root)
     ):
         return False
+    retired = writes.retirement(journal.connection, root, original)
+    settled = writes.documents(context.flow, root).get("write-settle:" + original)
+    if retired and retired["descriptor"] == operation and settled:
+        try:
+            _, observed = consumption._observed(context.client, root, settled["request_digest"])
+            command = observed["request"]["command"]
+            if (
+                command["operation"] == "settle_write"
+                and command["arguments"]
+                == {
+                    "action": origin.budget_action(context.client.policy["epoch"], root, original),
+                    "outcome": "absent",
+                }
+                and json.loads(observed["receipt"])["body"]["result"]["status"] == "prepared"
+            ):
+                return True
+        except Denied:
+            pass
     state = writes.flush(context.flow, root)
     if state["state"] != "ready":
         raise AdmissionHeld(state.get("reason", "jira_refusal_settlement_pending"))
@@ -434,11 +465,15 @@ def refusal(config, journal, http, operation, key, artifacts):
     data, fact = intent["data"], proof["data"]
     if not isinstance(fact.get("endpoint"), str) or len(fact["endpoint"]) > 512:
         raise Denied("jira_before_socket_endpoint_differ")
-    endpoint = urlsplit(fact["endpoint"])
+    try:
+        endpoint = urlsplit(fact["endpoint"])
+        port = endpoint.port
+    except ValueError:
+        raise Denied("jira_before_socket_endpoint_differ") from None
     if (
         endpoint.scheme != "https"
         or endpoint.hostname != "agentic-platform.infrateam-dev.xyz"
-        or endpoint.port not in (None, 443)
+        or port not in (None, 443)
         or endpoint.username
         or endpoint.password
         or endpoint.query
@@ -469,6 +504,8 @@ def refusal(config, journal, http, operation, key, artifacts):
         or data.get("endpoint_digest") != digest(fact["endpoint"])
         or fact["source"] != data.get("source")
         or fact["source_pin"] != data.get("source_pin")
+        or not isinstance(data.get("wire_digest"), str)
+        or not re.fullmatch(r"[a-f0-9]{64}", data["wire_digest"])
         or fact["wire_digest"] != data.get("wire_digest")
         or data["wire_digest"]
         != digest(
