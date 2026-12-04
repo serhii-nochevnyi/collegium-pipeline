@@ -278,6 +278,7 @@ def connection(context, operation, wanted, *, export=None, projection=None, sdk=
                             "source_pin": context.source_pin,
                         },
                     )
+                    bindings.durable_tick(journal, root, client.native)
                     raise
                 journal.record(
                     root,
@@ -320,6 +321,21 @@ def connection(context, operation, wanted, *, export=None, projection=None, sdk=
             return reply
 
     return Guarded(payload["connection"])
+
+
+def reconcile_refusal(config, journal, operation, http):
+    """Recovery uses positive proof before requiring a success receipt or Jira read."""
+    from .writes import identity
+
+    original = identity(operation["run_id"], operation)
+    if not any(
+        e["kind"] == "jira_http_prepost_refused" and e["data"].get("identity") == original
+        for e in journal.events(operation["run_id"])
+    ):
+        return None
+    if http is None:
+        raise Denied("jira_refusal_recovery_requires_explicit_platform_http")
+    return refusal(config, journal, http, operation, None, None)
 
 
 def settle_refused(context, operation):

@@ -300,7 +300,7 @@ def apply(
     ).execute(context, sdk=sdk)
 
 
-def reconcile(config, journal, operation, connection=None):
+def reconcile(config, journal, operation, connection=None, *, http=None):
     if not isinstance(config, dict):
         raise Denied("projection_recovery_requires_frozen_config")
     key = (
@@ -314,4 +314,5 @@ def reconcile(config, journal, operation, connection=None):
     target = Projection(config, journal, saved[0], connection)
     if operation not in (target.document["operation"], target.operation()):
         raise Denied("projection_recovery_operation_differ")
-    return target.observe()
+    refused = jira_http.reconcile_refusal(config, journal, target.operation(), http)
+    return refused if refused is not None else target.observe()

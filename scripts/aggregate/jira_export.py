@@ -150,13 +150,16 @@ def run(export, context, *, sdk=None):
     return export.run()
 
 
-def reconcile(config, journal, operation, *, connection=None):
+def reconcile(config, journal, operation, *, connection=None, http=None):
     """Pure recovery: original journal receipt and read-only Jira observations only."""
     from collegium_pipeline.jira_export import Export
 
     from .ledger import digest
 
     root = operation["run_id"]
+    refused = jira_http.reconcile_refusal(config, journal, operation, http)
+    if refused is not None:
+        return refused
 
     class View:
         def __init__(self):

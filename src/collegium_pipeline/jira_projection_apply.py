@@ -127,7 +127,7 @@ def operation_checked(journal, operation):
     return task, plan
 
 
-def reconcile(journal, operation, connection=None, *, config=None):
+def reconcile(journal, operation, connection=None, *, config=None, http=None):
     """Only GET metadata. An at-target observation does not attribute causality."""
     metered = [
         e
@@ -139,7 +139,7 @@ def reconcile(journal, operation, connection=None, *, config=None):
 
         if config is None:
             config = getattr(getattr(journal, "aggregate_native_controller", None), "config", None)
-        return metered_reconcile(config, journal, operation, connection=connection)
+        return metered_reconcile(config, journal, operation, connection=connection, http=http)
     task, plan = operation_checked(journal, operation)
     if connection is None:
         from lap_mcp import connection as connect
