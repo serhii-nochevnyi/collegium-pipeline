@@ -258,7 +258,10 @@ controller. Core projection refusal responses preserve `kind`, `action_id`,
 Without a profile registry, extra tick-refusal reconciliation is restricted to
 the checkpoint root. An unrelated old frozen profile does not expand that scope.
 
-Legacy inline-runtime unit fixtures use one authenticated read-only MCP source
-to remain within the original parent byte cap. Full current DEV catalogue/carrier
-packaging is verified separately; no PROD carrier cutover or byte-limit increase
-is authorized by that test fixture.
+Flat tick restoration verifies only the recorded positive refusal identities,
+using their exact original broker attempts. It does not reconcile unrelated
+later error replies on the same root. Registered-profile recovery retains its
+existing full-journal behavior. A settled export preserves `not_started` on the
+affected issue/link and the export record, and the public handler returns that
+state with a structured held reason rather than leaving `creating` visible.
+The complete legacy catalogue remains in its bundle-size regression test.

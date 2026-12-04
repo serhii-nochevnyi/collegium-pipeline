@@ -8,6 +8,20 @@ from . import jira_http, jira_plan, jira_receipts, writes
 from .ledger import Denied, encoded
 
 
+def retired(export, operation):
+    bucket, key = (
+        ("issues", operation["key"].removeprefix("jira:create:"))
+        if operation["operation"] == "jira_export_create"
+        else ("links", operation["key"].removeprefix("jira:link:"))
+    )
+    reason = "jira_write_retired_before_socket"
+    state = export.record[bucket][key]
+    state.update(state="not_started", reason=reason)
+    export.record["state"] = "not_started"
+    export.save()
+    raise AdmissionHeld(reason)
+
+
 class Writer:
     def __init__(self, context, *, sdk=None):
         from .controller import Controller
@@ -49,7 +63,7 @@ class Writer:
             for e in journal.events(root)
         ):
             if jira_http.settle_refused(context, operation):
-                raise Denied("jira_write_retired_before_socket")
+                retired(export, operation)
             raise AdmissionHeld("jira_original_response_requires_reconciliation")
         return operation, jira_receipts.verify(context.config, export, operation)
 
@@ -164,7 +178,7 @@ def run(export, context, *, sdk=None):
         ):
             jira_plan.check(context, export, operation)
             if jira_http.settle_refused(context, operation):
-                raise Denied("jira_write_retired_before_socket")
+                retired(export, operation)
     return export.run()
 
 

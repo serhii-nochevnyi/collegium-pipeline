@@ -341,6 +341,29 @@ def connection(context, operation, wanted, *, export=None, projection=None, sdk=
     return Guarded(payload["connection"])
 
 
+def reconcile_refusals(config, journal, http, root):
+    """Verify only positive refusal identities, not unrelated later Jira replies."""
+    from .writes import identity
+
+    history = journal.events(root)
+    refused = {
+        e["data"].get("identity") for e in history if e["kind"] == "jira_http_prepost_refused"
+    }
+    results = []
+    for original in refused:
+        operations = [
+            e["data"]["operation"]
+            for e in history
+            if e["kind"] == "effect_attempt"
+            and e["data"].get("operation", {}).get("kind") == "broker"
+            and identity(root, e["data"]["operation"]) == original
+        ]
+        if len(operations) != 1:
+            raise Denied("jira_refusal_original_operation_missing")
+        results.append(refusal(config, journal, http, operations[0], None, None))
+    return results
+
+
 def reconcile_refusal(config, journal, operation, http):
     """Recovery uses positive proof before requiring a success receipt or Jira read."""
     from .writes import identity

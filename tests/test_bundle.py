@@ -173,28 +173,15 @@ class BundleTests(unittest.TestCase):
     def setUp(self):
         self.folder = tempfile.TemporaryDirectory()
         self.path = Path(self.folder.name)
-        # Legacy inline-runtime cases use one authenticated read-only MCP source.
-        # Full current DEV profiles and carrier budgets are exercised separately.
-        self.profile_folder = tempfile.TemporaryDirectory()
-        self.addCleanup(self.profile_folder.cleanup)
-        profiles = Path(self.profile_folder.name)
-        for source in (ROOT / "config").glob("*.json"):
-            if source.name != "investigation-mcp.json":
-                (profiles / source.name).symlink_to(source)
-        catalog = json.loads((ROOT / "config/investigation-mcp.json").read_text())
-        catalog["sources"] = {"atlassian-rovo": catalog["sources"]["atlassian-rovo"]}
-        (profiles / "investigation-mcp.json").write_text(json.dumps(catalog))
         self.result = BUILD(
             ROOT / "config/claude-service.json",
             ROOT / "config/integrations.json",
             self.path,
-            profiles_dir=profiles,
             runtime_cutover=True,
         )
         self.manifest = json.loads((self.path / "lap.yaml").read_text())
 
     def tearDown(self):
-        self.profile_folder.cleanup()
         self.folder.cleanup()
 
     def test_installation_contains_controller_and_existing_agent_claims(self):

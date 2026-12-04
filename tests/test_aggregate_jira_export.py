@@ -94,7 +94,9 @@ class JiraExportTests(unittest.TestCase):
         for _ in range(90):
             try:
                 return jira_export.run(self.export, context, sdk=sdk)
-            except AdmissionHeld:
+            except AdmissionHeld as exc:
+                if str(exc) == "jira_write_retired_before_socket":
+                    raise
                 continue
         self.fail("No verified export after bounded grant/settlement ticks")
 

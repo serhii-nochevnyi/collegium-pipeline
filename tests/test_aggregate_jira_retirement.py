@@ -11,6 +11,7 @@ from unittest.mock import Mock, patch
 
 import test_aggregate_jira_http as base
 
+from collegium_pipeline.domain import AdmissionHeld
 from scripts.aggregate import consumption, jira_http, settlements, writes
 from scripts.aggregate.ledger import Denied
 
@@ -201,13 +202,54 @@ class PublicJiraRetirementTests(unittest.TestCase):
         self.assertEqual((len(calls), len(issues)), (0, 0))
         # Only the normal public export entry repeats; no writes.flush by the host.
         for _ in range(2):
-            with self.assertRaisesRegex(Denied, "jira_write_retired_before_socket"):
+            with self.assertRaisesRegex(AdmissionHeld, "jira_write_retired_before_socket"):
                 f.finish(context, sdk)
         self.assertIsNotNone(
             writes.retirement(journal.connection, root, writes.identity(root, operation))
         )
         self.assertEqual(sum(r["method"] == "tools/call" for r in requests), 0)
         self.assertEqual((len(calls), len(issues)), (0, 0))
+        self.assertEqual(f.export.record["state"], "not_started")
+        self.assertEqual(f.export.record["issues"]["epic"]["state"], "not_started")
+        # The public manual handler preserves that state in its structured held result.
+        import contextlib
+        import io
+
+        from collegium_pipeline.jira_export import dispatch
+        from scripts.aggregate.ledger import digest
+
+        event = {
+            "action": "epic",
+            "operation": "export-jira",
+            "run_id": root,
+            "profile": "working",
+            "plan_digest": digest(f.export.plan),
+        }
+        f.export.engine.config = context.config
+        output = io.StringIO()
+        with (
+            patch.dict("sys.modules", {"lap_mcp": sdk}),
+            patch.object(sdk, "connection", return_value=f.export.connection),
+            patch("collegium_pipeline.decision_handoff.person_run"),
+            contextlib.redirect_stdout(output),
+        ):
+            status = dispatch(
+                f.export.engine,
+                event,
+                f.export.policy,
+                journal,
+                context.flow.access,
+                context.client.native,
+            )
+        line = next(
+            s for s in output.getvalue().splitlines() if s.startswith("COLLEGIUM_EPIC_RESULT=")
+        )
+        result = json.loads(line.split("=", 1)[1])
+        self.assertEqual(status, 2)
+        self.assertEqual(result["export"]["state"], "not_started")
+        self.assertEqual(result["export"]["issues"]["epic"]["state"], "not_started")
+        self.assertEqual(result["admission"]["reason"], "jira_write_retired_before_socket")
+        self.assertEqual(sum(r["method"] == "tools/call" for r in requests), 0)
 
     def test_later_export_refusal_settles_before_rechecking_an_earlier_issue(self):
         import test_aggregate_jira_export as export_fx
@@ -236,7 +278,7 @@ class PublicJiraRetirementTests(unittest.TestCase):
             f.export, "issue", side_effect=AssertionError("No earlier Jira readback")
         ):
             for _ in range(2):
-                with self.assertRaisesRegex(Denied, "jira_write_retired_before_socket"):
+                with self.assertRaisesRegex(AdmissionHeld, "jira_write_retired_before_socket"):
                     f.finish(context, sdk)
         self.assertIsNotNone(writes.retirement(journal.connection, root, refused))
         self.assertEqual((len(calls), len(issues)), (1, 1))
@@ -417,42 +459,31 @@ class ReviewJiraRecoveryTests(unittest.TestCase):
                 context.config, journal, access, operation, context.key, context.artifacts
             )
 
-    def test_scoped_recovery_ignores_an_unrelated_frozen_profile(self):
-        from collegium_pipeline.domain import PolicyError, Task
-        from collegium_pipeline.recovery import _reconcile_effects
+    def test_refusal_recovery_ignores_unrelated_and_later_unresolved_writes(self):
+        from collegium_pipeline.domain import Task
 
-        _, (journal, root, _, context, _, _, _, requests) = self.refused()
+        _, (journal, root, _, context, operation, _, _, requests) = self.refused()
         other = journal.admit(Task("text", "unrelated", "org/repo", "Old", "Old profile"), "0" * 64)
-        journal.record(
-            other,
-            "effect_attempt",
-            {
-                "operation": {
-                    "kind": "broker",
-                    "run_id": other,
-                    "key": "old",
-                    "operation": "branch",
-                    "payload": {},
-                }
-            },
-        )
+        later = copy.deepcopy(operation)
+        later["key"] = "jira:create:later"
+        # A later unresolved error response on the same root is not absence proof.
+        for target in (root, other):
+            descriptor = {**later, "run_id": target}
+            journal.record(target, "effect_attempt", {"operation": descriptor})
+            journal.record(
+                target,
+                "jira_http_reply",
+                {
+                    "identity": writes.identity(target, descriptor),
+                    "response": {"jsonrpc": "2.0", "id": 99, "error": {"code": -32000}},
+                },
+            )
         before = copy.deepcopy(journal.events(root))
-        workers, brokers = _reconcile_effects(
-            context.config,
-            journal,
-            context.http,
-            Mock(),
-            None,
-            checkpoint_operation={"kind": "tick", "run_id": root},
-            run_ids={root},
-            include_workers=False,
-        )
-        self.assertEqual(workers, [])
-        self.assertTrue(all(result["not_started"] for result in brokers.values()))
-        self.assertTrue(brokers)
+        observed = jira_http.reconcile_refusals(context.config, journal, context.http, root)
+        self.assertEqual(len(observed), 1)
+        self.assertTrue(observed[0]["not_started"])
+        self.assertEqual(observed[0]["key"], operation["key"])
         self.assertEqual(journal.events(root), before)
-        with self.assertRaises(PolicyError):
-            _reconcile_effects(context.config, journal, context.http, Mock(), None)
         self.assertEqual(sum(r["method"] == "tools/call" for r in requests), 0)
 
     def test_projection_core_and_broker_recovery_preserve_refusal_without_mcp(self):
