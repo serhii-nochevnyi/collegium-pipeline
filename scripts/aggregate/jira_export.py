@@ -28,6 +28,7 @@ class Writer:
             if e["kind"] == "broker_intent" and e["data"].get("identity") == original
         ]
         if not prior:
+            jira_http.require_retirement(context)
             wanted = context.prepare_broker(operation)
             with context.broker_scope(operation, wanted):
                 journal.record(

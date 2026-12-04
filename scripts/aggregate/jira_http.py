@@ -74,6 +74,21 @@ def check_mcp(context, export, operation, *, access=None):
         raise Denied("jira_mcp_original_reference_differ")
 
 
+def require_retirement(context):
+    """Check registration before reserving a fresh Jira write."""
+    from .controller import SOURCE_VARIABLE
+
+    return bindings.preflight(
+        context.config,
+        {
+            bindings.VARIABLE: encoded(context.client.binding).decode(),
+            SOURCE_VARIABLE: encoded(context.source_pin).decode(),
+        },
+        context.http,
+        require_write_retirement=True,
+    )
+
+
 def connection(context, operation, wanted, *, export=None, projection=None, sdk=None):
     from .controller import Controller
 
@@ -225,6 +240,8 @@ def connection(context, operation, wanted, *, export=None, projection=None, sdk=
                             "rpc_id": wire["id"],
                             "endpoint_digest": digest(url.geturl()),
                             "sdk_source_sha256": SDK_SHA256,
+                            "source": writer,
+                            "source_pin": context.source_pin,
                         },
                     )
                     intent_sequence = journal.events(root)[-1]["sequence"]
@@ -427,6 +444,8 @@ def refusal(config, journal, http, operation, key, artifacts):
         or type(data.get("rpc_id")) is not int
         or data["rpc_id"] <= 0
         or data.get("endpoint_digest") != digest(fact["endpoint"])
+        or fact["source"] != data.get("source")
+        or fact["source_pin"] != data.get("source_pin")
         or fact["wire_digest"] != data.get("wire_digest")
         or data["wire_digest"]
         != digest(

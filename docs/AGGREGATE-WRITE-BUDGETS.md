@@ -244,3 +244,21 @@ captured in one journal transaction. Export repeats settle an already recorded
 positive refusal before re-reading earlier successful creates or links; a later
 Jira read failure cannot strand that no-write settlement. No ordinary error or
 missing remote issue becomes absence evidence.
+
+Fresh metered Jira create/link/transition writes require the same registered
+write-retirement guard before reserving their semantic write slot. Read-only
+reconciliation of an existing intent remains available without admitting a new
+write. The original HTTP intent now binds both the source pin and exact native
+writer; another valid attempt at the same code version is not interchangeable.
+
+A cold journal containing a metered projection cannot use the legacy apply
+adapter, even for a different requested plan. It requires its aggregate
+controller. Core projection refusal responses preserve `kind`, `action_id`,
+`plan_digest` and explicit `status: not_started`; no projected success is implied.
+Without a profile registry, extra tick-refusal reconciliation is restricted to
+the checkpoint root. An unrelated old frozen profile does not expand that scope.
+
+Legacy inline-runtime unit fixtures use one authenticated read-only MCP source
+to remain within the original parent byte cap. Full current DEV catalogue/carrier
+packaging is verified separately; no PROD carrier cutover or byte-limit increase
+is authorized by that test fixture.

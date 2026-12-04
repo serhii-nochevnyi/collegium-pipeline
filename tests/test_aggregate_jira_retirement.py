@@ -4,6 +4,7 @@ import copy
 import json
 import tempfile
 import unittest
+from functools import partial
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
@@ -31,6 +32,51 @@ class JiraRetirementTests(unittest.TestCase):
         context.key = "fixture-control-key"
         context.artifacts = Path(self.enterContext(tempfile.TemporaryDirectory()))
         return f, values
+
+    def test_missing_registered_guard_refuses_export_and_projection_before_a_permit(self):
+        import test_aggregate_jira_export as export_fx
+        import test_aggregate_jira_projection as projection_fx
+
+        from scripts.aggregate import jira_export
+
+        def request_count(journal):
+            exists = journal.connection.execute(
+                "SELECT 1 FROM sqlite_master WHERE type='table' "
+                "AND name='aggregate_client_requests'"
+            ).fetchone()
+            return (
+                journal.connection.execute(
+                    "SELECT COUNT(*) FROM aggregate_client_requests"
+                ).fetchone()[0]
+                if exists
+                else 0
+            )
+
+        for kind in ("export", "projection"):
+            with self.subTest(kind=kind):
+                f = (
+                    export_fx.JiraExportTests()
+                    if kind == "export"
+                    else projection_fx.JiraProjectionTests()
+                )
+                self.addCleanup(f.doCleanups)
+                if kind == "export":
+                    journal, root, context, sdk, requests, calls, _, _ = f.scenario(
+                        write_retirement=False
+                    )
+                    execute = partial(jira_export.run, f.export, context, sdk=sdk)
+                else:
+                    f.scenario(write_retirement=False)
+                    journal, root, context, requests = f.journal, f.root, f.context, f.requests
+                    calls = f.jira.posts
+                    execute = f.call
+                before = request_count(journal)
+                with self.assertRaisesRegex(Denied, "aggregate_write_retirement_guard_missing"):
+                    execute()
+                self.assertFalse(any(e["kind"] == "broker_intent" for e in journal.events(root)))
+                self.assertEqual(len(calls), 0)
+                self.assertEqual(sum(r["method"] == "tools/call" for r in requests), 0)
+                self.assertEqual(request_count(journal), before)
 
     def test_before_socket_refusal_retires_once_without_issuing_a_jira_write(self):
         f, (journal, root, posts, context, operation, wanted, sdk, requests) = self.fixture()
@@ -339,6 +385,76 @@ class ReviewJiraRecoveryTests(unittest.TestCase):
         )
         self.assertEqual(sum(r["method"] == "tools/call" for r in requests), 0)
 
+    def test_another_valid_native_attempt_cannot_replace_the_original_http_writer(self):
+        from scripts.aggregate import origin
+
+        _, (journal, root, _, context, operation, _, _, _) = self.refused()
+        original = context.client.writer
+        alternate = {**original, "run_id": "run_" + "1" * 32, "attempt_id": "att_" + "2" * 32}
+        base_path = "/api/automations/" + original["automation_id"]
+
+        def request(method, path, *args, **kwargs):
+            if path == base_path + "/runs/" + alternate["run_id"]:
+                return {
+                    "id": alternate["run_id"],
+                    "automation_id": alternate["automation_id"],
+                    "code_ref": "v1",
+                    "status": "failed",
+                    "attempts": [{"id": alternate["attempt_id"], "status": "failed"}],
+                }, {}
+            return context.http.request(method, path, *args, **kwargs)
+
+        access = SimpleNamespace(request=request)
+        origin.current_source(access, base_path, context.source_pin, alternate, allow_inactive=True)
+        row = next(e for e in journal.events(root) if e["kind"] == "jira_http_prepost_refused")
+        fact = copy.deepcopy(row["data"])
+        fact["source"] = alternate
+        journal.connection.execute(
+            "UPDATE events SET data=? WHERE sequence=?", (json.dumps(fact), row["sequence"])
+        )
+        with self.assertRaisesRegex(Denied, "before_socket_proof_differ"):
+            jira_http.refusal(
+                context.config, journal, access, operation, context.key, context.artifacts
+            )
+
+    def test_scoped_recovery_ignores_an_unrelated_frozen_profile(self):
+        from collegium_pipeline.domain import PolicyError, Task
+        from collegium_pipeline.recovery import _reconcile_effects
+
+        _, (journal, root, _, context, _, _, _, requests) = self.refused()
+        other = journal.admit(Task("text", "unrelated", "org/repo", "Old", "Old profile"), "0" * 64)
+        journal.record(
+            other,
+            "effect_attempt",
+            {
+                "operation": {
+                    "kind": "broker",
+                    "run_id": other,
+                    "key": "old",
+                    "operation": "branch",
+                    "payload": {},
+                }
+            },
+        )
+        before = copy.deepcopy(journal.events(root))
+        workers, brokers = _reconcile_effects(
+            context.config,
+            journal,
+            context.http,
+            Mock(),
+            None,
+            checkpoint_operation={"kind": "tick", "run_id": root},
+            run_ids={root},
+            include_workers=False,
+        )
+        self.assertEqual(workers, [])
+        self.assertTrue(all(result["not_started"] for result in brokers.values()))
+        self.assertTrue(brokers)
+        self.assertEqual(journal.events(root), before)
+        with self.assertRaises(PolicyError):
+            _reconcile_effects(context.config, journal, context.http, Mock(), None)
+        self.assertEqual(sum(r["method"] == "tools/call" for r in requests), 0)
+
     def test_projection_core_and_broker_recovery_preserve_refusal_without_mcp(self):
         import test_aggregate_jira_projection as projection_fx
 
@@ -372,11 +488,12 @@ class ReviewJiraRecoveryTests(unittest.TestCase):
                     "not_started"
                 ]
             )
-            self.assertTrue(
-                reconcile(journal, core, f.jira, config=context.config, http=context.http)[
-                    "not_started"
-                ]
-            )
+            observed = reconcile(journal, core, f.jira, config=context.config, http=context.http)
+            self.assertTrue(observed["not_started"])
+            self.assertEqual(observed["kind"], "jira_projection")
+            self.assertEqual(observed["status"], "not_started")
+            self.assertEqual(observed["action_id"], core["key"])
+            self.assertEqual(observed["plan_digest"], f.key)
         self.assertEqual(journal.events(root), before)
         self.assertEqual(len(f.jira.posts), 0)
         journal.aggregate_native_controller = context
@@ -387,4 +504,16 @@ class ReviewJiraRecoveryTests(unittest.TestCase):
         self.assertTrue(not_started(journal, core))
         self.assertIn(core, pending(journal, root))
         self.assertEqual(completed(journal, core), [])
+        self.assertEqual(len(f.jira.posts), 0)
+
+        # A cold journal without its controller/hook must never downgrade to legacy writes.
+        from collegium_pipeline.domain import PolicyError
+
+        journal.aggregate_native_controller = None
+        journal.before_effect = None
+        for requested in (f.key, "0" * 64):
+            with self.assertRaisesRegex(PolicyError, "requires its aggregate controller"):
+                from collegium_pipeline.jira_projection_apply import apply
+
+                apply(journal, f.run, f.policy, f.permission, requested, f.jira)
         self.assertEqual(len(f.jira.posts), 0)

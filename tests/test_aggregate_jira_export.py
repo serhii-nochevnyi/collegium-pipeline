@@ -23,7 +23,7 @@ class JiraExportTests(unittest.TestCase):
     setup_broker = base.JiraHttpTests.setup_broker
     prepared = base.JiraHttpTests.prepared
 
-    def scenario(self, *, children=False):
+    def scenario(self, *, children=False, write_retirement=True):
         issues, links, calls = {}, [], []
 
         def write(args):
@@ -63,7 +63,10 @@ class JiraExportTests(unittest.TestCase):
         # Configure capacity before bindings, authority state or root registration.
         with patch.object(source_fx, "policy", side_effect=service_policy):
             journal, root, posts, context, operation, wanted, sdk, requests = self.prepared(
-                write_handler=write, tickets=tickets
+                write_handler=write,
+                tickets=tickets,
+                write_retirement=write_retirement,
+                prepare_write=write_retirement,
             )
 
         def read(tool, **args):

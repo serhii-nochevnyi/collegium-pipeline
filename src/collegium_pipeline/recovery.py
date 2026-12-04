@@ -1316,7 +1316,8 @@ def restore_checkpoint(
             )
             broker = None
             jira_refusal = journal.connection.execute(
-                "SELECT 1 FROM events WHERE kind='jira_http_prepost_refused' LIMIT 1"
+                "SELECT 1 FROM events WHERE kind='jira_http_prepost_refused' AND run_id=? LIMIT 1",
+                (operation["run_id"],),
             ).fetchone()
             if profiles is None and not jira_refusal:
                 workers = reconcile_workers(config, journal, http)
@@ -1349,8 +1350,12 @@ def restore_checkpoint(
                     checkpoint_operation=operation,
                     control_key=getattr(checkpoints, "key", None),
                     artifacts=store,
+                    run_ids={operation["run_id"]} if profiles is None else None,
+                    include_workers=profiles is not None,
                 )
-                workers = workers or []
+                workers = (
+                    reconcile_workers(config, journal, http) if profiles is None else workers or []
+                )
                 if operation["kind"] in {"broker", "jira_projection", "epic_context"}:
                     broker = brokers.get((operation["run_id"], operation["key"]))
             journal.record(
@@ -1415,6 +1420,8 @@ def _reconcile_effects(
     checkpoint_operation=None,
     control_key=None,
     artifacts=None,
+    run_ids=None,
+    include_workers=True,
 ):
     from .epic_templates import Registry
     from .jira_projection_apply import pending as jira_pending
@@ -1441,8 +1448,14 @@ def _reconcile_effects(
     pending = journal.connection.execute(
         "SELECT id FROM runs WHERE pending_intent IS NOT NULL"
     ).fetchall()
+    if run_ids is not None:
+        contexts = [op for op in contexts if op["run_id"] in run_ids]
+        projections = [op for op in projections if op["run_id"] in run_ids]
+    pending = [row for row in pending if include_workers and (run_ids is None or row[0] in run_ids)]
     unresolved = []
     for row in journal.connection.execute("SELECT id FROM runs").fetchall():
+        if run_ids is not None and row[0] not in run_ids:
+            continue
         events = journal.events(row[0])
         done = {e["data"]["key"] for e in events if e["kind"] == "broker_done"}
         for e in events:
