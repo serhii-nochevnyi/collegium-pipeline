@@ -29,12 +29,13 @@ class JiraProjectionTests(unittest.TestCase):
     setup_broker = base.JiraHttpTests.setup_broker
     prepared = base.JiraHttpTests.prepared
 
-    def scenario(self):
+    def scenario(self, *, write_retirement=True):
         jira = legacy.Jira()
         task = Task("jira", "123", "org/repo", "Example", "<p>Requirement</p>")
         journal, root, _, context, _, _, sdk, requests = self.prepared(
             task=task,
             prepare_write=False,
+            write_retirement=write_retirement,
             write_handler=lambda args: jira.call("executeWrite", **args),
         )
         self.journal, self.root, self.context, self.jira, self.sdk, self.requests = (

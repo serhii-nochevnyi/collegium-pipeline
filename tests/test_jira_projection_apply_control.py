@@ -140,3 +140,14 @@ class ProjectionApplyControlTests(unittest.TestCase):
         )
         with self.assertRaises(PolicyError):
             event_for("projection-apply", "ticket", root=self.root, payload={"force": True})
+
+    def test_public_reconcile_forwards_the_explicit_platform_http(self):
+        self.call()
+        with patch(
+            "collegium_pipeline.jira_projection_apply.reconcile",
+            return_value={"kind": "jira_projection", "not_started": True},
+        ) as reconciled:
+            result = self.call("projection-reconcile")
+        self.assertIs(reconciled.call_args.kwargs["http"], self.fixture.http)
+        self.assertTrue(result["jira_projection"]["not_started"])
+        self.assertFalse(result["agent_started"])

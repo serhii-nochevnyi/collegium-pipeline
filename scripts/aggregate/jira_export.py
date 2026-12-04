@@ -8,6 +8,20 @@ from . import jira_http, jira_plan, jira_receipts, writes
 from .ledger import Denied, encoded
 
 
+def retired(export, operation):
+    bucket, key = (
+        ("issues", operation["key"].removeprefix("jira:create:"))
+        if operation["operation"] == "jira_export_create"
+        else ("links", operation["key"].removeprefix("jira:link:"))
+    )
+    reason = "jira_write_retired_before_socket"
+    state = export.record[bucket][key]
+    state.update(state="not_started", reason=reason)
+    export.record["state"] = "not_started"
+    export.save()
+    raise AdmissionHeld(reason)
+
+
 class Writer:
     def __init__(self, context, *, sdk=None):
         from .controller import Controller
@@ -28,6 +42,7 @@ class Writer:
             if e["kind"] == "broker_intent" and e["data"].get("identity") == original
         ]
         if not prior:
+            jira_http.require_retirement(context)
             wanted = context.prepare_broker(operation)
             with context.broker_scope(operation, wanted):
                 journal.record(
@@ -47,6 +62,8 @@ class Writer:
             e["kind"] == "jira_http_reply" and e["data"].get("identity") == original
             for e in journal.events(root)
         ):
+            if jira_http.settle_refused(context, operation):
+                retired(export, operation)
             raise AdmissionHeld("jira_original_response_requires_reconciliation")
         return operation, jira_receipts.verify(context.config, export, operation)
 
@@ -145,16 +162,36 @@ def run(export, context, *, sdk=None):
     export.record["metered_policy"] = policy
     export.guard = Writer(context, sdk=sdk)
     export.save()
+    # Settle an original positive refusal before traversing earlier successful
+    # issues/links, whose present readback is irrelevant to that no-write proof.
+    history = context.client.journal.events(export.root)
+    refused = {
+        e["data"].get("identity") for e in history if e["kind"] == "jira_http_prepost_refused"
+    }
+    for event in history:
+        operation = event["data"].get("operation")
+        if (
+            event["kind"] == "effect_attempt"
+            and isinstance(operation, dict)
+            and operation.get("operation") in {"jira_export_create", "jira_export_link"}
+            and writes.identity(export.root, operation) in refused
+        ):
+            jira_plan.check(context, export, operation)
+            if jira_http.settle_refused(context, operation):
+                retired(export, operation)
     return export.run()
 
 
-def reconcile(config, journal, operation, *, connection=None):
+def reconcile(config, journal, operation, *, connection=None, http=None):
     """Pure recovery: original journal receipt and read-only Jira observations only."""
     from collegium_pipeline.jira_export import Export
 
     from .ledger import digest
 
     root = operation["run_id"]
+    refused = jira_http.reconcile_refusal(config, journal, operation, http)
+    if refused is not None:
+        return refused
 
     class View:
         def __init__(self):

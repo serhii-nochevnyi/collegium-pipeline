@@ -362,11 +362,12 @@ def _dispatch(engine, event, policy, journal, http, identity):
                 value = {"export": run(export, aggregate)}
             except AdmissionHeld as exc:
                 reason = str(exc)
-                export.record["state"] = (
-                    "reconciling"
-                    if "reconciliation" in reason or "readback" in reason
-                    else "waiting_jira_admission"
-                )
+                if export.record.get("state") != "not_started":
+                    export.record["state"] = (
+                        "reconciling"
+                        if "reconciliation" in reason or "readback" in reason
+                        else "waiting_jira_admission"
+                    )
                 export.save()
                 value = {"export": export.record, "admission": {"state": "held", "reason": reason}}
                 held = True

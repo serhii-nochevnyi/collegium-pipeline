@@ -933,12 +933,12 @@ def reconcile_broker(
     if operation.get("operation") == "jira_projection_transition":
         from scripts.aggregate.jira_projection import reconcile
 
-        return reconcile(config, journal, operation)
+        return reconcile(config, journal, operation, http=http)
 
     if operation.get("operation") in {"jira_export_create", "jira_export_link"}:
         from scripts.aggregate.jira_export import reconcile
 
-        return reconcile(config, journal, operation)
+        return reconcile(config, journal, operation, http=http)
 
     from .broker import PRBroker
 
@@ -1316,6 +1316,13 @@ def restore_checkpoint(
             )
             broker = None
             if profiles is None:
+                if any(
+                    e["kind"] == "jira_http_prepost_refused"
+                    for e in journal.events(operation["run_id"])
+                ):
+                    from scripts.aggregate.jira_http import reconcile_refusals
+
+                    reconcile_refusals(config, journal, http, operation["run_id"])
                 workers = reconcile_workers(config, journal, http)
                 if operation["kind"] == "broker":
                     broker = reconcile_broker(
@@ -1334,7 +1341,7 @@ def restore_checkpoint(
                     broker = (
                         {"kind": "jira_projection", "not_started": True}
                         if not_started(journal, operation)
-                        else reconcile(journal, operation, config=config)
+                        else reconcile(journal, operation, config=config, http=http)
                     )
             else:
                 workers, brokers = _reconcile_effects(
@@ -1510,7 +1517,7 @@ def _reconcile_effects(
         broker[key] = (
             {"kind": "jira_projection", "action_id": operation["key"], "not_started": True}
             if not_started(journal, operation)
-            else reconcile_jira(journal, operation, config=admitted[operation["run_id"]])
+            else reconcile_jira(journal, operation, config=admitted[operation["run_id"]], http=http)
         )
     return workers, broker
 

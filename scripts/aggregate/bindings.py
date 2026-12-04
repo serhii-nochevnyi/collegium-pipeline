@@ -122,7 +122,7 @@ def durable_tick(journal, root, native_identity):
     return marker["checkpoint"]
 
 
-def preflight(config, environ, http):
+def preflight(config, environ, http, *, require_write_retirement=False):
     """GET-only registration/capability snapshot, never a native grant."""
     from . import native_execution, native_state, origin
     from .controller import SOURCE_VARIABLE, settings_checked
@@ -174,7 +174,8 @@ def preflight(config, environ, http):
     ):
         raise Denied("aggregate_registered_source_profile_differ")
     integration = (config.get("epic_delivery") or {}).get("child_merges") == "signed_integration"
-    if integration and source.get("write_abandonment_guard") is None:
+    retirement = integration or require_write_retirement
+    if retirement and source.get("write_abandonment_guard") is None:
         raise Denied("aggregate_write_retirement_guard_missing")
     return {
         "ready": True,
@@ -188,7 +189,7 @@ def preflight(config, environ, http):
         "authority_code_version": authority_code["version"],
         "policy_digest": binding["policy_digest"],
         "repository": config["repository"],
-        "write_retirement_required": integration,
+        "write_retirement_required": retirement,
         "write_retirement_registered": source.get("write_abandonment_guard") is not None,
         "job_retirement_registered": source.get("job_abandonment_guard") is not None,
         "cost_mode": settings["policy"]["unknown_cost"],

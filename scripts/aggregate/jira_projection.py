@@ -177,6 +177,7 @@ class Projection:
         ]
         attempted = False
         if not prior:
+            jira_http.require_retirement(context)
             wanted = context.prepare_broker(operation)
             self.check(context, operation)
             self.preflight()
@@ -201,6 +202,16 @@ class Projection:
             e["kind"] == "jira_http_reply" and e["data"].get("identity") == original
             for e in journal.events(root)
         ):
+            if jira_http.settle_refused(context, operation):
+                return {
+                    "kind": "jira_projection",
+                    "action_id": core["key"],
+                    "plan_digest": digest(core["plan"]),
+                    "status": "not_started",
+                    "not_started": True,
+                    "reason": "jira_write_retired_before_socket",
+                    "transition_dispatch_attempted": False,
+                }
             raise AdmissionHeld("projection_original_response_requires_reconciliation")
         observed = self.observe()
         if observed["status"] not in {"projected", "already_projected"}:
@@ -298,7 +309,39 @@ def apply(
     ).execute(context, sdk=sdk)
 
 
-def reconcile(config, journal, operation, connection=None):
+def not_started(journal, operation):
+    metered = [
+        e["data"]
+        for e in journal.events(operation["run_id"])
+        if e["kind"] == "jira_projection_metered" and e["data"].get("operation") == operation
+    ]
+    if metered:
+        if len(metered) != 1:
+            raise Denied("Ambiguous metered Jira projection")
+        key = "jira:projection:" + operation["key"]
+        history = journal.events(operation["run_id"])
+        if not any(e["kind"] == "broker_intent" and e["data"].get("key") == key for e in history):
+            return True
+        attempts = [
+            e["data"]["operation"]
+            for e in history
+            if e["kind"] == "effect_attempt"
+            and e["data"].get("operation", {}).get("kind") == "broker"
+            and e["data"]["operation"].get("key") == key
+        ]
+        if len(attempts) != 1:
+            return False
+        semantic = attempts[0]
+        return (
+            semantic.get("run_id") == operation["run_id"]
+            and semantic.get("operation") == "jira_projection_transition"
+            and semantic.get("payload", {}).get("plan_digest") == digest(operation["plan"])
+            and journal.effect_not_started(semantic)
+        )
+    raise Denied("Metered Jira projection document missing")
+
+
+def reconcile(config, journal, operation, connection=None, *, http=None):
     if not isinstance(config, dict):
         raise Denied("projection_recovery_requires_frozen_config")
     key = (
@@ -312,4 +355,15 @@ def reconcile(config, journal, operation, connection=None):
     target = Projection(config, journal, saved[0], connection)
     if operation not in (target.document["operation"], target.operation()):
         raise Denied("projection_recovery_operation_differ")
-    return target.observe()
+    refused = jira_http.reconcile_refusal(config, journal, target.operation(), http)
+    if refused is not None and operation["kind"] == "jira_projection":
+        return {
+            "kind": "jira_projection",
+            "action_id": operation["key"],
+            "plan_digest": digest(operation["plan"]),
+            "status": "not_started",
+            "not_started": True,
+            "evidence": refused["evidence"],
+            "reconciliation_writes": 0,
+        }
+    return refused if refused is not None else target.observe()

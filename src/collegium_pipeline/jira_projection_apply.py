@@ -81,19 +81,13 @@ def pending(journal, root=None):
 def not_started(journal, operation):
     # The apply adapter records an attempt before checkpoint/transport, including
     # when used without a native hook. A durable intent alone cannot have sent.
-    metered = [
-        e["data"]
+    if any(
+        e["kind"] == "jira_projection_metered" and e["data"].get("operation") == operation
         for e in journal.events(operation["run_id"])
-        if e["kind"] == "jira_projection_metered" and e["data"].get("operation") == operation
-    ]
-    if metered:
-        if len(metered) != 1:
-            raise PolicyError("Ambiguous metered Jira projection")
-        key = "jira:projection:" + operation["key"]
-        return not any(
-            e["kind"] == "broker_intent" and e["data"].get("key") == key
-            for e in journal.events(operation["run_id"])
-        )
+    ):
+        from scripts.aggregate.jira_projection import not_started as metered_not_started
+
+        return metered_not_started(journal, operation)
     attempted = any(
         e["kind"] == "effect_attempt" and e["data"]["operation"] == operation
         for e in journal.events(operation["run_id"])
@@ -127,7 +121,7 @@ def operation_checked(journal, operation):
     return task, plan
 
 
-def reconcile(journal, operation, connection=None, *, config=None):
+def reconcile(journal, operation, connection=None, *, config=None, http=None):
     """Only GET metadata. An at-target observation does not attribute causality."""
     metered = [
         e
@@ -139,7 +133,7 @@ def reconcile(journal, operation, connection=None, *, config=None):
 
         if config is None:
             config = getattr(getattr(journal, "aggregate_native_controller", None), "config", None)
-        return metered_reconcile(config, journal, operation, connection=connection)
+        return metered_reconcile(config, journal, operation, connection=connection, http=http)
     task, plan = operation_checked(journal, operation)
     if connection is None:
         from lap_mcp import connection as connect
@@ -314,6 +308,8 @@ def apply(journal, run, policy, write_policy, requested_digest, connection, *, v
             connection,
             verify_target=verify_target,
         )
+    if any(e["kind"] == "jira_projection_metered" for e in journal.events(root)):
+        raise PolicyError("Metered Jira projection requires its aggregate controller")
     known = [op for op in intents(journal, root) if digest(op["plan"]) == requested_digest]
     if known and not not_started(journal, known[-1]):
         return reconcile(journal, known[-1], connection)

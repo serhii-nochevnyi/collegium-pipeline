@@ -1,17 +1,23 @@
 """Exact served SDK executes its own HTTP/retry code; HTTPS alone is synthetic."""
 
+import copy
 import importlib.machinery
 import importlib.util
 import json
+import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import Mock, patch
 
 import test_aggregate_broker_write as base
+import test_aggregate_client_hold as source_fx
+import test_aggregate_native_state as native_fx
+from test_aggregate_bindings import NATIVE
+from test_checkpoint_delta import Rpc
 
 from collegium_pipeline.domain import AdmissionHeld
 from collegium_pipeline.jira_export import Export, preview
-from scripts.aggregate import jira_http, jira_plan
+from scripts.aggregate import jira_http, jira_plan, native_execution, origin
 from scripts.aggregate.ledger import Denied, digest
 
 
@@ -21,10 +27,91 @@ class JiraHttpTests(unittest.TestCase):
     setup_flow = base.AggregateBrokerWriteTests.setup_flow
     setup_broker = base.AggregateBrokerWriteTests.setup_broker
 
+    def registered_authority(self, original, instance, *, write_retirement=True):
+        """Build truthful registration metadata before any fixture binding or receipt."""
+        http, owner, row, code, run, versions = original(instance)
+        project = "prj_" + "e" * 32
+        source_row = {
+            "id": NATIVE["automation_id"],
+            "project_id": project,
+            "status": "paused",
+            "target": {
+                "kind": "script",
+                "mcp_servers": [
+                    {
+                        "name": "atlassian-rovo",
+                        "level": "project",
+                        "connection": "mcpc_" + "7" * 32,
+                        "tools": ["getJiraIssue", "searchJiraIssuesUsingJql", "executeWrite"],
+                    }
+                ],
+            },
+        }
+        source_code = {"current": {"version": 1, "files": {"source.py": "service source"}}}
+        approved = origin.binding_digest(source_row, source_code)
+        p = source_fx.policy()
+        p["ceilings"]["project:" + project] = copy.deepcopy(p["ceilings"]["project:A"])
+        p["ceilings"]["repository:123"] = copy.deepcopy(p["ceilings"]["repository:R"])
+        folder = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        recovery = Rpc(folder, owner=NATIVE["automation_id"], project=project).config[
+            "recovery_store"
+        ]
+        source = {
+            "project_id": project,
+            "automation_id": NATIVE["automation_id"],
+            "approved_digest": approved,
+            "recovery_store": recovery,
+            "namespace": "delivery",
+            "repositories": {"org/repo": 123},
+            "write_abandonment_guard": {
+                "schema_version": "aggregate-write-retirement/v1",
+                "approved_digest": approved,
+            },
+        }
+        if not write_retirement:
+            source.pop("write_abandonment_guard")
+        row["target"] = {
+            "kind": "script",
+            "command": native_execution.COMMAND,
+            "secrets": ["project/PIPELINE_CONTROL_KEY"],
+            "repositories": [],
+            "mcp_servers": [],
+            "variables": [],
+        }
+        code["current"]["files"][native_execution.SETTINGS] = json.dumps(
+            {
+                "project_id": owner["project_id"],
+                "policy": p,
+                "sources": [source],
+            }
+        )
+        owner["approved_digest"] = origin.binding_digest(row, code)
+        self.authority_code = code
+        return http, owner, row, code, run, versions
+
     def prepared(
-        self, *, expired=False, write_handler=None, tickets=None, task=None, prepare_write=True
+        self,
+        *,
+        expired=False,
+        write_handler=None,
+        tickets=None,
+        task=None,
+        prepare_write=True,
+        write_retirement=True,
     ):
-        _, journal, root, flow, posts, _, _, context = self.setup_broker(mcp=True, task=task)
+        original = native_fx.AggregateNativeStateTests.fixture
+        initial_policy = source_fx.policy()
+        with (
+            patch.object(source_fx, "policy", side_effect=lambda: copy.deepcopy(initial_policy)),
+            patch.object(
+                native_fx.AggregateNativeStateTests,
+                "fixture",
+                new=lambda instance: JiraHttpTests.registered_authority(
+                    self, original, instance, write_retirement=write_retirement
+                ),
+            ),
+        ):
+            _, journal, root, flow, posts, _, _, context = self.setup_broker(mcp=True, task=task)
         path = Path(__file__).parent / "fixtures/lap_mcp_0300.py.txt"
         loader = importlib.machinery.SourceFileLoader("reviewed_lap_mcp", str(path))
         spec = importlib.util.spec_from_loader(loader.name, loader)

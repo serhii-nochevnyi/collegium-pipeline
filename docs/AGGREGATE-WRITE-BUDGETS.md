@@ -187,7 +187,20 @@ observation-only constructor, and validates the original pinned typed refusal.
 It never invokes `perform`, prepares a new witness, or retries the target write.
 Changed target/payload/config and missing original receipts remain unresolved.
 
-Jira adapters still require their own owner-side retirement integration.
+Metered Jira create/link/transition can be retired only after a positive
+reviewed-source refusal in the guarded SDK's final pre-socket permit checks.
+The proof binds the exact semantic descriptor, original HTTP intent/wire, SDK
+source hash, DEV endpoint and native source/code pin. A source-recorded tools/call
+submission or reply excludes absence. The positive refusal is durably checkpointed before its exception propagates.
+Broker and projection recovery verify that preserved proof before requiring a
+success receipt or contacting Jira. Metadata-only recovery does not call Jira;
+the same registered permanent source guard/checkpoint/independent absence protocol
+then fences later broker admission and the saved SDK caller itself.
+
+This covers that explicit before-socket cutpoint. An ordinary HTTP/MCP error,
+including 404, timeout, lost response or missing remote issue, remains uncertain
+and cannot release the original reservation as absent or authorize a retry.
+Other before-connection failures without positive proof remain held too.
 Installed native acceptance remains a separate gate.
 
 ### Read-only source registration preflight
@@ -217,3 +230,56 @@ matching pins and an explicit migration when an existing journal's binding chang
 separate gates. The existing namespace observation-identity decoder now resides
 in the DEV aggregate closure; native namespace profiles are DEV-only, and legacy
 namespace recovery behavior and archive bounds are unchanged.
+
+Retired Jira projections remain explicit non-successes, but their matching
+semantic `effect_not_started` fact makes them known not started for delivery
+and later projection-plan admission. They are never recorded as projected.
+The public projection-reconcile action forwards its explicit platform HTTP
+client; signed tick restore verifies Jira refusal evidence with or without a
+profile registry, and unknown frozen profiles still refuse recovery.
+
+Refusal verification correlates the recorded source run and attempt with the
+pinned native source code. The guarded HTTP intent and its exact sequence are
+captured in one journal transaction. Export repeats settle an already recorded
+positive refusal before re-reading earlier successful creates or links; a later
+Jira read failure cannot strand that no-write settlement. No ordinary error or
+missing remote issue becomes absence evidence.
+
+Fresh metered Jira create/link/transition writes require the same registered
+write-retirement guard before reserving their semantic write slot. Read-only
+reconciliation of an existing intent remains available without admitting a new
+write. The original HTTP intent now binds both the source pin and exact native
+writer; another valid attempt at the same code version is not interchangeable.
+
+A cold journal containing a metered projection cannot use the legacy apply
+adapter, even for a different requested plan. It requires its aggregate
+controller. Core projection refusal responses preserve `kind`, `action_id`,
+`plan_digest` and explicit `status: not_started`; no projected success is implied.
+Without a profile registry, extra tick-refusal reconciliation is restricted to
+the checkpoint root. An unrelated old frozen profile does not expand that scope.
+
+Flat tick restoration verifies only the recorded positive refusal identities,
+using their exact original broker attempts. It does not reconcile unrelated
+later error replies on the same root. Registered-profile recovery retains its
+existing full-journal behavior. A settled export preserves `not_started` on the
+affected issue/link and the export record, and the public handler returns that
+state with a structured held reason rather than leaving `creating` visible.
+The complete legacy catalogue remains in its bundle-size regression test.
+
+Already durable permanent Jira no-write barriers use the same local
+`effect_not_started` recovery fact as registered-profile recovery, matched to
+the original descriptor/root/config. This allows importing that fact without
+revalidating an old run against a new deployment version; it grants no new
+write and does not settle a pending authority reservation. Public repeats can
+return an already acknowledged absence from its exact original settlement
+receipt before flushing unrelated later writes. Projection apply returns an
+explicit `not_started` result after retirement instead of aborting its result
+stream. HTTP intent existence checking and insertion share one transaction;
+native controller execution remains serialized.
+
+A completed absence requires its exact acknowledged authority request and
+prepared receipt both before and after a flush. A permanent no-write barrier
+alone is not evidence that the shared write reservation has been released. The
+receipt lookup selects its `(root, key)` directly instead of scanning unrelated
+admission phases. Recovery also rejects conflicting local submitted/reply facts
+before accepting an already permanent no-write fact.

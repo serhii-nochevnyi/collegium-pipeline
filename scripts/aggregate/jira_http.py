@@ -6,6 +6,7 @@ import json
 import os
 import re
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from collegium_pipeline.config import config_digest
 
@@ -71,6 +72,21 @@ def check_mcp(context, export, operation, *, access=None):
         or current_mcp(context, access) != binding
     ):
         raise Denied("jira_mcp_original_reference_differ")
+
+
+def require_retirement(context):
+    """Check registration before reserving a fresh Jira write."""
+    from .controller import SOURCE_VARIABLE
+
+    return bindings.preflight(
+        context.config,
+        {
+            bindings.VARIABLE: encoded(context.client.binding).decode(),
+            SOURCE_VARIABLE: encoded(context.source_pin).decode(),
+        },
+        context.http,
+        require_write_retirement=True,
+    )
 
 
 def connection(context, operation, wanted, *, export=None, projection=None, sdk=None):
@@ -204,59 +220,92 @@ def connection(context, operation, wanted, *, export=None, projection=None, sdk=
                     or wire["params"] != {"name": "executeWrite", "arguments": payload["arguments"]}
                 ):
                     raise Denied("jira_http_actual_rpc_differ")
+                from .writes import guard as permanent_guard
+
+                permanent_guard(journal, root, identity)
                 if projection is not None:
                     projection.preflight()
-                if any(
-                    e["kind"] == "jira_http_intent" and e["data"].get("identity") == identity
-                    for e in journal.events(root)
-                ):
-                    raise Denied("jira_http_original_submission_requires_reconciliation")
-                journal.record(
-                    root,
-                    "jira_http_intent",
-                    {
-                        "identity": identity,
-                        "wire_digest": digest(wire),
-                        "rpc_id": wire["id"],
-                        "endpoint_digest": digest(url.geturl()),
-                        "sdk_source_sha256": SDK_SHA256,
-                    },
-                )
+                with journal.transaction():
+                    if any(
+                        e["kind"] == "jira_http_intent" and e["data"].get("identity") == identity
+                        for e in journal.events(root)
+                    ):
+                        raise Denied("jira_http_original_submission_requires_reconciliation")
+                    journal.record(
+                        root,
+                        "jira_http_intent",
+                        {
+                            "identity": identity,
+                            "wire_digest": digest(wire),
+                            "rpc_id": wire["id"],
+                            "endpoint_digest": digest(url.geturl()),
+                            "sdk_source_sha256": SDK_SHA256,
+                            "source": writer,
+                            "source_pin": context.source_pin,
+                        },
+                    )
+                    intent_sequence = journal.events(root)[-1]["sequence"]
                 access = JsonHttp(
                     context.flow.access.origin, context.flow.access.headers, timeout=30
                 )
-                claimed = client.consume_permit(root, wanted, operation, access)
-                if claimed["claimed"] is not True:
-                    raise Denied("jira_http_consumed_write_requires_reconciliation")
-                check_mcp(context, export, operation, access=access)
-                document, observed = consumption._observed(client, root, wanted)
-                action = document["request"]["command"]["arguments"]["identity"]
-                stored = json.loads(
-                    journal.connection.execute(
-                        "SELECT document FROM aggregate_permit_consumptions "
-                        "WHERE kind='submit_write' AND identity=?",
-                        (action,),
-                    ).fetchone()[0]
-                )
-                native_reply.current_permit(
-                    client.binding,
-                    client.policy,
-                    client.binding["authority"]["project_id"],
-                    access,
-                    document["request"],
-                    observed["receipt"],
-                    stored["native"]["native"]["version"],
-                )
-                with journal.transaction():
-                    latest, _ = consumption._observed(client, root, wanted)
-                    kind, action, events = consumption._scope(client, root, latest, operation)
-                    consumption._first_attempt(
-                        client, kind, action, events, operation, stored["attempt_sequence"]
+                try:
+                    claimed = client.consume_permit(root, wanted, operation, access)
+                    if claimed["claimed"] is not True:
+                        raise Denied("jira_http_consumed_write_requires_reconciliation")
+                    check_mcp(context, export, operation, access=access)
+                    document, observed = consumption._observed(client, root, wanted)
+                    action = document["request"]["command"]["arguments"]["identity"]
+                    stored = json.loads(
+                        journal.connection.execute(
+                            "SELECT document FROM aggregate_permit_consumptions "
+                            "WHERE kind='submit_write' AND identity=?",
+                            (action,),
+                        ).fetchone()[0]
                     )
-                    scoped()
-                guard = getattr(journal, "aggregate_rpc_guard", None)
-                if guard is not None:
-                    guard(root)
+                    native_reply.current_permit(
+                        client.binding,
+                        client.policy,
+                        client.binding["authority"]["project_id"],
+                        access,
+                        document["request"],
+                        observed["receipt"],
+                        stored["native"]["native"]["version"],
+                    )
+                    with journal.transaction():
+                        latest, _ = consumption._observed(client, root, wanted)
+                        kind, action, events = consumption._scope(client, root, latest, operation)
+                        consumption._first_attempt(
+                            client, kind, action, events, operation, stored["attempt_sequence"]
+                        )
+                        scoped()
+                    guard = getattr(journal, "aggregate_rpc_guard", None)
+                    if guard is not None:
+                        guard(root)
+                except Exception:
+                    journal.record(
+                        root,
+                        "jira_http_prepost_refused",
+                        {
+                            "identity": identity,
+                            "descriptor_digest": digest(operation),
+                            "intent_sequence": intent_sequence,
+                            "wire_digest": digest(wire),
+                            "endpoint": url.geturl(),
+                            "sdk_source_sha256": SDK_SHA256,
+                            "source": writer,
+                            "source_pin": context.source_pin,
+                        },
+                    )
+                    bindings.durable_tick(journal, root, client.native)
+                    raise
+                journal.record(
+                    root,
+                    "jira_http_submitted",
+                    {
+                        "identity": identity,
+                        "wire_digest": digest(wire),
+                    },
+                )
             return super()._http(verb, encoded(wire), timeout)
 
         def _post(self, wire, want_id, timeout):
@@ -290,3 +339,244 @@ def connection(context, operation, wanted, *, export=None, projection=None, sdk=
             return reply
 
     return Guarded(payload["connection"])
+
+
+def reconcile_refusals(config, journal, http, root):
+    """Verify only positive refusal identities, not unrelated later Jira replies."""
+    from . import writes
+    from .writes import identity
+
+    history = journal.events(root)
+    refused = {
+        e["data"].get("identity") for e in history if e["kind"] == "jira_http_prepost_refused"
+    }
+    results = []
+    for original in refused:
+        if any(
+            e["kind"] in {"jira_http_submitted", "jira_http_reply"}
+            and e["data"].get("identity") == original
+            for e in history
+        ):
+            raise Denied("jira_requires_positive_before_socket_refusal")
+        operations = [
+            e["data"]["operation"]
+            for e in history
+            if e["kind"] == "effect_attempt"
+            and e["data"].get("operation", {}).get("kind") == "broker"
+            and identity(root, e["data"]["operation"]) == original
+        ]
+        if len(operations) != 1:
+            raise Denied("jira_refusal_original_operation_missing")
+        operation = operations[0]
+        retired = writes.retirement(journal.connection, root, original)
+        if (
+            journal.effect_not_started(operation)
+            and retired
+            and retired.get("root") == root
+            and retired.get("identity") == original
+            and retired.get("descriptor") == operation
+            and retired.get("config_digest") == journal.get(root)["config_digest"]
+        ):
+            results.append({"key": operation["key"], "not_started": True})
+        else:
+            results.append(refusal(config, journal, http, operation, None, None))
+    return results
+
+
+def reconcile_refusal(config, journal, operation, http):
+    """Recovery uses positive proof before requiring a success receipt or Jira read."""
+    from .writes import identity
+
+    original = identity(operation["run_id"], operation)
+    if not any(
+        e["kind"] == "jira_http_prepost_refused" and e["data"].get("identity") == original
+        for e in journal.events(operation["run_id"])
+    ):
+        return None
+    if http is None:
+        raise Denied("jira_refusal_recovery_requires_explicit_platform_http")
+    return refusal(config, journal, http, operation, None, None)
+
+
+def _absence_acknowledged(context, operation):
+    from . import writes
+
+    journal, root = context.client.journal, operation["run_id"]
+    original = writes.identity(root, operation)
+    retired = writes.retirement(journal.connection, root, original)
+    row = journal.connection.execute(
+        "SELECT document FROM aggregate_admission_steps WHERE root=? AND key=?",
+        (root, "write-settle:" + original),
+    ).fetchone()
+    settled = json.loads(row[0]) if row else None
+    if retired and retired["descriptor"] == operation and settled:
+        try:
+            _, observed = consumption._observed(context.client, root, settled["request_digest"])
+            command = observed["request"]["command"]
+            if (
+                command["operation"] == "settle_write"
+                and command["arguments"]
+                == {
+                    "action": origin.budget_action(context.client.policy["epoch"], root, original),
+                    "outcome": "absent",
+                }
+                and json.loads(observed["receipt"])["body"]["result"]["status"] == "prepared"
+            ):
+                return True
+        except Denied:
+            pass
+    return False
+
+
+def settle_refused(context, operation):
+    """Public repeat settles a proven cutpoint, never resends its Jira operation."""
+    from collegium_pipeline.domain import AdmissionHeld
+
+    from . import writes
+
+    journal, root = context.client.journal, operation["run_id"]
+    original = writes.identity(root, operation)
+    if not any(
+        e["kind"] == "jira_http_prepost_refused" and e["data"].get("identity") == original
+        for e in journal.events(root)
+    ):
+        return False
+    if _absence_acknowledged(context, operation):
+        return True
+    state = writes.flush(context.flow, root)
+    if _absence_acknowledged(context, operation):
+        return True
+    raise AdmissionHeld(state.get("reason", "jira_refusal_settlement_pending"))
+
+
+def refusal(config, journal, http, operation, key, artifacts):
+    """Positive reviewed-source pre-socket proof, never an HTTP/MCP error inference."""
+    from . import native_state, writes
+    from .controller import settings_checked
+
+    root = operation["run_id"]
+    original = writes.identity(root, operation)
+    if operation["operation"] not in TOOLS or journal.get(root)["config_digest"] != config_digest(
+        config
+    ):
+        raise Denied("jira_refusal_frozen_descriptor_differ")
+    history = journal.events(root)
+    intents = [
+        e
+        for e in history
+        if e["kind"] == "jira_http_intent" and e["data"].get("identity") == original
+    ]
+    refused = [
+        e
+        for e in history
+        if e["kind"] == "jira_http_prepost_refused" and e["data"].get("identity") == original
+    ]
+    if (
+        len(intents) != 1
+        or len(refused) != 1
+        or any(
+            e["kind"] in {"jira_http_submitted", "jira_http_reply"}
+            and e["data"].get("identity") == original
+            for e in history
+        )
+    ):
+        raise Denied("jira_requires_positive_before_socket_refusal")
+    intent, proof = intents[0], refused[0]
+    data, fact = intent["data"], proof["data"]
+    if not isinstance(fact.get("endpoint"), str) or len(fact["endpoint"]) > 512:
+        raise Denied("jira_before_socket_endpoint_differ")
+    try:
+        endpoint = urlsplit(fact["endpoint"])
+        port = endpoint.port
+    except ValueError:
+        raise Denied("jira_before_socket_endpoint_differ") from None
+    if (
+        endpoint.scheme != "https"
+        or endpoint.hostname != "agentic-platform.infrateam-dev.xyz"
+        or port not in (None, 443)
+        or endpoint.username
+        or endpoint.password
+        or endpoint.query
+        or endpoint.fragment
+        or endpoint.path != "/atlassian-rovo/mcp"
+    ):
+        raise Denied("jira_before_socket_endpoint_differ")
+    if (
+        set(fact)
+        != {
+            "identity",
+            "descriptor_digest",
+            "intent_sequence",
+            "wire_digest",
+            "endpoint",
+            "sdk_source_sha256",
+            "source",
+            "source_pin",
+        }
+        or type(fact["intent_sequence"]) is not int
+        or fact["intent_sequence"] != intent["sequence"]
+        or intent["sequence"] >= proof["sequence"]
+        or fact["descriptor_digest"] != digest(operation)
+        or fact["sdk_source_sha256"] != SDK_SHA256
+        or data.get("sdk_source_sha256") != SDK_SHA256
+        or type(data.get("rpc_id")) is not int
+        or data["rpc_id"] <= 0
+        or data.get("endpoint_digest") != digest(fact["endpoint"])
+        or fact["source"] != data.get("source")
+        or fact["source_pin"] != data.get("source_pin")
+        or not isinstance(data.get("wire_digest"), str)
+        or not re.fullmatch(r"[a-f0-9]{64}", data["wire_digest"])
+        or fact["wire_digest"] != data.get("wire_digest")
+        or data["wire_digest"]
+        != digest(
+            {
+                "jsonrpc": "2.0",
+                "id": data["rpc_id"],
+                "method": "tools/call",
+                "params": {"name": "executeWrite", "arguments": operation["payload"]["arguments"]},
+            }
+        )
+    ):
+        raise Denied("jira_before_socket_proof_differ")
+    pin, writer = fact["source_pin"], fact["source"]
+    settings = settings_checked(config)
+    if (
+        not isinstance(pin, dict)
+        or set(pin)
+        != {"schema_version", "project_id", "automation_id", "approved_digest", "policy_digest"}
+        or pin["schema_version"] != "aggregate-source-pin/v1"
+        or pin["project_id"] != config["project_id"]
+        or pin["automation_id"] != config["recovery_store"]["owner"]
+        or pin["policy_digest"] != digest(settings["policy"])
+        or not isinstance(writer, dict)
+        or set(writer) != {"project_id", "automation_id", "run_id", "attempt_id"}
+        or any(writer[k] != pin[k] for k in ("project_id", "automation_id"))
+        or any(
+            not native_state.identity(writer[k], prefix)
+            for k, prefix in (
+                ("project_id", "prj"),
+                ("automation_id", "aut"),
+                ("run_id", "run"),
+                ("attempt_id", "att"),
+            )
+        )
+    ):
+        raise Denied("jira_before_socket_source_differ")
+    source = {k: pin[k] for k in ("project_id", "automation_id", "approved_digest")}
+    native_state.owner_checked(http, source)
+    origin.current_source(
+        http, "/api/automations/" + writer["automation_id"], source, writer, allow_inactive=True
+    )
+    return {
+        "key": operation["key"],
+        "not_started": True,
+        "evidence": {
+            "kind": "source_jira_before_socket_refusal",
+            "sequence": proof["sequence"],
+            "intent_sequence": intent["sequence"],
+            "wire_digest": data["wire_digest"],
+            "sdk_source_sha256": SDK_SHA256,
+            "approved_digest": pin["approved_digest"],
+            "source": writer,
+        },
+    }
