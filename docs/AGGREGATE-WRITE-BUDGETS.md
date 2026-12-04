@@ -276,3 +276,10 @@ receipt before flushing unrelated later writes. Projection apply returns an
 explicit `not_started` result after retirement instead of aborting its result
 stream. HTTP intent existence checking and insertion share one transaction;
 native controller execution remains serialized.
+
+A completed absence requires its exact acknowledged authority request and
+prepared receipt both before and after a flush. A permanent no-write barrier
+alone is not evidence that the reserved write slot has been released. The
+receipt lookup selects its `(root, key)` directly instead of scanning unrelated
+admission phases. Recovery also rejects conflicting local submitted/reply facts
+before accepting an already permanent no-write fact.

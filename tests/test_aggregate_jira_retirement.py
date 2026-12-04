@@ -106,6 +106,18 @@ class JiraRetirementTests(unittest.TestCase):
         self.assertEqual(len(posts), submissions)
         journal.aggregate_native_controller = context
         original = writes.identity(root, operation)
+        # A permanent no-write barrier alone does not acknowledge the absence settlement.
+        writes.retire_write(context.flow, root, original)
+        status = context.flow._command("status")
+        context.flow._step(root, "fixture-later-status", status)
+        self.assertFalse(jira_http._absence_acknowledged(context, operation))
+        with self.assertRaisesRegex(AdmissionHeld, "jira_refusal_settlement_pending"):
+            jira_http.settle_refused(context, operation)
+        for _ in range(16):
+            if context.flow._step(root, "fixture-later-status", status)["state"] == "ready":
+                break
+        else:
+            self.fail("No acknowledged status request")
         for _ in range(16):
             result = writes.flush(context.flow, root)
             if result["state"] == "ready":
@@ -333,32 +345,47 @@ class ReviewJiraRecoveryTests(unittest.TestCase):
             config_digest(context.config): context.config,
             config_digest(source.source_config): source.source_config,
         }
-        for profiles in (profiles_map, None):
-            with self.subTest(profile_registry=profiles is not None):
-                folder = Path(self.enterContext(tempfile.TemporaryDirectory()))
-                with patch.object(jira_http, "refusal", wraps=jira_http.refusal) as verified:
-                    result = restore_checkpoint(
-                        context.config, folder, checkpoints, access, Mock(), profiles=profiles
+        for retired in (False, True):
+            if retired:
+                for _ in range(16):
+                    if writes.flush(context.flow, root)["state"] == "ready":
+                        break
+                else:
+                    self.fail("No acknowledged Jira absence")
+                journal.checkpoint({"kind": "tick", "run_id": root})
+            for profiles in (profiles_map, None) if not retired else (None,):
+                with self.subTest(profile_registry=profiles is not None):
+                    folder = Path(self.enterContext(tempfile.TemporaryDirectory()))
+                    with patch.object(jira_http, "refusal", wraps=jira_http.refusal) as verified:
+                        result = restore_checkpoint(
+                            context.config, folder, checkpoints, access, Mock(), profiles=profiles
+                        )
+                        if retired:
+                            self.assertEqual(verified.call_count, 0)
+                        else:
+                            self.assertGreater(verified.call_count, 0)
+                    self.assertEqual(result["external_mutations"], 0)
+                    restored = Journal(folder / "journal.sqlite3")
+                    self.addCleanup(restored.close)
+                    proof = [
+                        e for e in restored.events(root) if e["kind"] == "jira_http_prepost_refused"
+                    ]
+                    self.assertEqual(len(proof), 1)
+                    self.assertEqual(
+                        proof,
+                        [
+                            e
+                            for e in journal.events(root)
+                            if e["kind"] == "jira_http_prepost_refused"
+                        ],
                     )
-                    self.assertGreater(verified.call_count, 0)
-                self.assertEqual(result["external_mutations"], 0)
-                restored = Journal(folder / "journal.sqlite3")
-                self.addCleanup(restored.close)
-                proof = [
-                    e for e in restored.events(root) if e["kind"] == "jira_http_prepost_refused"
-                ]
-                self.assertEqual(len(proof), 1)
-                self.assertEqual(
-                    proof,
-                    [e for e in journal.events(root) if e["kind"] == "jira_http_prepost_refused"],
-                )
-                before = copy.deepcopy(restored.events(root))
-                observed = reconcile_existing(
-                    context.config, restored, access, Mock(), profiles=profiles
-                )
-                self.assertTrue(observed["broker"][0]["not_started"])
-                self.assertEqual(restored.events(root), before)
-                self.assertEqual(sum(r["method"] == "tools/call" for r in requests), 0)
+                    before = copy.deepcopy(restored.events(root))
+                    observed = reconcile_existing(
+                        context.config, restored, access, Mock(), profiles=profiles
+                    )
+                    self.assertTrue(observed["broker"][0]["not_started"])
+                    self.assertEqual(restored.events(root), before)
+                    self.assertEqual(sum(r["method"] == "tools/call" for r in requests), 0)
 
     def test_proof_mismatches_and_conflicting_history_block_retirement_and_absent_rpc(self):
         _, (journal, root, posts, context, operation, _, _, requests) = self.refused()
@@ -538,7 +565,19 @@ class ReviewJiraRecoveryTests(unittest.TestCase):
         self.assertTrue(result["not_started"])
         self.assertEqual(result["action_id"], core["key"])
         self.assertEqual(result["plan_digest"], f.key)
-        # An acknowledged original absence does not flush a later root write.
+        # Admit a real later projection request, then repeat the original while it is pending.
+        from collegium_pipeline.domain import Task, digest
+        from collegium_pipeline.jira_projection import preview
+        from scripts.aggregate import client_hold
+
+        original_key = f.key
+        f.jira.issue["fields"]["updated"] = "2026-12-01T10:01:00Z"
+        task = Task(**json.loads(journal.get(root)["task"]))
+        f.key = digest(preview(task, f.run, f.policy, f.jira.issue))
+        with self.assertRaises(AdmissionHeld):
+            f.call()
+        self.assertIsNotNone(client_hold.pending(journal, root))
+        f.key = original_key
         with patch.object(writes, "flush", side_effect=AssertionError("No unrelated root flush")):
             self.assertEqual(f.finish(), result)
         # As in registered recovery, a durable permanent no-write fact can be imported
@@ -550,6 +589,15 @@ class ReviewJiraRecoveryTests(unittest.TestCase):
                 "not_started"
             ]
         )
+        # Conflicting local history is rejected even after permanent retirement.
+        for kind in ("jira_http_submitted", "jira_http_reply"):
+            journal.record(root, kind, {"identity": writes.identity(root, semantic)})
+            sequence = journal.events(root)[-1]["sequence"]
+            try:
+                with self.assertRaisesRegex(Denied, "positive_before_socket_refusal"):
+                    jira_http.reconcile_refusals(context.config, journal, unavailable, root)
+            finally:
+                journal.connection.execute("DELETE FROM events WHERE sequence=?", (sequence,))
         from collegium_pipeline.jira_projection_apply import completed, not_started, pending
 
         self.assertTrue(not_started(journal, core))

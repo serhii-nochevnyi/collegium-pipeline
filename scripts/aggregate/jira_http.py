@@ -352,6 +352,12 @@ def reconcile_refusals(config, journal, http, root):
     }
     results = []
     for original in refused:
+        if any(
+            e["kind"] in {"jira_http_submitted", "jira_http_reply"}
+            and e["data"].get("identity") == original
+            for e in history
+        ):
+            raise Denied("jira_requires_positive_before_socket_refusal")
         operations = [
             e["data"]["operation"]
             for e in history
@@ -392,21 +398,17 @@ def reconcile_refusal(config, journal, operation, http):
     return refusal(config, journal, http, operation, None, None)
 
 
-def settle_refused(context, operation):
-    """Public repeat settles a proven cutpoint, never resends its Jira operation."""
-    from collegium_pipeline.domain import AdmissionHeld
-
+def _absence_acknowledged(context, operation):
     from . import writes
 
     journal, root = context.client.journal, operation["run_id"]
     original = writes.identity(root, operation)
-    if not any(
-        e["kind"] == "jira_http_prepost_refused" and e["data"].get("identity") == original
-        for e in journal.events(root)
-    ):
-        return False
     retired = writes.retirement(journal.connection, root, original)
-    settled = writes.documents(context.flow, root).get("write-settle:" + original)
+    row = journal.connection.execute(
+        "SELECT document FROM aggregate_admission_steps WHERE root=? AND key=?",
+        (root, "write-settle:" + original),
+    ).fetchone()
+    settled = json.loads(row[0]) if row else None
     if retired and retired["descriptor"] == operation and settled:
         try:
             _, observed = consumption._observed(context.client, root, settled["request_digest"])
@@ -423,10 +425,28 @@ def settle_refused(context, operation):
                 return True
         except Denied:
             pass
+    return False
+
+
+def settle_refused(context, operation):
+    """Public repeat settles a proven cutpoint, never resends its Jira operation."""
+    from collegium_pipeline.domain import AdmissionHeld
+
+    from . import writes
+
+    journal, root = context.client.journal, operation["run_id"]
+    original = writes.identity(root, operation)
+    if not any(
+        e["kind"] == "jira_http_prepost_refused" and e["data"].get("identity") == original
+        for e in journal.events(root)
+    ):
+        return False
+    if _absence_acknowledged(context, operation):
+        return True
     state = writes.flush(context.flow, root)
-    if state["state"] != "ready":
-        raise AdmissionHeld(state.get("reason", "jira_refusal_settlement_pending"))
-    return writes.retirement(journal.connection, root, original) is not None
+    if _absence_acknowledged(context, operation):
+        return True
+    raise AdmissionHeld(state.get("reason", "jira_refusal_settlement_pending"))
 
 
 def refusal(config, journal, http, operation, key, artifacts):
