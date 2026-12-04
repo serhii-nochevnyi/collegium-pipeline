@@ -230,3 +230,17 @@ matching pins and an explicit migration when an existing journal's binding chang
 separate gates. The existing namespace observation-identity decoder now resides
 in the DEV aggregate closure; native namespace profiles are DEV-only, and legacy
 namespace recovery behavior and archive bounds are unchanged.
+
+Retired Jira projections remain explicit non-successes, but their matching
+semantic `effect_not_started` fact makes them known not started for delivery
+and later projection-plan admission. They are never recorded as projected.
+The public projection-reconcile action forwards its explicit platform HTTP
+client; signed tick restore verifies Jira refusal evidence with or without a
+profile registry, and unknown frozen profiles still refuse recovery.
+
+Refusal verification correlates the recorded source run and attempt with the
+pinned native source code. The guarded HTTP intent and its exact sequence are
+captured in one journal transaction. Export repeats settle an already recorded
+positive refusal before re-reading earlier successful creates or links; a later
+Jira read failure cannot strand that no-write settlement. No ordinary error or
+missing remote issue becomes absence evidence.

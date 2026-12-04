@@ -215,18 +215,19 @@ def connection(context, operation, wanted, *, export=None, projection=None, sdk=
                     for e in journal.events(root)
                 ):
                     raise Denied("jira_http_original_submission_requires_reconciliation")
-                journal.record(
-                    root,
-                    "jira_http_intent",
-                    {
-                        "identity": identity,
-                        "wire_digest": digest(wire),
-                        "rpc_id": wire["id"],
-                        "endpoint_digest": digest(url.geturl()),
-                        "sdk_source_sha256": SDK_SHA256,
-                    },
-                )
-                intent_sequence = journal.events(root)[-1]["sequence"]
+                with journal.transaction():
+                    journal.record(
+                        root,
+                        "jira_http_intent",
+                        {
+                            "identity": identity,
+                            "wire_digest": digest(wire),
+                            "rpc_id": wire["id"],
+                            "endpoint_digest": digest(url.geturl()),
+                            "sdk_source_sha256": SDK_SHA256,
+                        },
+                    )
+                    intent_sequence = journal.events(root)[-1]["sequence"]
                 access = JsonHttp(
                     context.flow.access.origin, context.flow.access.headers, timeout=30
                 )
@@ -462,8 +463,10 @@ def refusal(config, journal, http, operation, key, artifacts):
         )
     ):
         raise Denied("jira_before_socket_source_differ")
-    native_state.owner_checked(
-        http, {k: pin[k] for k in ("project_id", "automation_id", "approved_digest")}
+    source = {k: pin[k] for k in ("project_id", "automation_id", "approved_digest")}
+    native_state.owner_checked(http, source)
+    origin.current_source(
+        http, "/api/automations/" + writer["automation_id"], source, writer, allow_inactive=True
     )
     return {
         "key": operation["key"],

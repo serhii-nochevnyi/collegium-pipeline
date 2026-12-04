@@ -90,9 +90,24 @@ def not_started(journal, operation):
         if len(metered) != 1:
             raise PolicyError("Ambiguous metered Jira projection")
         key = "jira:projection:" + operation["key"]
-        return not any(
-            e["kind"] == "broker_intent" and e["data"].get("key") == key
-            for e in journal.events(operation["run_id"])
+        history = journal.events(operation["run_id"])
+        if not any(e["kind"] == "broker_intent" and e["data"].get("key") == key for e in history):
+            return True
+        attempts = [
+            e["data"]["operation"]
+            for e in history
+            if e["kind"] == "effect_attempt"
+            and e["data"].get("operation", {}).get("kind") == "broker"
+            and e["data"]["operation"].get("key") == key
+        ]
+        if len(attempts) != 1:
+            return False
+        semantic = attempts[0]
+        return (
+            semantic.get("run_id") == operation["run_id"]
+            and semantic.get("operation") == "jira_projection_transition"
+            and semantic.get("payload", {}).get("plan_digest") == digest(operation["plan"])
+            and journal.effect_not_started(semantic)
         )
     attempted = any(
         e["kind"] == "effect_attempt" and e["data"]["operation"] == operation

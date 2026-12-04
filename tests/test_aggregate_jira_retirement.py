@@ -163,6 +163,39 @@ class PublicJiraRetirementTests(unittest.TestCase):
         self.assertEqual(sum(r["method"] == "tools/call" for r in requests), 0)
         self.assertEqual((len(calls), len(issues)), (0, 0))
 
+    def test_later_export_refusal_settles_before_rechecking_an_earlier_issue(self):
+        import test_aggregate_jira_export as export_fx
+
+        f = export_fx.JiraExportTests()
+        self.addCleanup(f.doCleanups)
+        journal, root, context, sdk, requests, calls, issues, _ = f.scenario(children=True)
+        context.key = "fixture-control-key"
+        context.artifacts = Path(self.enterContext(tempfile.TemporaryDirectory()))
+
+        def refuse_second(_):
+            if sum(e["kind"] == "jira_http_intent" for e in journal.events(root)) >= 2:
+                raise Denied("fixture_later_before_http")
+
+        journal.aggregate_rpc_guard = refuse_second
+        with self.assertRaisesRegex(Denied, "fixture_later_before_http"):
+            f.finish(context, sdk)
+        journal.aggregate_rpc_guard = None
+        self.assertEqual((len(calls), len(issues)), (1, 1))
+        refused = next(
+            e["data"]["identity"]
+            for e in journal.events(root)
+            if e["kind"] == "jira_http_prepost_refused"
+        )
+        with patch.object(
+            f.export, "issue", side_effect=AssertionError("No earlier Jira readback")
+        ):
+            for _ in range(2):
+                with self.assertRaisesRegex(Denied, "jira_write_retired_before_socket"):
+                    f.finish(context, sdk)
+        self.assertIsNotNone(writes.retirement(journal.connection, root, refused))
+        self.assertEqual((len(calls), len(issues)), (1, 1))
+        self.assertEqual(sum(r["method"] == "tools/call" for r in requests), 1)
+
 
 class ReviewJiraRecoveryTests(unittest.TestCase):
     fixture = JiraRetirementTests.fixture
@@ -208,27 +241,36 @@ class ReviewJiraRecoveryTests(unittest.TestCase):
         access = SimpleNamespace(
             origin=context.http.origin, headers=context.http.headers, request=request
         )
-        folder = Path(self.enterContext(tempfile.TemporaryDirectory()))
-        profiles = {
+        profiles_map = {
             config_digest(context.config): context.config,
             config_digest(source.source_config): source.source_config,
         }
-        result = restore_checkpoint(
-            context.config, folder, checkpoints, access, Mock(), profiles=profiles
-        )
-        self.assertEqual(result["external_mutations"], 0)
-        restored = Journal(folder / "journal.sqlite3")
-        self.addCleanup(restored.close)
-        proof = [e for e in restored.events(root) if e["kind"] == "jira_http_prepost_refused"]
-        self.assertEqual(len(proof), 1)
-        self.assertEqual(
-            proof, [e for e in journal.events(root) if e["kind"] == "jira_http_prepost_refused"]
-        )
-        before = copy.deepcopy(restored.events(root))
-        observed = reconcile_existing(context.config, restored, access, Mock(), profiles=profiles)
-        self.assertTrue(observed["broker"][0]["not_started"])
-        self.assertEqual(restored.events(root), before)
-        self.assertEqual(sum(r["method"] == "tools/call" for r in requests), 0)
+        for profiles in (profiles_map, None):
+            with self.subTest(profile_registry=profiles is not None):
+                folder = Path(self.enterContext(tempfile.TemporaryDirectory()))
+                with patch.object(jira_http, "refusal", wraps=jira_http.refusal) as verified:
+                    result = restore_checkpoint(
+                        context.config, folder, checkpoints, access, Mock(), profiles=profiles
+                    )
+                    self.assertGreater(verified.call_count, 0)
+                self.assertEqual(result["external_mutations"], 0)
+                restored = Journal(folder / "journal.sqlite3")
+                self.addCleanup(restored.close)
+                proof = [
+                    e for e in restored.events(root) if e["kind"] == "jira_http_prepost_refused"
+                ]
+                self.assertEqual(len(proof), 1)
+                self.assertEqual(
+                    proof,
+                    [e for e in journal.events(root) if e["kind"] == "jira_http_prepost_refused"],
+                )
+                before = copy.deepcopy(restored.events(root))
+                observed = reconcile_existing(
+                    context.config, restored, access, Mock(), profiles=profiles
+                )
+                self.assertTrue(observed["broker"][0]["not_started"])
+                self.assertEqual(restored.events(root), before)
+                self.assertEqual(sum(r["method"] == "tools/call" for r in requests), 0)
 
     def test_proof_mismatches_and_conflicting_history_block_retirement_and_absent_rpc(self):
         _, (journal, root, posts, context, operation, _, _, requests) = self.refused()
@@ -237,7 +279,16 @@ class ReviewJiraRecoveryTests(unittest.TestCase):
         raw = journal.connection.execute(
             "SELECT data FROM events WHERE sequence=?", (row["sequence"],)
         ).fetchone()[0]
-        for changed in ("descriptor", "wire", "endpoint", "source_pin", "submitted", "reply"):
+        for changed in (
+            "descriptor",
+            "wire",
+            "endpoint",
+            "source_pin",
+            "native_run",
+            "native_attempt",
+            "submitted",
+            "reply",
+        ):
             with self.subTest(changed=changed):
                 fact = copy.deepcopy(row["data"])
                 extra = None
@@ -249,6 +300,11 @@ class ReviewJiraRecoveryTests(unittest.TestCase):
                     fact["endpoint"] = "https://elsewhere.test/atlassian-rovo/mcp"
                 elif changed == "source_pin":
                     fact["source_pin"]["approved_digest"] = "0" * 64
+                elif changed in {"native_run", "native_attempt"}:
+                    field, prefix = (
+                        ("run_id", "run") if changed == "native_run" else ("attempt_id", "att")
+                    )
+                    fact["source"][field] = prefix + "_" + "0" * 32
                 else:
                     kind = "jira_http_submitted" if changed == "submitted" else "jira_http_reply"
                     journal.record(root, kind, {"identity": original})
@@ -326,4 +382,9 @@ class ReviewJiraRecoveryTests(unittest.TestCase):
         journal.aggregate_native_controller = context
         with self.assertRaisesRegex(Denied, "jira_write_retired_before_socket"):
             f.finish()
+        from collegium_pipeline.jira_projection_apply import completed, not_started, pending
+
+        self.assertTrue(not_started(journal, core))
+        self.assertIn(core, pending(journal, root))
+        self.assertEqual(completed(journal, core), [])
         self.assertEqual(len(f.jira.posts), 0)

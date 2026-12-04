@@ -421,7 +421,7 @@ def dispatch(
                         if len(actions) != 1:
                             raise PolicyError("Reconcile needs one recorded Jira projection action")
                         result["jira_projection"] = reconcile(
-                            journal, actions[0], connector, config=execution
+                            journal, actions[0], connector, config=execution, http=http
                         )
                     else:
                         mapped_cloud = (jira_config or config).get("epic", {}).get("jira") or {}

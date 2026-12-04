@@ -147,6 +147,23 @@ def run(export, context, *, sdk=None):
     export.record["metered_policy"] = policy
     export.guard = Writer(context, sdk=sdk)
     export.save()
+    # Settle an original positive refusal before traversing earlier successful
+    # issues/links, whose present readback is irrelevant to that no-write proof.
+    history = context.client.journal.events(export.root)
+    refused = {
+        e["data"].get("identity") for e in history if e["kind"] == "jira_http_prepost_refused"
+    }
+    for event in history:
+        operation = event["data"].get("operation")
+        if (
+            event["kind"] == "effect_attempt"
+            and isinstance(operation, dict)
+            and operation.get("operation") in {"jira_export_create", "jira_export_link"}
+            and writes.identity(export.root, operation) in refused
+        ):
+            jira_plan.check(context, export, operation)
+            if jira_http.settle_refused(context, operation):
+                raise Denied("jira_write_retired_before_socket")
     return export.run()
 
 

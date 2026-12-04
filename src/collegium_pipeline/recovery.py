@@ -1315,7 +1315,10 @@ def restore_checkpoint(
                 config, journal, http, profiles=profiles, operation=operation
             )
             broker = None
-            if profiles is None:
+            jira_refusal = journal.connection.execute(
+                "SELECT 1 FROM events WHERE kind='jira_http_prepost_refused' LIMIT 1"
+            ).fetchone()
+            if profiles is None and not jira_refusal:
                 workers = reconcile_workers(config, journal, http)
                 if operation["kind"] == "broker":
                     broker = reconcile_broker(
