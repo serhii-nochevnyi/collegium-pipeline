@@ -400,10 +400,11 @@ admission.py: Bounded source admission ticks: reserve -> prepare job -> submit -
 These two module explanations moved here to retain the512000byte SDK expansion ceiling while adding the original reserve-request retry. No guard, module, receipt or codec was removed. Pure preparation comparison recognizes only exact native-plan reserve/close metadata and positively retired reserve/close generations or generations justified by their original acknowledged denial; it issues no request or ACK.
 
 Review19 follow-up also selects the actual staged child root when the prior
-shutdown checkpoint is epic-scoped. Close-generation comparison requires the
-old request's permanent no-post retirement already present in native custody,
-its exact historical binding, the next bounded generation, and acknowledged
-prerequisites. A reserve phase is compared only with its original native-plan
+shutdown checkpoint is epic-scoped. Reserve/close-generation comparison requires either the old request's permanent
+no-post retirement or its qualifying authenticated denial and confirmed ACK
+already present in native custody, the exact historical binding, a distinct
+request UUID, and the next bounded generation. Close still requires its
+acknowledged prerequisites. A reserve phase is compared only with its original native-plan
 reservation and checkpoint actor. Tests cover the child cut, a second executor
 loss, and the reserve cut without submitting a request from comparison.
 
@@ -427,8 +428,21 @@ no-post source method on a disposable journal. The observer has no write-ahead
 callback: the expected missing-write-ahead refusal occurs after that method
 commits its local barrier, and the complete journal must match. No checkpoint,
 receipt, NoCall response or native grant is fabricated. A first reserve also
-requires an unfenced native worker awaiting dispatch or unresolved write intent. Every new
+requires an unfenced native worker awaiting dispatch, an unresolved write intent,
+or the original custodied epic integration preparation and authority. Every new
 mailbox request validates its original publisher/control binding before replacing
 evidence; the deployed entry emits a fixed recovery action for stale snapshots.
 
 The RPC pre-POST rollback applies only to the invocation that owns the returned preparation and has not POSTed it (`client_rpc._before_post_refused`). This comment is kept here to preserve the unchanged 512000-byte SDK archive bound.
+
+
+Known follow-up: loss after an ACK transaction commits but before its checkpoint
+can leave the confirmed-ACK local tail ahead of native custody. The staged-phase
+comparison intentionally does not invent the missing acknowledgment from local
+state. A dedicated authenticated read-only ACK projection remains to be added;
+this rare cut currently fails closed and is not included in native acceptance.
+
+Pending job settlement is resumed through `settle_job` for both prepared and
+submitted requests. That path rebuilds the command with the current writer,
+including after an original stale-attempt denial, instead of spending a new
+bounded generation on the historical writer.

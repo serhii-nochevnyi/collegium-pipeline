@@ -6,7 +6,7 @@ _BUNDLE_RUNTIME_SHA256 = '8f0b2f140446fcb45d5f439bbd12dc8cbba14e24bae4dd80bd25b4
 _BUNDLE_RUNTIME = None
 _BUNDLE_RUNTIME_ENCODING = 'xz-zip'
 _BUNDLE_RUNTIME_TEXT_ENCODING = 'base85'
-_BUNDLE_AGGREGATE_SHA256 = '72367f5b813532e37fb2b586d13c8a5eea4e449da11117cea210767488c60b09'
+_BUNDLE_AGGREGATE_SHA256 = 'd631bbee9645788612f7fd339a9b6e02c7b05adac9c5b873e490bb2ff61553e2'
 
 def activate_runtime(root, *, environ=None):
     """Load exact bounded bytes, inline or from the pinned native carrier."""

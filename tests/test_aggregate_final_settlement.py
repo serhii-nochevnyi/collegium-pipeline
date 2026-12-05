@@ -52,6 +52,28 @@ class AggregateFinalSettlementTests(unittest.TestCase):
         self.assertEqual(commands.count("usage"), 1)
         self.assertEqual(commands.count("close"), 1)
 
+    def test_pending_settlement_reuses_current_writer_without_spending_a_generation(self):
+        _, _, root, job, flow, posts, _, native, launch, _ = self.worker()
+        native["/session/" + launch["session_id"] + "/turns/" + launch["turn_id"]].update(
+            status="completed", finished_at="2026-12-03T03:00:00Z"
+        )
+        flow.finish_root(root)
+        from scripts.aggregate.client_hold import pending
+
+        held = pending(flow.client.journal, root)
+        self.assertEqual(held["state"], 1)
+        self.assertEqual(held["document"]["request"]["command"]["operation"], "usage")
+        count = len(posts)
+        successor = {**flow.client.writer, "run_id": "run_successor", "attempt_id": "att_successor"}
+        with (
+            patch.object(flow.client, "writer", successor),
+            patch.object(flow, "_step", return_value={"state": "held"}) as step,
+        ):
+            self.assertEqual(flow.finish_root(root)["state"], "held")
+            self.assertEqual(step.call_args.args[1], "settle:" + job)
+            self.assertEqual(step.call_args.args[2]["origin"], successor)
+        self.assertEqual(len(posts), count)
+
     def test_running_final_worker_retains_budget_and_never_closes(self):
         f, _, root, job, flow, posts, workers, _, _, _ = self.worker()
         before = len(posts)

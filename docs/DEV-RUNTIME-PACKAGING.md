@@ -147,7 +147,8 @@ processes. The preflight reports imports observed during its own startup. This p
 packaging, not installed key access. Generated release files must be refreshed
 from this builder before publication; retained digest runtime files stay intact.
 
-Release builds may use `scripts/build_bundle.py --release` to omit the build-only
+The current preserved DEV release requires `scripts/build_bundle.py --runtime-cutover --release`
+to omit the build-only
 `controller/runtime.b64` mirror after thin-parent packaging. The builder first
 checks that no automation references the mirror, that the pinned carrier parts
 reconstruct it exactly, and that their declarations and digests match. It keeps

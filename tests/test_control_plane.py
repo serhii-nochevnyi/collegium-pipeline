@@ -137,8 +137,8 @@ class ControlPlaneTests(unittest.TestCase):
 
             native["status"] = "succeeded"
             successor = copy.deepcopy(native)
-            successor.update(id="run_parent_new", status="running")
-            successor["attempts"] = [{"id": "att_parent_new"}]
+            successor.update(id="run_parentnew", status="running")
+            successor["attempts"] = [{"id": "att_parentnew"}]
             parents[successor["id"]] = successor
             successor_publish = {
                 **publish,
@@ -155,7 +155,7 @@ class ControlPlaneTests(unittest.TestCase):
             )
             self.assertEqual(carried["request_source_identity"]["run_id"], "run_parent")
             stored = json.loads(path.read_text())
-            self.assertEqual(stored["source_identity"]["run_id"], "run_parent_new")
+            self.assertEqual(stored["source_identity"]["run_id"], "run_parentnew")
             self.assertEqual(stored["request_source_identity"]["run_id"], "run_parent")
             # Refused legacy requests remain reissuable after terminal publication.
             terminal = {
@@ -188,6 +188,37 @@ class ControlPlaneTests(unittest.TestCase):
                 with self.assertRaisesRegex(PolicyError, "current controller snapshot"):
                     handle(command_event, Path(folder), scope, "test-key", http, reissue)
             self.assertEqual(path.read_bytes(), before_reissue)
+            from collegium_pipeline.aggregate_recovery import _original_control_code
+            from collegium_pipeline.control_plane import ControlSnapshotRequired
+            from collegium_pipeline.transport import RemoteError
+
+            missing = Mock()
+            missing.request.side_effect = RemoteError("historical code absent", status=404)
+
+            def missing_code(config, transport, source, *args):
+                return _original_control_code(
+                    config,
+                    missing,
+                    source,
+                    run={
+                        "id": source["run_id"],
+                        "automation_id": source["automation_id"],
+                        "status": "succeeded",
+                        "code_ref": "v7",
+                        "attempts": [{"id": source["attempt_id"]}],
+                    },
+                )
+
+            with patch(
+                "collegium_pipeline.aggregate_recovery.original_shutdown_binding",
+                side_effect=missing_code,
+            ):
+                with self.assertRaises(ControlSnapshotRequired):
+                    handle(command_event, Path(folder), scope, "test-key", http, reissue)
+            missing.request.assert_called_once_with(
+                "GET", "/api/automations/aut_parent/code?version=7"
+            )
+            self.assertEqual(path.read_bytes(), before_reissue)
             with patch(
                 "collegium_pipeline.aggregate_recovery.original_shutdown_binding", return_value={}
             ) as original_binding:
@@ -195,7 +226,7 @@ class ControlPlaneTests(unittest.TestCase):
                 original_binding.assert_called_once()
             repaired = json.loads(path.read_text())
             self.assertEqual(repaired["request_identity"], reissue)
-            self.assertEqual(repaired["request_source_identity"]["run_id"], "run_parent_new")
+            self.assertEqual(repaired["request_source_identity"]["run_id"], "run_parentnew")
             with self.assertRaises(PolicyError):
                 handle(
                     {**signed, "owner": "aut_other"},

@@ -278,7 +278,7 @@ def finish_root(flow, root, *, close=False):
             from . import writes
 
             return writes.flush(flow, root)
-        if len(matching) == 1 and matching[0].startswith("settle:") and pending["state"] == 0:
+        if len(matching) == 1 and matching[0].startswith("settle:"):
             try:
                 result = settle_job(flow, root, matching[0].removeprefix("settle:"))
             except Denied as error:
