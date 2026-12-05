@@ -240,6 +240,7 @@ class TargetProbeClientTests(unittest.TestCase):
                 {"key": key, "remote_run": "run_refused", "mutation": True},
             )
             native.update(
+                id="run_refused",
                 automation_id=tr.binding["automation_id"],
                 status="succeeded",
                 output_cut=False,

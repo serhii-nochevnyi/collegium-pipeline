@@ -113,11 +113,15 @@ class EpicDispatchBudgetTests(unittest.TestCase):
             outcome = reconcile_existing(
                 fixture.config, fixture.journal, fixture.http, fixture.repo(fixture.root)
             )
-            self.assertEqual(outcome["workers"], [{"session_id": session, "turn_id": None}])
+            self.assertEqual(
+                outcome["workers"],
+                [{"session_id": session, "turn_id": None, "prompt_not_started": True}],
+            )
             self.assertIsNone(confirmed_pending_launch(fixture.journal, job))
             result = fixture.engine.step(fixture.root)
             self.assertFalse(any(c.args[0] == "POST" for c in http.call_args_list))
         self.assertEqual(fixture.http.created, before)
         self.assertEqual(result["state"], "blocked")
         self.assertIn("budget", result["reason"])
-        self.assertEqual(fixture.journal.get(job)["pending_intent"], intent)
+        self.assertIsNone(fixture.journal.get(job)["pending_intent"])
+        self.assertTrue(any(e["kind"] == "worker_drained" for e in fixture.journal.events(job)))

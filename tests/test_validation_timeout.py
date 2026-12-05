@@ -76,9 +76,16 @@ class ValidationTimeoutTests(unittest.TestCase):
         def timeout(packet, observed):
             if packet["stage"] != "validating":
                 return
-            receipt = json.loads(observed["events"][4]["output"].split("=", 1)[1])
+            receipts = [
+                e
+                for e in observed["events"]
+                if isinstance(e.get("output"), str)
+                and e["output"].startswith("COLLEGIUM_CHECKOUT=")
+            ]
+            self.assertEqual(len(receipts), 1)
+            receipt = json.loads(receipts[0]["output"].split("=", 1)[1])
             receipt["results"][0].update(exit_code=124, timed_out=True)
-            observed["events"][4]["output"] = "COLLEGIUM_CHECKOUT=" + json.dumps(receipt)
+            receipts[0]["output"] = "COLLEGIUM_CHECKOUT=" + json.dumps(receipt)
             answer = json.loads(observed["turn"]["answer"])
             answer.update(verdict="fail", blocking_findings=["Command timed out"])
             observed["turn"]["answer"] = json.dumps(answer)

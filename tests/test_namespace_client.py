@@ -500,25 +500,15 @@ class NamespaceClientTests(unittest.TestCase):
                     "UPDATE events SET data=? WHERE sequence=?",
                     (json.dumps({**queue["data"], "item_id": "itm_unrelated"}), queue["sequence"]),
                 )
-                checked, context_acks = aggregate_recovery._read_helper_tails(
-                    self.engine.config,
-                    wrong_queue,
-                    self.gateway,
-                    self.registry,
-                    sequence,
-                    self.store.key,
-                    self.engine.artifacts,
-                )
-                with self.assertRaisesRegex(PolicyError, "local state differs"):
-                    aggregate_recovery._memory_matches(
+                with self.assertRaisesRegex(PolicyError, "one existing native assignment"):
+                    aggregate_recovery._read_helper_tails(
+                        self.engine.config,
                         wrong_queue,
-                        data,
-                        actual,
-                        checkpoint,
-                        value,
-                        [],
-                        read_helpers=checked,
-                        contexts=context_acks,
+                        self.gateway,
+                        self.registry,
+                        sequence,
+                        self.store.key,
+                        self.engine.artifacts,
                     )
             finally:
                 wrong_queue.close()
