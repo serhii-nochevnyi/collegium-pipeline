@@ -1,5 +1,3 @@
-"""Controller-owned, attempt-scoped read-only MCP evidence; never accepts caller snapshots."""
-
 import json
 import re
 import time

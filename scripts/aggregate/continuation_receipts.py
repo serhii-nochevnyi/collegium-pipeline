@@ -25,7 +25,8 @@ def claim(client, root, job, intent):
     if (
         bound["root"] != root
         or bound["config_digest"] != journal.get(root)["config_digest"]
-        or bound["binding_digest"] != digest(client.binding)
+        or bound["binding_digest"]
+        != digest(bindings.binding_for_request(client, root, bound["request_digest"]))
         or bound["operation_digest"] != digest(operation)
     ):
         raise Denied("continuation_receipt_consumption_differ")
@@ -114,6 +115,7 @@ def verify(journal, job, request, http):
             ).fetchone()[0]
         ),
     )
+    bindings.reader_history(reader, http)
     source = continuations.validate(reader, root, job, request)
     dispatched = continuations._one(journal, job, "dispatch_request")["data"]
     intended = continuations._one(journal, job, "dispatch_intent")["data"]
@@ -156,7 +158,6 @@ def verify(journal, job, request, http):
         any(session.get(k) != v for k, v in identity.items())
         or turn.get("id") != saved["turn_id"]
         or turn.get("session_id") != source["session_id"]
-        or turn.get("agent_id") != binding["agent_id"]
         or not isinstance(turn.get("trace_id"), str)
         or not re.fullmatch(r"[a-f0-9]{32}", turn["trace_id"])
     ):

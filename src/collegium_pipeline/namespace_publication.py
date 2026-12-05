@@ -1,5 +1,3 @@
-"""Explicit child publication authority; immutable witnesses precede checkpoints."""
-
 import hmac
 import json
 import time

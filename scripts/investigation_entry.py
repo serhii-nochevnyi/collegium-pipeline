@@ -2,6 +2,7 @@
 
 import json
 import runpy
+import sys
 from pathlib import Path
 
 
@@ -14,4 +15,8 @@ def main():
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    try:
+        raise SystemExit(main())
+    except (RuntimeError, ValueError, OSError) as exc:
+        print(json.dumps({"outcome": "refused", "type": type(exc).__name__}), file=sys.stderr)
+        raise SystemExit(75 if type(exc).__name__ == "RuntimeSourceUnavailable" else 2) from None

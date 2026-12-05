@@ -34,6 +34,9 @@ def main(root=None, environ=None, http=None, event_path="/job/event.json"):
         raise ValueError("Authority event requires an object data envelope")
     event = envelope["data"]
     directory = Path(environ["ARANARIUM_STATE_DIR"])
+    if event == {"action": "aggregate", "operation": "upgrade"}:
+        plan = json.loads((root / "upgrade.json").read_text())
+        return actor.upgrade_exchange(directory, config, writer, event, http, key, plan)
     return actor.exchange(
         directory,
         config,

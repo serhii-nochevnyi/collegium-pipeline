@@ -1,9 +1,4 @@
-"""Local accounting core; native custody/authentication/enforcement are not deployed.
-
-The native adapter must derive canonical scopes, authenticate job/action and
-settlement evidence, then publish prepared state by CAS before any external
-submission. Required native quality/writer gates remain independent obligations.
-"""
+"""Local accounting core; native custody/authentication/enforcement are not deployed."""
 
 import hashlib
 import json
@@ -242,7 +237,6 @@ class Ledger:
                 "INSERT INTO authority_roots VALUES(?,?,0)", (root, encoded(request).decode())
             )
             slot = 0
-            # Reserve identity AND terminal-result storage before any paid job.
             for stage, name in enumerate(STAGES):
                 for _ in range(self._policy["job_slots"][name]):
                     self.db.execute(
@@ -349,14 +343,18 @@ class Ledger:
                 raise Denied("terminal_effect_changed")
             self.db.execute("UPDATE authority_effects SET status=? WHERE action=?", (state, action))
 
-    def settle_job_absent(self, job):
+    def settle_job_absent(self, job, *, root=None, prepared_only=False):
         """Only the adapter's verified positive no-paid-effect evidence may call this."""
+        if type(prepared_only) is not bool or prepared_only and not root_id(root):
+            raise Denied("invalid_prepared_retirement")
         with self.transaction():
             row = self.db.execute(
-                "SELECT status FROM authority_jobs WHERE job=? AND status<>0", (job,)
+                "SELECT status,root FROM authority_jobs WHERE job=? AND status<>0", (job,)
             ).fetchone()
             if not row:
                 raise Denied("unregistered_paid_job")
+            if prepared_only and (row[1] != root or row[0] not in {1, 4}):
+                raise Denied("prepared_job_not_unsubmitted")
             if row[0] == 3:
                 raise Denied("terminal_job_changed")
             if row[0] == 4:

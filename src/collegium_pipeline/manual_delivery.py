@@ -1,5 +1,3 @@
-"""Bounded delivery inside one person-started installed automation run."""
-
 import json
 import time
 
@@ -8,7 +6,9 @@ from .domain import PolicyError
 TERMINAL = {"ready_for_acceptance", "blocked", "failed", "cancelled", "drained"}
 
 
-def drive(driver, journal, root, *, control=None, pause=time.sleep, clock=time.monotonic):
+def drive(
+    driver, journal, root, *, control=None, pause=time.sleep, clock=time.monotonic, profiles=None
+):
     # The platform limit leaves additional time for checkpoint/cleanup. Delivery
     # itself enforces the admitted deadline, budgets and worker ownership.
     until = clock() + driver.config.get("max_delivery_seconds", 3600) + 120
@@ -84,9 +84,11 @@ def drive(driver, journal, root, *, control=None, pause=time.sleep, clock=time.m
                 driver.artifacts.directory,
                 root,
                 "cancel" if mode == "cancel" or local and local["mode"] == "cancel" else "drain",
+                profiles=profiles,
             )
             current = status(journal, root, driver.config)
-            if current["state"] in TERMINAL and accounted():
+            resources_ready = accounted()
+            if current["state"] in TERMINAL and resources_ready:
                 if publish_final():
                     return status(journal, root, driver.config)
             else:

@@ -463,6 +463,130 @@ class AggregateTargetGitTests(unittest.TestCase):
         ):
             f.scenario(bootstrap=True, write_slots=7, write_capacity=16, final_publication=True)
         root, engine, journal = f.case.root, f.engine, f.case.journal
+
+        def check_read_tail(read):
+            from collegium_pipeline.aggregate_recovery import _read_helper_tails
+
+            sequence = journal.connection.execute("SELECT MAX(sequence) FROM events").fetchone()[0]
+            self.assertIsNotNone(read())
+            before = tuple(journal.connection.iterdump())
+            effects, jobs = copy.deepcopy(engine.http.effects), len(engine.http.rows)
+            for _ in range(2):
+                helpers, contexts = _read_helper_tails(
+                    engine.config,
+                    journal,
+                    engine.http,
+                    f.case.f.registry,
+                    sequence,
+                    engine.control_key,
+                    engine.artifacts,
+                )
+                self.assertEqual(len(helpers), 1)
+                self.assertEqual(contexts, {})
+            self.assertEqual(tuple(journal.connection.iterdump()), before)
+            self.assertEqual(engine.http.effects, effects)
+            self.assertEqual(len(engine.http.rows), jobs)
+
+        def check_completed_target(operation, cached):
+            from collegium_pipeline.aggregate_recovery import _completed_broker_observations
+            from collegium_pipeline.store import Journal
+
+            before = tuple(journal.connection.iterdump())
+            effects, jobs = copy.deepcopy(engine.http.effects), len(engine.http.rows)
+            observed = _completed_broker_observations(
+                engine.config,
+                journal,
+                engine.http,
+                f.case.f.registry,
+                engine.control_key,
+                engine.artifacts,
+            )
+            self.assertTrue(any(v["key"] == operation["key"] for v in observed))
+            isolated = Journal(":memory:")
+            self.addCleanup(isolated.close)
+            journal.connection.backup(isolated.connection)
+            done = next(
+                e
+                for e in journal.events(root)
+                if e["kind"] == "broker_done" and e["data"]["key"] == operation["key"]
+            )
+            # A restored queue-only checkpoint can authenticate its finished helper
+            # and record broker_done without manufacturing broker_rpc_started.
+            from collegium_pipeline.aggregate_recovery_reads import completed_target, target_actions
+            from collegium_pipeline.domain import digest
+
+            actions = target_actions(
+                engine.config, isolated, engine.http, operation, engine.control_key
+            )
+            requests = {digest(r) for r in actions.write_requests()}
+            saved = {}
+            for event in isolated.events(root):
+                data = event["data"]
+                if (
+                    event["kind"] == "broker_rpc_started"
+                    and data.get("mutation") is True
+                    and data.get("key") in requests
+                ):
+                    row = engine.http.rows[data["remote_run"]]
+                    saved[data["remote_run"]] = copy.deepcopy(row)
+                    item = "itm_target_" + str(event["sequence"])
+                    row["item_id"] = row["item"]["id"] = item
+                    isolated.connection.execute(
+                        "UPDATE events SET kind='broker_rpc_queued',data=? WHERE sequence=?",
+                        (
+                            json.dumps(
+                                {"key": data["key"], "item_id": item, "causal_receipt": True}
+                            ),
+                            event["sequence"],
+                        ),
+                    )
+            self.assertTrue(saved)
+            request_http = engine.http.request
+
+            def queued_http(method, path, payload=None, **kwargs):
+                if method == "GET" and path == actions.transport.path + "/runs?limit=100":
+                    return {"runs": [engine.http.rows[rid] for rid in saved]}, {}
+                return request_http(method, path, payload, **kwargs)
+
+            engine.http.request = queued_http
+            queued_before = tuple(isolated.connection.iterdump())
+            try:
+                for _ in range(2):
+                    proof = completed_target(
+                        engine.config, isolated, engine.http, operation, done, engine.control_key
+                    )
+                    self.assertEqual(proof["result"], cached)
+                self.assertEqual(tuple(isolated.connection.iterdump()), queued_before)
+            finally:
+                engine.http.request = request_http
+                engine.http.rows.update(saved)
+            # Keep the independent cached-result corruption check on its original
+            # direct-run journal shape.
+            isolated.close()
+            isolated = Journal(":memory:")
+            self.addCleanup(isolated.close)
+            journal.connection.backup(isolated.connection)
+            changed = copy.deepcopy(done["data"])
+            if operation["operation"] == "epic_target_revision":
+                changed["result"]["target_current"] = not cached["target_current"]
+            else:
+                changed["result"]["unproven_readback"] = True
+            isolated.connection.execute(
+                "UPDATE events SET data=? WHERE sequence=?", (json.dumps(changed), done["sequence"])
+            )
+            with self.assertRaisesRegex(PolicyError, "completed target|Probe close receipt"):
+                _completed_broker_observations(
+                    engine.config,
+                    isolated,
+                    engine.http,
+                    f.case.f.registry,
+                    engine.control_key,
+                    engine.artifacts,
+                )
+            self.assertEqual(tuple(journal.connection.iterdump()), before)
+            self.assertEqual(engine.http.effects, effects)
+            self.assertEqual(len(engine.http.rows), jobs)
+
         for aid, original_helper in f.case.f.gateway.helpers.items():
             original_helper["row"].update(id=aid, running_run_id=None)
         f.settle(root)
@@ -575,6 +699,11 @@ class AggregateTargetGitTests(unittest.TestCase):
             engine.config, journal, engine.http, interrupted[0], control_key=engine.control_key
         )
         self.assertEqual(result["sha"], head)
+        check_read_tail(
+            target_repo_client.Actions(
+                engine.config, journal, engine.http, root, engine.control_key
+            ).observe
+        )
         self.assertEqual(len(engine.http.effects), effects)
         self.assertEqual(
             sum(e["kind"] == "aggregate_permit_consumed" for e in journal.events(root)), consumed
@@ -585,6 +714,7 @@ class AggregateTargetGitTests(unittest.TestCase):
         self.assertEqual(repeated["sha"], head)
         self.assertEqual(len(engine.http.effects), effects)
         f.settle(root)
+        check_completed_target(action.descriptor(), repeated)
 
         from collegium_pipeline import target_probe_client, target_repo_registry, target_state
 
@@ -635,6 +765,11 @@ class AggregateTargetGitTests(unittest.TestCase):
             control_key=engine.control_key,
         )
         self.assertEqual(closed["state"], "closed")
+        check_read_tail(
+            target_probe_client.action_for(
+                engine.config, journal, engine.http, root, engine.control_key
+            ).observe
+        )
         self.assertEqual(len(engine.http.effects), effects)
         self.assertEqual(
             sum(e["kind"] == "aggregate_permit_consumed" for e in journal.events(root)), consumed
@@ -642,6 +777,7 @@ class AggregateTargetGitTests(unittest.TestCase):
         journal.aggregate_native_controller = f.context
         f.finish(lambda: f.integration.probe(engine, close=True))
         f.settle(root)
+        check_completed_target(probe_interrupted[0], closed)
         self.assertEqual(engine.load(root)["state"], "ready_for_acceptance")
         self.assertEqual(engine.load(root)["ci_probe"]["state"], "closed")
         self.assertEqual(f.prs[final_number]["state"], "open")

@@ -1,5 +1,3 @@
-"""Durable manual single-ticket intake/control; start drives the installed delivery loop."""
-
 import json
 
 from .config import config_digest
@@ -57,6 +55,21 @@ def resource_status(journal, root):
         not resources or resources[-1].get("through_sequence") != frontier
     ):
         return {"state": "held", "reason": "accounting_frontier_changed", "root_closed": False}
+    from .shutdown import requested
+
+    if (
+        registered
+        and requested(journal, root)
+        and (
+            not resources
+            or (
+                resources[-1]["state"] == "ready"
+                and not resources[-1].get("root_closed")
+                and not resources[-1].get("unreserved")
+            )
+        )
+    ):
+        return {"state": "held", "reason": "shutdown_requires_root_close", "root_closed": False}
     return resources[-1] if resources else None
 
 
@@ -75,14 +88,18 @@ def record_resource_status(journal, root, result):
     state = {
         "state": result["state"],
         "reason": result.get("reason"),
-        "root_closed": False,
+        "root_closed": result.get("root_closed") is True,
+        **({"unreserved": True} if result.get("unreserved") is True else {}),
         "through_sequence": resource_frontier(journal, root),
     }
     prior = [e["data"] for e in journal.events(root) if e["kind"] == "resource_settlement"]
     if not prior or prior[-1] != state:
         journal.record(root, "resource_settlement", state)
         journal.checkpoint({"kind": "tick", "run_id": root})
-        print("COLLEGIUM_RESOURCE_PROGRESS=" + json.dumps({"run_id": root, **state}), flush=True)
+        if not getattr(journal, "readonly_projection", False):
+            print(
+                "COLLEGIUM_RESOURCE_PROGRESS=" + json.dumps({"run_id": root, **state}), flush=True
+            )
 
 
 def status(journal, root, config):
@@ -236,7 +253,9 @@ def dispatch(
                 event, state, environ, http, recoverable=recoverable
             )
         except ExternalRecoveryRequired:
-            hooks["reconcile_controller"](execution, state, http, key, profiles=profiles)
+            hooks["reconcile_controller"](
+                execution, state, http, key, profiles=profiles, current_identity=identity
+            )
             fence, receipt = hooks["cloud_fence"](
                 event, state, environ, http, recoverable=recoverable
             )
@@ -247,7 +266,10 @@ def dispatch(
                 journal.before_effect = WriteAhead(
                     execution, journal, state / "artifacts", store, identity, profiles=profiles
                 ).save
-                if operation == "projection-apply" and "aggregate_admission" in execution:
+                if (
+                    operation in {"projection-apply", "cancel", "drain"}
+                    and "aggregate_admission" in execution
+                ):
                     from scripts.aggregate.controller import prepare_cloud
 
                     prepare_cloud(
@@ -286,7 +308,27 @@ def dispatch(
                         from .decision_handoff import person_run
 
                         person_run(http, identity, event)
-                        shutdown(journal, execution, http, state / "artifacts", root, operation)
+                        from .shutdown import record_request
+
+                        record_request(journal, root, operation, identity, event)
+                        shutdown(
+                            journal,
+                            execution,
+                            http,
+                            state / "artifacts",
+                            root,
+                            operation,
+                            profiles=profiles,
+                        )
+                        if "aggregate_admission" in execution:
+                            from .artifacts import Artifacts
+                            from .delivery_workers import NativeJobs
+
+                            pool = NativeJobs(
+                                execution, journal, http, Artifacts(state / "artifacts")
+                            )
+                            journal.aggregate_native_controller.initialize(pool)
+                            flush_resources(pool, journal, root)
                     if operation in {"pause", "resume"}:
                         journal.record(root, "manual_pause", {"paused": operation == "pause"})
                 if driving or operation == "refresh-base":
@@ -356,6 +398,7 @@ def dispatch(
                             driver,
                             journal,
                             root,
+                            profiles=profiles,
                             control=channel(state_config_path, execution, http, key, identity)
                             if state_config_path
                             else None,
@@ -455,7 +498,13 @@ def dispatch(
                     if operation == "projection-apply":
                         journal.checkpoint({"kind": "tick", "run_id": root})
                 print("COLLEGIUM_TICKET_RESULT=" + json.dumps(result))
-                if result.get("jira_projection", {}).get("status") == "held":
+                if result.get("jira_projection", {}).get("status") == "held" or (
+                    operation in {"cancel", "drain"}
+                    and (
+                        result["state"] in {"cancelling", "draining"}
+                        or (result.get("resources") or {}).get("state") in {"held", "denied"}
+                    )
+                ):
                     return 2
                 if driving and result["state"] in {
                     "blocked",

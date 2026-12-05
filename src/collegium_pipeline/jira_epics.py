@@ -1,5 +1,3 @@
-"""Read-only paginated Jira epic intake through Collegium's pinned MCP stub."""
-
 import json
 import re
 from dataclasses import asdict
@@ -10,8 +8,6 @@ from .epics import graph_checked
 
 
 class JiraIntakeError(PolicyError):
-    """Expected source-data gap, safe to show without exporting requirements."""
-
     def __init__(self, code, key, child_count=None):
         super().__init__(code)
         self.details = {"code": code, "issue_key": key, "child_count": child_count}
@@ -238,5 +234,4 @@ def read_graph(key, config, connection=None, *, with_intake=False):
 
 
 def read_graph_binding(key, config, connection=None):
-    """Fetch graph plus the same response's canonical key and immutable epic ID."""
     return read_graph(key, config, connection, with_intake=True)

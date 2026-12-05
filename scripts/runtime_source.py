@@ -104,7 +104,7 @@ def get_json(path, key):
         return value
 
 
-def fetch(spec, key, *, get=None):
+def checked_spec(spec):
     if (
         not isinstance(spec, dict)
         or set(spec)
@@ -120,6 +120,44 @@ def fetch(spec, key, *, get=None):
         or spec["name"] != generation_name(spec["archive_sha256"])
     ):
         raise ValueError("Runtime carrier specification differs")
+
+
+def fetch_parts(spec, key, get):
+    if (
+        set(spec) != {"schema_version", "server", "project_id", "archive_sha256", "parts"}
+        or spec["schema_version"] != "runtime-source/v2"
+        or spec["server"] != DEV
+        or not isinstance(spec["project_id"], str)
+        or not re.fullmatch(r"prj_[a-f0-9]{32}", spec["project_id"])
+        or not isinstance(spec["archive_sha256"], str)
+        or not re.fullmatch(r"[a-f0-9]{64}", spec["archive_sha256"])
+        or not isinstance(spec["parts"], list)
+        or not 2 <= len(spec["parts"]) <= 8
+    ):
+        raise ValueError("Runtime parts specification differs")
+    for part in spec["parts"]:
+        checked_spec(part)
+        if any(part[k] != spec[k] for k in ("server", "project_id")):
+            raise ValueError("Runtime parts leave their parent scope")
+    spec = json.loads(json.dumps(spec))
+    chunks, total = [], 0
+    for part in spec["parts"]:
+        chunk = fetch(part, key, get=get)
+        total += len(chunk)
+        if total > 2_000_000:
+            raise ValueError("Runtime parts exceed the existing encoded bound")
+        chunks.append(chunk)
+    encoded = b"".join(chunks)
+    raw = base64.b85decode(encoded)
+    if base64.b85encode(raw) != encoded or sha(raw) != spec["archive_sha256"]:
+        raise ValueError("Runtime parts archive digest differs")
+    return encoded
+
+
+def fetch(spec, key, *, get=None):
+    if isinstance(spec, dict) and spec.get("schema_version") == "runtime-source/v2":
+        return fetch_parts(spec, key, get)
+    checked_spec(spec)
     spec = json.loads(json.dumps(spec))
     get = (lambda path: get_json(path, key)) if get is None else get
     listing = get("/api/automations?project_id=" + spec["project_id"])
@@ -141,7 +179,9 @@ def fetch(spec, key, *, get=None):
         raise ValueError("Runtime carrier is missing or ambiguous")
     path = "/api/automations/" + selected[0]["id"]
     row = get(path)
-    target = row.get("target") or {}
+    if not isinstance(row, dict) or not isinstance(row.get("target"), dict):
+        raise ValueError("Runtime carrier scope differs")
+    target = row["target"]
     if (
         row.get("id") != selected[0]["id"]
         or row.get("project_id") != spec["project_id"]
@@ -153,7 +193,9 @@ def fetch(spec, key, *, get=None):
     ):
         raise ValueError("Runtime carrier scope or paused state differs")
     code = get(path + "/code")
-    current = code.get("current") or {}
+    if not isinstance(code, dict) or not isinstance(code.get("current"), dict):
+        raise ValueError("Runtime carrier code differs")
+    current = code["current"]
     files = current.get("files")
     if (
         type(current.get("version")) is not int

@@ -65,7 +65,9 @@ class Writer:
             if jira_http.settle_refused(context, operation):
                 retired(export, operation)
             raise AdmissionHeld("jira_original_response_requires_reconciliation")
-        return operation, jira_receipts.verify(context.config, export, operation)
+        return operation, jira_receipts.verify(
+            context.config, export, operation, http=context.flow.access
+        )
 
     def done(self, export, operation, result):
         journal, root = export.engine.journal, export.root
@@ -162,8 +164,6 @@ def run(export, context, *, sdk=None):
     export.record["metered_policy"] = policy
     export.guard = Writer(context, sdk=sdk)
     export.save()
-    # Settle an original positive refusal before traversing earlier successful
-    # issues/links, whose present readback is irrelevant to that no-write proof.
     history = context.client.journal.events(export.root)
     refused = {
         e["data"].get("identity") for e in history if e["kind"] == "jira_http_prepost_refused"
@@ -212,9 +212,8 @@ def reconcile(config, journal, operation, *, connection=None, http=None):
     policy = record.get("metered_policy")
     if not isinstance(policy, dict) or digest(policy) != operation["payload"]["policy_digest"]:
         raise Denied("jira_recovery_policy_differ")
-    # Check receipt before opening MCP; a visible marker cannot replace causality.
     export = Export(view, root, policy, None)
-    created = jira_receipts.verify(config, export, operation)
+    created = jira_receipts.verify(config, export, operation, http=http)
     if connection is None:
         from lap_mcp import connection as native_connection
 

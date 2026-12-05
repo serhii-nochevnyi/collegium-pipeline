@@ -5,6 +5,7 @@ import json
 import tempfile
 import unittest
 from contextlib import contextmanager
+from dataclasses import asdict
 from pathlib import Path
 from unittest.mock import patch
 
@@ -15,7 +16,8 @@ from test_native_broker import PlatformFixture
 
 from collegium_pipeline.broker import PRBroker
 from collegium_pipeline.config import config_digest
-from collegium_pipeline.domain import AdmissionHeld, PolicyError, Task
+from collegium_pipeline.domain import AdmissionHeld, PolicyError, Task, digest
+from collegium_pipeline.epics import Epics
 from collegium_pipeline.native_broker import (
     MARKER,
     NativeGithubApp,
@@ -29,6 +31,17 @@ from scripts.aggregate import broker_http, client_hold, controller, origin, stat
 
 
 class AggregateBrokerWriteTests(unittest.TestCase):
+    def test_nested_github_receipt_fields_reject_nonobjects_with_typed_denial(self):
+        from scripts.aggregate.broker_observation import github_result
+        from scripts.aggregate.ledger import Denied
+
+        for kind, field in (("branch", "object"), ("commit", "commit")):
+            operation = {"operation": kind, "payload": {"ref": "refs/heads/test", "sha": "a" * 40}}
+            for value in ("malformed", ["malformed"]):
+                with self.subTest(operation=kind, nested_type=type(value).__name__):
+                    with self.assertRaisesRegex(Denied, "broker_observation_.*_result"):
+                        github_result(operation, {"ref": "refs/heads/test", field: value})
+
     fixture = base.AggregateAdmissionTests.fixture
     permit = base.AggregateAdmissionTests.permit
     setup_flow = base.AggregateAdmissionTests.setup_flow
@@ -42,6 +55,11 @@ class AggregateBrokerWriteTests(unittest.TestCase):
         mcp=False,
         task=None,
         pr_draft=False,
+        workers=None,
+        epic=False,
+        reuse_worker_sessions=False,
+        source_files=None,
+        source_version=1,
     ):
         project = "prj_" + "e" * 32
         with patch.object(
@@ -81,6 +99,15 @@ class AggregateBrokerWriteTests(unittest.TestCase):
             },
             "native_broker": {"automation_id": "aut_" + "9" * 32},
         }
+        if epic:
+            config["epic"] = {"integration_token_reserve": 100}
+            config["aggregate_admission"]["budgets"]["epic"] = copy.deepcopy(
+                config["aggregate_admission"]["budgets"]["delivery"]
+            )
+        if workers is not None:
+            config["workers"] = copy.deepcopy(workers)
+        if reuse_worker_sessions:
+            config["reuse_worker_sessions"] = True
         if pr_modes:
             config["repair_pr_mode"] = "draft"
         if pr_draft:
@@ -93,10 +120,31 @@ class AggregateBrokerWriteTests(unittest.TestCase):
         native.row["target"]["repositories"][0]["url"] = "https://github.com/org/repo"
         native.code["current"]["version"] = 1
         config["native_broker"]["approved_digest"] = binding_digest(native.row, native.code)
-        root = journal.admit(
-            task or Task("text", "broker-fixture", "org/repo", "Broker", "Publish"),
-            config_digest(config),
-        )
+        if epic:
+            engine = Epics(config, journal, None, f.http, f.source_folder / "state/artifacts")
+            graph = {
+                "schema_version": "epic/v1",
+                "version": 1,
+                "strategy": "direct_to_base",
+                "epic": asdict(Task("text", "broker-fixture", "org/repo", "Broker", "Publish")),
+                "tickets": [
+                    {
+                        "key": "A",
+                        "task": asdict(
+                            Task("text", "broker-fixture-A", "org/repo", "Child", "Service child")
+                        ),
+                        "depends_on": [],
+                        "paths": ["tests/"],
+                        "resources": None,
+                    }
+                ],
+            }
+            root = engine.admit(graph)["run_id"]
+        else:
+            root = journal.admit(
+                task or Task("text", "broker-fixture", "org/repo", "Broker", "Publish"),
+                config_digest(config),
+            )
         # Use the normal frozen-profile resolver, without rewriting either root.
         journal.before_effect = WriteAhead(
             config,
@@ -117,7 +165,10 @@ class AggregateBrokerWriteTests(unittest.TestCase):
                 (old,),
             ).fetchone()[0]
         )
-        flow.register_root(root, {**original["reservation"], "root": root}, original["maxima"])
+        reservation = {**original["reservation"], "root": root}
+        if epic:
+            reservation["domains"] = [*reservation["domains"], "epic:" + root]
+        flow.register_root(root, reservation, original["maxima"])
         before = f.http.request.side_effect
         helper = "/api/automations/" + config["native_broker"]["automation_id"]
         writer = flow.client.writer
@@ -137,12 +188,17 @@ class AggregateBrokerWriteTests(unittest.TestCase):
                     "tools": ["getJiraIssue", "searchJiraIssuesUsingJql", "executeWrite"],
                 }
             ]
-        source_code = {"current": {"version": 1, "files": {"source.py": "service source"}}}
+        source_code = {
+            "current": {
+                "version": source_version,
+                "files": source_files or {"source.py": "service source"},
+            }
+        }
         source_run = {
             "id": writer["run_id"],
             "automation_id": writer["automation_id"],
             "status": "running",
-            "code_ref": "v1",
+            "code_ref": "v" + str(source_version),
             "attempts": [{"id": writer["attempt_id"], "n": 1, "status": "running"}],
         }
 
@@ -151,6 +207,7 @@ class AggregateBrokerWriteTests(unittest.TestCase):
                 return (
                     source_code
                     if path.endswith("/code")
+                    or path.endswith("/code?version=" + str(source_version))
                     else source_run
                     if "/runs/" in path
                     else source_row
@@ -371,7 +428,11 @@ class AggregateBrokerWriteTests(unittest.TestCase):
                             "deletions": [],
                         },
                     }
-                    expected = {"head": "b" * 40, "parent": "a" * 40}
+                    expected = {
+                        "head": "b" * 40,
+                        "parent": "a" * 40,
+                        "changes_digest": digest({"tests/service.py": "value = 1\n"}),
+                    }
                 elif operation == "pr":
                     payload = {
                         "head": "collegium/" + root,
@@ -466,6 +527,52 @@ class AggregateBrokerWriteTests(unittest.TestCase):
             self.action(broker, root, native)
         self.assertEqual(native.mutations, 1)
         self.assertFalse(any(e["kind"] == "broker_done" for e in journal.events(root)))
+
+    def test_cached_commit_requires_the_original_changes_digest(self):
+        from scripts.aggregate.ledger import Denied
+
+        _, journal, root, _, _, native, broker, _ = self.setup_broker()
+        changes = {"tests/service.py": "value = 1\n", "tests/removed.py": None}
+        payload = {
+            "branch": {"repositoryNameWithOwner": "org/repo", "branchName": "collegium/" + root},
+            "expectedHeadOid": "a" * 40,
+            "message": {"headline": "Service", "body": "service-marker"},
+            "fileChanges": {
+                "additions": [{"path": "tests/service.py", "contents": "dmFsdWUgPSAxCg=="}],
+                "deletions": [{"path": "tests/removed.py"}],
+            },
+        }
+        result = {"head": "b" * 40, "parent": "a" * 40, "changes_digest": digest(changes)}
+
+        def action():
+            return broker.action(
+                root, "commit:0", "commit", payload, lambda: result if native.visible else None
+            )
+
+        for _ in range(16):
+            try:
+                self.assertEqual(action(), result)
+                break
+            except AdmissionHeld:
+                continue
+        else:
+            self.fail("Original commit stayed held")
+        done = next(e for e in journal.events(root) if e["kind"] == "broker_done")
+        for changed in (
+            {"head": result["head"], "parent": result["parent"]},
+            {**result, "changes_digest": "f" * 64},
+        ):
+            with self.subTest(result=changed):
+                journal.connection.execute(
+                    "UPDATE events SET data=? WHERE sequence=?",
+                    (
+                        json.dumps({**done["data"], "result": changed}),
+                        done["sequence"],
+                    ),
+                )
+                with self.assertRaisesRegex(Denied, "broker_observation_provider_result_differ"):
+                    action()
+        self.assertEqual(native.mutations, 1)
 
     def test_valid_helper_commit_cannot_adopt_an_alternate_provider_commit(self):
         from scripts.aggregate.ledger import Denied

@@ -1,5 +1,3 @@
-"""Durable shared ticket capacity under the existing single fenced dispatcher."""
-
 import json
 
 from .domain import PolicyError
@@ -179,7 +177,6 @@ class Capacity:
         )
 
     def snapshot(self):
-        """Bounded ownership diagnostics without task text, files or credentials."""
         claims = []
         for row in self.db.execute(
             "SELECT run_id,state,document FROM ticket_claims "
@@ -202,7 +199,6 @@ class Capacity:
         }
 
     def park(self, root, epic):
-        """Keep exact ownership while an authenticated stopped graph yields compute."""
         with self.journal.transaction():
             row = self.get(root)
             if not row or row["epic"] != epic:
@@ -225,7 +221,6 @@ class Capacity:
             return True
 
     def revalidate(self, root, epic):
-        """Keep the same claim/queue identity while a refreshed PR gets fresh quality."""
         with self.journal.transaction():
             row = self.get(root)
             if not row or row["epic"] != epic or row["state"] != "awaiting_merge":

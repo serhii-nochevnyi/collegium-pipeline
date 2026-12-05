@@ -103,6 +103,9 @@ class FinalPublicationTests(unittest.TestCase):
             e["kind"] == "aggregate_permit_consumed" for e in self.case.journal.events(root)
         )
         self.case.journal.aggregate_native_controller = None
+        read_sequence = self.case.journal.connection.execute(
+            "SELECT MAX(sequence) FROM events"
+        ).fetchone()[0]
         recovered = reconcile_publication(
             self.engine.config,
             self.case.journal,
@@ -112,6 +115,21 @@ class FinalPublicationTests(unittest.TestCase):
             control_key=self.case.f.store.key,
             artifacts=self.engine.artifacts,
         )
+        from collegium_pipeline.aggregate_recovery import _read_helper_tails
+
+        after_reads = tuple(self.case.journal.connection.iterdump())
+        reads, contexts = _read_helper_tails(
+            self.engine.config,
+            self.case.journal,
+            self.case.f.gateway,
+            self.case.f.registry,
+            read_sequence,
+            self.case.f.store.key,
+            self.engine.artifacts,
+        )
+        self.assertTrue(reads)
+        self.assertEqual(contexts, {})
+        self.assertEqual(tuple(self.case.journal.connection.iterdump()), after_reads)
         self.assertEqual(len(self.case.f.gateway.effects), effects)
         self.assertEqual(
             sum(e["kind"] == "aggregate_permit_consumed" for e in self.case.journal.events(root)),
@@ -143,3 +161,46 @@ class FinalPublicationTests(unittest.TestCase):
         self.assertEqual(
             self.git.git("ls-remote", "origin", "refs/heads/main").split()[0], self.git.seed
         )
+
+        # These fixture quality verdicts exercise publication plumbing only;
+        # this assertion proves helper/receipt custody, not native quality acceptance.
+        from collegium_pipeline.aggregate_recovery import _completed_broker_observations
+
+        self.case.journal.aggregate_native_controller = None
+        original_journal = tuple(self.case.journal.connection.iterdump())
+        observed = _completed_broker_observations(
+            self.engine.config,
+            self.case.journal,
+            self.case.f.gateway,
+            self.case.f.registry,
+            self.case.f.store.key,
+            self.engine.artifacts,
+        )
+        final = [item for item in observed if item["root"] == root and item["key"] == "pr"]
+        self.assertEqual(len(final), 1)
+        self.assertEqual(final[0]["evidence"]["kind"], "original_native_broker")
+        self.assertEqual(final[0]["evidence"]["result"]["number"], recovered["number"])
+        starts = [
+            event["data"]
+            for event in self.case.journal.events(root)
+            if event["kind"] == "broker_rpc_started"
+            and event["data"].get("mutation") is True
+            and event["data"].get("key") == final[0]["evidence"]["request_digest"]
+            and event["data"].get("remote_run") == final[0]["evidence"]["run_id"]
+        ]
+        self.assertEqual(len(starts), 1)
+        self.assertIs(starts[0]["causal_receipt"], True)
+        self.assertEqual(
+            _completed_broker_observations(
+                self.engine.config,
+                self.case.journal,
+                self.case.f.gateway,
+                self.case.f.registry,
+                self.case.f.store.key,
+                self.engine.artifacts,
+            ),
+            observed,
+        )
+        self.assertEqual(tuple(self.case.journal.connection.iterdump()), original_journal)
+        self.assertEqual(len(self.case.f.gateway.effects), effects)
+        self.assertEqual(len(self.prs), 3)

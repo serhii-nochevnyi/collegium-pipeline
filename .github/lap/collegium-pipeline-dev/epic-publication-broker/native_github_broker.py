@@ -109,6 +109,20 @@ def check_scope(scope, request):
             raise ValueError("Commit repository changed")
         branch_name(branch.get("branchName"))
         commit_sha(payload.get("expectedHeadOid"))
+    elif method == "PR_MODE" and suffix == "/pull-mode":
+        if scope.get("pr_mode_changes") is not True or not isinstance(payload, dict):
+            raise ValueError("PR mode changes are not in the pinned scope")
+        if (
+            set(payload) != {"pullRequestId", "number", "branchName", "expectedHeadOid", "draft"}
+            or type(payload["number"]) is not int
+            or payload["number"] <= 0
+            or not isinstance(payload["pullRequestId"], str)
+            or not re.fullmatch(r"[A-Za-z0-9_=-]{1,256}", payload["pullRequestId"])
+            or type(payload["draft"]) is not bool
+        ):
+            raise ValueError("PR mode identity is invalid")
+        branch_name(payload["branchName"])
+        commit_sha(payload["expectedHeadOid"])
     else:
         raise ValueError("Only scoped reads, branch/PR creation and leased commits are permitted")
 
@@ -225,7 +239,69 @@ def decode_changes(scope, payload):
     return changes
 
 
-def publish_commit(scope, payload):
+class RefPublicationUnresolved(RuntimeError):
+    """The object may exist while the provider ref has not confirmed publication."""
+
+
+class PreEffectRefused(ValueError):
+    """A pinned executor proved rejection before any external write boundary."""
+
+
+def confirm_published_ref(
+    repository, branch, parent, head, expected, git_ref, *, authorize=lambda: None
+):
+    """Confirm one already-leased Git write; never expose a generic ref writer."""
+    if not re.fullmatch(r"collegium(?:-integration)?/[a-f0-9-]{36}", branch):
+        raise ValueError("Publication confirmation requires an owned pipeline ref")
+    if parent is not None:
+        commit_sha(parent)
+    commit_sha(head)
+    prefix = "/repos/" + repository
+    read_path = prefix + "/git/ref/heads/" + branch
+
+    def api_ref():
+        status, value = http_request("GET", read_path)
+        if status != 200 or not isinstance(value, dict):
+            raise RefPublicationUnresolved("Provider ref is missing or unreadable")
+        ref = value.get("object") or {}
+        if value.get("ref") != "refs/heads/" + branch or ref.get("type") != "commit":
+            raise RefPublicationUnresolved("Provider ref identity differs")
+        try:
+            return commit_sha(ref.get("sha"))
+        except ValueError as exc:
+            raise RefPublicationUnresolved("Provider ref has no exact commit") from exc
+
+    if git_ref() != head:
+        raise RefPublicationUnresolved("Git did not confirm the exact leased candidate")
+    status, commit = http_request("GET", prefix + "/git/commits/" + head)
+    if (
+        status != 200
+        or not isinstance(commit, dict)
+        or commit.get("sha") != head
+        or [x.get("sha") for x in commit.get("parents", [])] != expected["parents"]
+        or (commit.get("tree") or {}).get("sha") != expected["tree"]
+        or (commit.get("message") or "").rstrip("\n") != expected["message"].rstrip("\n")
+    ):
+        raise RefPublicationUnresolved("API object differs from the sealed candidate")
+    current = api_ref()
+    if current != head:
+        if current != parent:
+            raise RefPublicationUnresolved("Provider ref has a third head")
+        # Git CAS supplied the initial expected-old condition. This phase only
+        # publishes its exact accepted object; force:false preserves newer history.
+        if git_ref() != head or api_ref() != parent:
+            raise RefPublicationUnresolved("Provider views changed before confirmation")
+        authorize()  # Final native authority check, after network reads, immediately before PATCH.
+        status, _ = http_request(
+            "PATCH", prefix + "/git/refs/heads/" + branch, {"sha": head, "force": False}
+        )
+        if status != 200:
+            raise RefPublicationUnresolved("Provider ref confirmation requires reconciliation")
+    if git_ref() != head or api_ref() != head:
+        raise RefPublicationUnresolved("Git and API publication views remain unresolved")
+
+
+def publish_commit(scope, payload, *, before_effect=lambda: None):
     changes = decode_changes(scope, payload)
     branch = branch_name(payload["branch"]["branchName"])
     parent = commit_sha(payload["expectedHeadOid"])
@@ -289,23 +365,103 @@ def publish_commit(scope, payload):
             raise ValueError("Candidate is not a direct child of the expected head")
         # This lease is the Git protocol's atomic expected-head precondition.
         # The candidate is proven a direct child, so no history rewrite is permitted.
-        git(
-            "push",
-            "--force-with-lease=refs/heads/" + branch + ":" + parent,
-            "origin",
-            head + ":refs/heads/" + branch,
+        expected = {
+            "parents": [parent],
+            "tree": git("rev-parse", head + "^{tree}"),
+            "message": git("show", "-s", "--format=%B", head),
+        }
+        before_effect()
+        try:
+            git(
+                "push",
+                "--force-with-lease=refs/heads/" + branch + ":" + parent,
+                "origin",
+                head + ":refs/heads/" + branch,
+            )
+        except subprocess.CalledProcessError:
+            # Never repeat a push. Confirm only this exact locally-sealed commit.
+            pass
+
+        def observed_git_ref():
+            tokens = git("ls-remote", "--heads", "origin", "refs/heads/" + branch).split()
+            return tokens[0] if len(tokens) == 2 and tokens[1] == "refs/heads/" + branch else None
+
+        def reauthorize_published():
+            try:
+                before_effect()
+            except Exception as exc:
+                # Git has already been attempted. Refusal here is uncertain,
+                # never proof that the original external effect did not start.
+                raise RefPublicationUnresolved(
+                    "Publication authority requires reconciliation"
+                ) from exc
+
+        confirm_published_ref(
+            scope["repository"],
+            branch,
+            parent,
+            head,
+            expected,
+            observed_git_ref,
+            authorize=reauthorize_published,
         )
         return 200, {"commit": {"oid": head}}
 
 
-def execute(scope, request):
+def change_pr_mode(scope, payload, *, before_effect):
+    """Fixed GraphQL operation after repository/run/head ownership readback."""
+    status, pr = http_request(
+        "GET", "/repos/" + scope["repository"] + "/pulls/" + str(payload["number"])
+    )
+    branch = payload["branchName"]
+    if (
+        status != 200
+        or pr.get("number") != payload["number"]
+        or pr.get("node_id") != payload["pullRequestId"]
+        or pr.get("state") != "open"
+        or pr.get("head", {}).get("ref") != branch
+        or pr.get("head", {}).get("sha") != payload["expectedHeadOid"]
+        or pr.get("head", {}).get("repo", {}).get("full_name") != scope["repository"]
+        or pr.get("base", {}).get("ref") != scope["base_branch"]
+        or pr.get("base", {}).get("repo", {}).get("full_name") != scope["repository"]
+        or f"<!-- collegium-run:{branch.split('/')[1]} -->" not in pr.get("body", "")
+    ):
+        raise PreEffectRefused("PR mode target differs from the owned repository/run/head")
+    draft = payload["draft"]
+    name = "convertPullRequestToDraft" if draft else "markPullRequestReadyForReview"
+    input_type = "ConvertPullRequestToDraftInput" if draft else "MarkPullRequestReadyForReviewInput"
+    query = f"mutation($input:{input_type}!){{{name}(input:$input){{pullRequest{{id isDraft}}}}}}"
+    before_effect()
+    status, body = http_request(
+        "POST",
+        "/graphql",
+        {"query": query, "variables": {"input": {"pullRequestId": pr["node_id"]}}},
+    )
+    result = body.get("data", {}).get(name) or {}
+    returned = result.get("pullRequest") or {}
+    if (
+        status != 200
+        or body.get("errors")
+        or returned.get("id") != pr["node_id"]
+        or returned.get("isDraft") is not draft
+    ):
+        # A partial GraphQL result may have changed the PR; never retry it here.
+        return 500, {"code": "broker_pr_mode_unresolved"}
+    return 200, {"pullRequest": {"id": pr["node_id"], "isDraft": draft}}
+
+
+def execute(scope, request, *, before_effect=lambda: None):
     check_scope(scope, request)
     if request["method"] == "GET" and re.fullmatch(
         re.escape("/repos/" + scope["repository"]) + r"/actions/jobs/\d+/logs", request["path"]
     ):
         return job_logs(request["path"])
     if request["method"] == "GIT_COMMIT":
-        return publish_commit(scope, request["payload"])
+        return publish_commit(scope, request["payload"], before_effect=before_effect)
+    if request["method"] == "PR_MODE":
+        return change_pr_mode(scope, request["payload"], before_effect=before_effect)
+    if request["method"] != "GET":
+        before_effect()
     return http_request(request["method"], request["path"], request.get("payload"))
 
 
@@ -316,9 +472,18 @@ def main():
     try:
         request = decode_request(event["data"])
         status, body = execute(scope, request)
+    except PreEffectRefused as exc:
+        status, body = (
+            400,
+            {
+                "code": "broker_pre_effect_refused",
+                "message": str(exc),
+                "effect_not_started": True,
+            },
+        )
     except ValueError as exc:
         status, body = 400, {"code": "broker_scope_refused", "message": str(exc)}
-    except (OSError, subprocess.SubprocessError, KeyError, TypeError):
+    except (OSError, subprocess.SubprocessError, KeyError, TypeError, RefPublicationUnresolved):
         # Never print raw subprocess output, credentials, environment or headers.
         status, body = 500, {"code": "broker_operation_unresolved"}
     print(

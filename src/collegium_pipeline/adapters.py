@@ -1,5 +1,3 @@
-"""Real read adapters. Credentials are resolved by installed authenticated clients."""
-
 import json
 import re
 import subprocess
@@ -66,7 +64,6 @@ class Github:
 
 
 def jira_snapshot(issue: dict, repository: str) -> Task:
-    """Normalize an exported Jira REST issue; this does not claim a live connection."""
     if not issue.get("id") or not issue.get("key"):
         raise PolicyError("Jira issue identity is missing")
     fields = issue.get("fields", {})

@@ -1,10 +1,3 @@
-"""Trusted installed templates and immutable per-root epic profile derivation.
-
-Templates come from installed bundle files, never an intake event or a journal
-profile blob. The origin stored in a journal/checkpoint is only a lookup key:
-the complete configuration is reconstructed from those trusted template bytes.
-"""
-
 import json
 from collections.abc import Mapping
 from dataclasses import asdict
@@ -100,7 +93,6 @@ class Template:
         return profile
 
     def admit(self, journal, graph, engine_factory, *, intake=None, handoff=None):
-        """Allocate and bind the complete graph atomically, before any write effect."""
         from .epic_namespace import intake_checked
 
         intake = intake_checked(intake if intake is not None else {"source": "snapshot"})
@@ -192,7 +184,6 @@ def _admitted(journal, run, task, expected, purpose):
 
 
 def validate_membership(journal, profile):
-    """Check root, complete child map and every same-profile worker before effects."""
     origin = config_origin_checked(profile)
     root, expected = origin["root_id"], config_digest(profile)
     row = journal.connection.execute(
@@ -305,8 +296,6 @@ def validate_membership(journal, profile):
 
 
 class Registry(Mapping):
-    """Static profiles plus exact trusted templates; derived profiles are not inputs."""
-
     def __init__(self, profiles=(), *, templates=()):
         self._static = {}
         for key, profile in dict(profiles).items():

@@ -145,6 +145,40 @@ class AgentsHttp:
 
 
 class RecoveryTests(unittest.TestCase):
+    def test_investigate_read_checkpoint_origins_remain_recoverable(self):
+        from unittest.mock import Mock
+
+        from collegium_pipeline.recovery import checkpoint_origin_checked
+
+        identity = {
+            "automation_id": "aut_owner",
+            "run_id": "run_original",
+            "attempt_id": "att_original",
+        }
+        config = {"recovery_store": {"owner": "aut_owner"}, "investigation": {"enabled": True}}
+        for operation in ("status", "evidence", "decision-preview"):
+            with self.subTest(operation=operation):
+                event = {"action": "investigate", "operation": operation, "run_id": "INV-1"}
+                prior = {
+                    "id": identity["run_id"],
+                    "automation_id": identity["automation_id"],
+                    "status": "failed",
+                    "attempts": [{"id": identity["attempt_id"], "n": 1}],
+                    "item": {"event": {"data": event}},
+                }
+                http = Mock()
+                http.request.return_value = (prior, {})
+                result = checkpoint_origin_checked(config, {"identity": identity}, http)
+                self.assertEqual(result[1], event)
+                self.assertFalse(result[3])
+                http.request.assert_called_once_with(
+                    "GET", "/api/automations/aut_owner/runs/run_original"
+                )
+                with self.assertRaises(PolicyError):
+                    checkpoint_origin_checked(
+                        {**config, "investigation": None}, {"identity": identity}, http
+                    )
+
     def test_checkpoint_queued_post_tracks_item_without_scanning_old_run_details(self):
         owner = self
 
@@ -737,6 +771,59 @@ class RecoveryTests(unittest.TestCase):
         WriteAhead(self.config, self.journal, self.state / "artifacts", self.store, self.identity)
         self.assertEqual(self.http.posts, [])
         self.assertFalse((self.state / "checkpoint-pending.json").exists())
+
+    def test_lost_tick_adoption_retries_after_its_ack_before_local_head(self):
+        original = self.store.call
+
+        def lose(action, **fields):
+            result = original(action, **fields)
+            if action == "finish":
+                raise PolicyError("Checkpoint acknowledgement unknown")
+            return result
+
+        self.store.call = lose
+        with self.assertRaises(PolicyError):
+            self.write.save({"kind": "tick", "run_id": self.root})
+        self.store.call = original
+        head = self.state / "checkpoint-head.json"
+        old_head = head.read_bytes() if head.exists() else None
+        replace = Path.replace
+
+        def cut(path, target):
+            if Path(target) == head:
+                raise RuntimeError("cut after tick adoption ACK before local head")
+            return replace(path, target)
+
+        with patch.object(Path, "replace", new=cut):
+            with self.assertRaisesRegex(RuntimeError, "after tick adoption ACK"):
+                WriteAhead(
+                    self.config, self.journal, self.state / "artifacts", self.store, self.identity
+                )
+        self.assertTrue((self.state / "checkpoint-pending.json").exists())
+        self.assertEqual(head.read_bytes() if head.exists() else None, old_head)
+        self.assertEqual(
+            sum(e["kind"] == "checkpoint_ack_reconciled" for e in self.journal.events(self.root)), 1
+        )
+        untrusted = Journal(":memory:")
+        self.addCleanup(untrusted.close)
+        self.journal.connection.backup(untrusted.connection)
+        ack = next(
+            e for e in untrusted.events(self.root) if e["kind"] == "checkpoint_ack_reconciled"
+        )
+        untrusted.connection.execute(
+            "UPDATE events SET data=? WHERE sequence=?",
+            (json.dumps({**ack["data"], "checkpoint": "f" * 64}), ack["sequence"]),
+        )
+        with self.assertRaisesRegex(PolicyError, "checkpoint advanced"):
+            WriteAhead(self.config, untrusted, self.state / "artifacts", self.store, self.identity)
+        self.assertTrue((self.state / "checkpoint-pending.json").exists())
+        WriteAhead(self.config, self.journal, self.state / "artifacts", self.store, self.identity)
+        self.assertFalse((self.state / "checkpoint-pending.json").exists())
+        self.assertEqual(json.loads(head.read_text()), self.store.head()["checkpoint"])
+        self.assertEqual(
+            sum(e["kind"] == "checkpoint_ack_reconciled" for e in self.journal.events(self.root)), 1
+        )
+        self.assertEqual(self.http.posts, [])
 
     def test_stale_pending_descriptor_never_hides_a_different_store_head(self):
         current = self.write.save({"kind": "tick", "run_id": self.root})

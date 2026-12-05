@@ -1,5 +1,3 @@
-"""Strict acceptance of independently observed revision-bound quality evidence."""
-
 from dataclasses import dataclass
 
 from .domain import PolicyError, Revision

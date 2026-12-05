@@ -6,7 +6,7 @@ from types import SimpleNamespace
 from collegium_pipeline.config import config_digest
 from collegium_pipeline.jira_export import response_object
 
-from . import consumption, jira_http, jira_plan, origin, writes
+from . import bindings, consumption, jira_http, jira_plan, origin, writes
 from .ledger import Denied, digest
 
 
@@ -16,7 +16,7 @@ def single(rows):
     return rows[0]
 
 
-def verify(config, export, operation):
+def verify(config, export, operation, *, http=None):
     from .controller import settings_checked
 
     settings = settings_checked(config)
@@ -64,13 +64,17 @@ def verify(config, export, operation):
     if any(binding_identity.get(k) != claim["source"][k] for k in ("project_id", "automation_id")):
         raise Denied("jira_receipt_mcp_source_differ")
     bound = claim["binding"]
+    reader = SimpleNamespace(
+        journal=journal, binding=binding, writer=claim["source"], policy=settings["policy"]
+    )
+    bindings.reader_history(reader, http)
     if (
         bound["root"] != root
         or bound["operation_digest"] != digest(operation)
-        or bound["binding_digest"] != digest(binding)
+        or bound["binding_digest"]
+        != digest(bindings.binding_for_request(reader, root, bound["request_digest"]))
     ):
         raise Denied("jira_receipt_consumption_differ")
-    reader = SimpleNamespace(journal=journal, binding=binding, writer=claim["source"])
     request, receipt = consumption._observed(reader, root, bound["request_digest"])
     if (
         request["action_digest"] != original

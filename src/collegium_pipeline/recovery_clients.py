@@ -1,5 +1,3 @@
-"""Observation clients selected from each operation's trusted frozen settings."""
-
 from .domain import PolicyError
 
 

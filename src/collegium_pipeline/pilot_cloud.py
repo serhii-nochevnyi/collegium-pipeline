@@ -1,5 +1,3 @@
-"""Exact-ticket manual pilot using the existing remote delivery engine."""
-
 import json
 from pathlib import Path
 
@@ -112,7 +110,12 @@ def run(event, root, environ, hooks, http=None):
         )
     except ExternalRecoveryRequired:
         hooks["reconcile_controller"](
-            scoped, state, http, environ["PIPELINE_CONTROL_KEY"], profiles=profiles
+            scoped,
+            state,
+            http,
+            environ["PIPELINE_CONTROL_KEY"],
+            profiles=profiles,
+            current_identity=identity,
         )
         fence, receipt = hooks["cloud_fence"](
             event, state, environ, http, recoverable=operation == "start"

@@ -1,5 +1,3 @@
-"""Installed epic integration policy, independent of fixed service fixtures."""
-
 import json
 import re
 from uuid import UUID
@@ -199,7 +197,6 @@ def publication_policy(config, root, doc, *, journal=None, control_key=None):
 
 
 def publication_config(config, policy):
-    """Use one exact derived final-helper profile for execution and recovery."""
     actual = {
         **config,
         "execution_enabled": True,
@@ -211,7 +208,6 @@ def publication_config(config, policy):
 
 
 def recovery_base_compatible(left, right):
-    """Only exact registry profiles may cross the explicitly paired base refs."""
     definitions = []
     for value in (left, right):
         if "epic_delivery" in value:
@@ -234,7 +230,6 @@ def recovery_base_compatible(left, right):
 def reconcile_publication(
     config, journal, github, operation, *, http=None, control_key=None, artifacts=None
 ):
-    """Recover a final branch/PR using the frozen epic target, never mutate."""
     from .broker import PRBroker
 
     row = journal.connection.execute(

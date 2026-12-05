@@ -35,6 +35,25 @@ class AggregateCommandTests(unittest.TestCase):
         commands.replay_checked(previous, prepared, p, OWNER, WRITER, KEY, operation)
         return prepared["checkpoint"], body["result"]
 
+    def test_prepared_only_absence_has_its_own_typed_receipt_and_replays(self):
+        p, root, job = policy(), request(), str(uuid4())
+        checkpoint, _ = self.run_command(None, p, command("reserve", request=root))
+        checkpoint, _ = self.run_command(
+            checkpoint,
+            p,
+            command("prepare_job", root=root["root"], job=job, stage="work", maximum=10),
+        )
+        operation = command("absent_job", root=root["root"], job=job, prepared_only=True)
+        checkpoint, result = self.run_command(checkpoint, p, operation)
+        self.assertEqual(result, {"status": "prepared", "value": {"duplicate": False}})
+        checkpoint, result = self.run_command(checkpoint, p, operation)
+        self.assertTrue(result["value"]["duplicate"])
+        with self.assertRaises(commands.Denied):
+            commands.command_checked(
+                command("absent_job", root=root["root"], job=job, prepared_only=False)
+            )
+        commands.command_checked(command("absent_job", job=job))
+
     def test_prepare_submit_settle_and_repeat_do_not_create_another_permission(self):
         p, root, job = policy(), request(), str(uuid4())
         first = command("reserve", request=root)

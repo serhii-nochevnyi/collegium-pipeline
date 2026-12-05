@@ -15,6 +15,9 @@ class ControlPlaneTests(unittest.TestCase):
         with (
             tempfile.TemporaryDirectory() as folder,
             patch("collegium_pipeline.control_plane.person_run"),
+            patch(
+                "collegium_pipeline.aggregate_recovery.original_shutdown_binding", return_value={}
+            ),
         ):
             root = str(uuid4())
             scope = {"owner": "aut_parent", "project_id": "prj_test"}
@@ -38,6 +41,8 @@ class ControlPlaneTests(unittest.TestCase):
                 },
             }
 
+            parents = {native["id"]: native}
+
             def request(method, path):
                 self.assertEqual(method, "GET")
                 if path.endswith("/turns/turn_worker"):
@@ -49,7 +54,7 @@ class ControlPlaneTests(unittest.TestCase):
                     }, None
                 if path == "/session/ses_worker":
                     return {"agent_id": "agent_worker", "project_id": "prj_test"}, None
-                return native, None
+                return parents.get(path.rsplit("/", 1)[-1], native), None
 
             http = Mock()
             http.request.side_effect = request
@@ -95,14 +100,102 @@ class ControlPlaneTests(unittest.TestCase):
             first = command("drain")
             before = json.loads((Path(folder) / (root + ".json")).read_text())["requested_at"]
             self.assertFalse(first["request_applied"])
+            settled = {
+                **publish,
+                "request_id": uuid4().hex,
+                "snapshot": {**snapshot, "state": "drained", "resources": {"state": "ready"}},
+            }
+            handle(
+                {**settled, "mac": mac(settled, "test-key")},
+                Path(folder),
+                scope,
+                "test-key",
+                http,
+                identity,
+            )
+            self.assertEqual(command("cancel")["requested_mode"], "drain")
+            handle(signed, Path(folder), scope, "test-key", http, identity)
             command("drain")
             self.assertEqual(
                 json.loads((Path(folder) / (root + ".json")).read_text())["requested_at"], before
             )
+            path = Path(folder) / (root + ".json")
+            legacy = json.loads(path.read_text())
+            legacy.pop("request_identity")
+            path.write_text(json.dumps(legacy))
+            command("drain")
+            self.assertEqual(json.loads(path.read_text())["request_identity"], identity)
             self.assertEqual(command("cancel")["requested_mode"], "cancel")
             self.assertEqual(command("drain")["requested_mode"], "cancel")
             result = handle(signed, Path(folder), scope, "test-key", http, identity)
             self.assertEqual(result["mode"], "cancel")
+            self.assertEqual(
+                result["request_source_identity"],
+                {"automation_id": "aut_parent", "run_id": "run_parent", "attempt_id": "att_parent"},
+            )
+            import copy
+
+            native["status"] = "succeeded"
+            successor = copy.deepcopy(native)
+            successor.update(id="run_parent_new", status="running")
+            successor["attempts"] = [{"id": "att_parent_new"}]
+            parents[successor["id"]] = successor
+            successor_publish = {
+                **publish,
+                "native_run": successor["id"],
+                "request_id": uuid4().hex,
+            }
+            carried = handle(
+                {**successor_publish, "mac": mac(successor_publish, "test-key")},
+                Path(folder),
+                scope,
+                "test-key",
+                http,
+                identity,
+            )
+            self.assertEqual(carried["request_source_identity"]["run_id"], "run_parent")
+            stored = json.loads(path.read_text())
+            self.assertEqual(stored["source_identity"]["run_id"], "run_parent_new")
+            self.assertEqual(stored["request_source_identity"]["run_id"], "run_parent")
+            # Refused legacy requests remain reissuable after terminal publication.
+            terminal = {
+                **successor_publish,
+                "request_id": uuid4().hex,
+                "snapshot": {
+                    **snapshot,
+                    "state": "ready_for_acceptance",
+                    "resources": {"state": "ready"},
+                },
+            }
+            handle(
+                {**terminal, "mac": mac(terminal, "test-key")},
+                Path(folder),
+                scope,
+                "test-key",
+                http,
+                identity,
+            )
+            legacy = json.loads(path.read_text())
+            legacy.pop("request_source_identity")
+            path.write_text(json.dumps(legacy))
+            reissue = {**identity, "run_id": "run_reissue", "attempt_id": "att_reissue"}
+            command_event = {"action": "delivery-control", "operation": "cancel", "run_id": root}
+            before_reissue = path.read_bytes()
+            with patch(
+                "collegium_pipeline.aggregate_recovery.original_shutdown_binding",
+                side_effect=PolicyError("old publisher pins old control"),
+            ):
+                with self.assertRaisesRegex(PolicyError, "current controller snapshot"):
+                    handle(command_event, Path(folder), scope, "test-key", http, reissue)
+            self.assertEqual(path.read_bytes(), before_reissue)
+            with patch(
+                "collegium_pipeline.aggregate_recovery.original_shutdown_binding", return_value={}
+            ) as original_binding:
+                handle(command_event, Path(folder), scope, "test-key", http, reissue)
+                original_binding.assert_called_once()
+            repaired = json.loads(path.read_text())
+            self.assertEqual(repaired["request_identity"], reissue)
+            self.assertEqual(repaired["request_source_identity"]["run_id"], "run_parent_new")
             with self.assertRaises(PolicyError):
                 handle(
                     {**signed, "owner": "aut_other"},
@@ -112,6 +205,35 @@ class ControlPlaneTests(unittest.TestCase):
                     http,
                     identity,
                 )
+
+    def test_deployed_control_refusal_exposes_a_static_recovery_action(self):
+        import contextlib
+        import io
+        import runpy
+
+        from collegium_pipeline.control_plane import ControlSnapshotRequired
+
+        execute = runpy.run_path
+        output = io.StringIO()
+        entry = Path(__file__).resolve().parents[1] / "scripts/control_entry.py"
+        with (
+            patch(
+                "runpy.run_path",
+                return_value={"activate_runtime": lambda _: None, "overview": lambda: {}},
+            ),
+            patch("pathlib.Path.read_text", return_value='{"data":{}}'),
+            patch(
+                "collegium_pipeline.control_plane.serve",
+                side_effect=ControlSnapshotRequired("private detail"),
+            ),
+            contextlib.redirect_stderr(output),
+        ):
+            with self.assertRaises(SystemExit) as result:
+                execute(str(entry), run_name="__main__")
+        self.assertEqual(result.exception.code, 2)
+        refusal = json.loads(output.getvalue())
+        self.assertIn("current controller snapshot", refusal["required_action"])
+        self.assertNotIn("private detail", output.getvalue())
 
     def test_mailbox_drain_discards_owned_result_and_prevents_next_stage(self):
         from test_delivery import DeliveryTests
@@ -240,7 +362,8 @@ class ControlPlaneTests(unittest.TestCase):
             value = json.loads(path.read_text())
             value["mode"] = "drain"
             path.write_text(json.dumps(value))
-            self.assertEqual(channel.exchange(None, root), "drain")
+            with self.assertRaisesRegex(PolicyError, "lacks native identity"):
+                channel.exchange(None, root)
             self.assertTrue(
                 any(
                     method == "GET" and path.endswith("/runs/run_result")

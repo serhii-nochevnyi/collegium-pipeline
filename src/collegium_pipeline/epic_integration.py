@@ -1,5 +1,3 @@
-"""Checkpointed native epic actions through a separately pinned integration App role."""
-
 import json
 import time
 
@@ -67,7 +65,6 @@ class Actions:
             self.path = "/repos/" + config["repository"] + "/epic-namespace"
 
     def prepare_context(self):
-        """Complete cache transfer before preparing any uncertain Git effect."""
         if self.namespaced:
             if self.contexts is None:
                 from .namespace_client import Contexts
@@ -186,8 +183,42 @@ class Actions:
         core["action_id"] = action_id(core)
         return core
 
+    def _admit_refusal_retry(self, core):
+        if (
+            "aggregate_admission" in self.config
+            or self.config.get("execution_enabled") is not True
+            or self.config.get("broker_enabled") is not True
+        ):
+            return False
+        key = "integration:" + core["action_id"]
+        events = self.journal.events(self.root)
+        intents = [e for e in events if e["kind"] == "broker_intent" and e["data"]["key"] == key]
+        if (
+            not intents
+            or any(e["kind"] == "broker_done" and e["data"]["key"] == key for e in events)
+            or broker_unstarted(self.journal, self.root, key, intents[-1]["data"]["identity"])
+        ):
+            return False
+        from .integration_refusals import reconcile as reconcile_refusal
+
+        operation = {
+            "kind": "broker",
+            "run_id": self.root,
+            "key": key,
+            "operation": "epic_integration",
+            "payload": core,
+        }
+        if not callable(self.journal.before_effect):
+            raise PolicyError("Refusal retry requires its independent checkpoint hook")
+        if reconcile_refusal(self, operation) is None:
+            return False
+        self.journal.checkpoint({"kind": "tick", "run_id": self.root})
+        return True
+
     def perform(self, core, *, observation_only=False):
         self._proof(core)  # Validate even a cached broker_done entry against this admission.
+        if not observation_only:
+            self._admit_refusal_retry(core)
         prepared = [
             e["data"]["core"]
             for e in self.journal.events(self.root)
@@ -235,7 +266,6 @@ class Actions:
         )
 
     def synchronize(self, engine):
-        """Restore accepted results before evaluating a moved integration ref."""
         events = self.journal.events(self.root)
         prepared = {
             "integration:" + e["data"]["core"]["action_id"]: e["data"]["core"]
@@ -253,7 +283,8 @@ class Actions:
                 and key not in done
                 and not broker_unstarted(self.journal, self.root, key, identity)
             ):
-                self.perform(core, observation_only=True)
+                if not self._admit_refusal_retry(core):
+                    self.perform(core, observation_only=True)
         doc = self.document()
         original = json.dumps(doc, sort_keys=True)
         for event in self.journal.events(self.root):
@@ -710,7 +741,6 @@ class Actions:
 
 
 def reconcile(config, journal, http, operation, *, control_key=None, artifacts=None):
-    """Use only the typed observation path, including during automatic recovery."""
     import os
 
     if operation["operation"] != "epic_integration":
@@ -745,7 +775,7 @@ def reconcile(config, journal, http, operation, *, control_key=None, artifacts=N
         raise PolicyError("Integration recovery action identity differs")
     from .integration_refusals import reconcile as reconcile_refusal
 
-    refused = reconcile_refusal(actions, operation)
+    refused = reconcile_refusal(actions, operation, observation_only=True)
     if refused is not None:
         return refused
     return actions.perform(core, observation_only=True)

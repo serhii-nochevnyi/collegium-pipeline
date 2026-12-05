@@ -1,5 +1,3 @@
-"""Bounded UTF-8 candidate transfer; file bytes never travel through model prose."""
-
 import base64
 import hashlib
 import json

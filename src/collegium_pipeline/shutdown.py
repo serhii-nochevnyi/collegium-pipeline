@@ -1,14 +1,42 @@
-"""Durable manual admission stop and observation-only settlement."""
-
 from .artifacts import Artifacts
 from .capacity import Capacity
 from .delivery_workers import NativeJobs
 from .domain import PolicyError
 
 
+def _fenced(journal, root):
+    import json
+
+    row = journal.connection.execute(
+        "SELECT data FROM events WHERE run_id=? AND kind='manual_shutdown' "
+        "ORDER BY sequence DESC LIMIT 1",
+        (root,),
+    ).fetchone()
+    return json.loads(row[0]) if row else None
+
+
 def requested(journal, root):
-    rows = [e["data"] for e in journal.events(root) if e["kind"] == "manual_shutdown"]
-    return rows[-1] if rows else None
+    import json
+
+    fence = _fenced(journal, root)
+    requests = [
+        json.loads(row[0])
+        for row in journal.connection.execute(
+            "SELECT data FROM events WHERE run_id=? AND kind='manual_shutdown_request' "
+            "ORDER BY sequence DESC",
+            (root,),
+        )
+    ]
+    if not requests:
+        return fence
+    mode = (
+        "cancel"
+        if any(request["mode"] == "cancel" for request in requests)
+        or fence
+        and fence["mode"] == "cancel"
+        else "drain"
+    )
+    return {"mode": mode, "scope_root": root}
 
 
 def poll(control, journal, root):
@@ -18,7 +46,8 @@ def poll(control, journal, root):
             raise PolicyError("Unknown manual delivery control mode")
         prior = requested(journal, root)
         chosen = "cancel" if mode == "cancel" or prior and prior["mode"] == "cancel" else "drain"
-        if not prior or prior["mode"] != chosen:
+        fence = _fenced(journal, root)
+        if not fence or fence["mode"] != chosen:
             journal.record(root, "manual_shutdown", {"mode": chosen, "scope_root": root})
             journal.checkpoint({"kind": "tick", "run_id": root})
         return chosen
@@ -30,8 +59,7 @@ def snapshot(journal, root):
     return rows[-1] if rows else None
 
 
-def interrupt_owned(journal, http, root):
-    """Never force-close a turn record; only interrupt the confirmed current turn."""
+def interrupt_owned(journal, http, root, *, checkpoint_root=None, projection=None):
     for row in journal.connection.execute(
         "SELECT id FROM runs WHERE source_id LIKE ? AND pending_intent IS NOT NULL", (root + ":%",)
     ).fetchall():
@@ -53,28 +81,82 @@ def interrupt_owned(journal, http, root):
             or session.get("project_id") != binding["project_id"]
         ):
             raise PolicyError("Cancel observation differs from the owned launch")
-        if turn.get("status") in {"completed", "failed", "cancelled"} and turn.get("finished_at"):
+        intent = {"job": row[0], "session_id": sid, "turn_id": tid}
+        known_intent = projection is not None and intent in projection["interrupts"]
+        terminal = turn.get("status") in {"completed", "failed", "cancelled"} and turn.get(
+            "finished_at"
+        )
+        if terminal and not known_intent:
             continue
-        if current.get("turn_id") != tid or current.get("status") != "running":
+        if not known_intent and (
+            current.get("turn_id") != tid or current.get("status") != "running"
+        ):
             continue  # Do not stop somebody else's continuation.
-        journal.record(root, "manual_interrupt", {"job": row[0], "session_id": sid, "turn_id": tid})
-        journal.checkpoint({"kind": "tick", "run_id": root})
-        http.request("POST", "/session/" + sid + "/interrupt")
+        if not any(
+            e["kind"] == "manual_interrupt" and e["data"] == intent for e in journal.events(root)
+        ):
+            journal.record(root, "manual_interrupt", intent)
+        journal.checkpoint({"kind": "tick", "run_id": checkpoint_root or root})
+        if projection is None:
+            http.request("POST", "/session/" + sid + "/interrupt")
 
 
-def run(journal, config, http, artifacts, root, mode, *, engine=None):
+def record_request(journal, root, mode, identity, event, *, binding=None, source_identity=None):
+    """Retain the original native manual command, never an inferred person decision."""
+    import json
+
+    document = json.loads(
+        json.dumps(
+            {
+                "root": root,
+                "mode": mode,
+                "identity": identity,
+                "event": event,
+                "binding": binding,
+                **({"source_identity": source_identity} if source_identity is not None else {}),
+            }
+        )
+    )
+    if (
+        mode not in {"cancel", "drain"}
+        or event.get("run_id") != root
+        or event.get("operation") != mode
+    ):
+        raise PolicyError("Shutdown request scope differs")
+    if not any(
+        e["kind"] == "manual_shutdown_request" and e["data"] == document
+        for e in journal.events(root)
+    ):
+        journal.record(root, "manual_shutdown_request", document)
+
+
+def run(
+    journal, config, http, artifacts, root, mode, *, engine=None, profiles=None, target_stop=None
+):
     if mode not in {"cancel", "drain"}:
         raise PolicyError("Unknown shutdown operation")
     doc = engine.load(root) if engine else None
     owners = [root, *[n["run_id"] for n in doc["nodes"].values()]] if doc else [root]
+    _begin(journal, root, mode, engine, doc, owners, target_stop=target_stop)
+    journal.checkpoint({"kind": "tick", "run_id": root})
+    return _settle(journal, config, http, artifacts, root, engine, profiles, doc, owners)
+
+
+def _begin(journal, root, mode, engine, doc, owners, *, target_stop=None):
     # The admission fence for every descendant commits before any external stop.
     with journal.transaction():
+        if target_stop is not None and not any(
+            e["kind"] == "epic_target_control_stop" and e["data"] == target_stop
+            for e in journal.events(root)
+        ):
+            journal._event(root, "epic_target_control_stop", target_stop)
         for owner in owners:
             prior = requested(journal, owner)
             chosen = (
                 "cancel" if mode == "cancel" or prior and prior["mode"] == "cancel" else "drain"
             )
-            if not prior or prior["mode"] != chosen:
+            fence = _fenced(journal, owner)
+            if not fence or fence["mode"] != chosen:
                 journal._event(owner, "manual_shutdown", {"mode": chosen, "scope_root": root})
         if doc:
             doc["paused"] = True
@@ -97,15 +179,42 @@ def run(journal, config, http, artifacts, root, mode, *, engine=None):
                     "superseded_by": requested(journal, root)["mode"],
                 }
             engine.save(root, doc)
-    journal.checkpoint({"kind": "tick", "run_id": root})
+        _phase(journal, root, owners[0], "interrupt", {})
+
+
+def _phase(journal, root, owner, stage, results):
+    journal.record(
+        root, "manual_shutdown_phase", {"owner": owner, "stage": stage, "results": results}
+    )
+
+
+def _settle(
+    journal, config, http, artifacts, root, engine, profiles, doc, owners, *, projection=None
+):
     capacity = Capacity(journal, config)
-    results = {}
-    for owner in owners:
+    phases = [e["data"] for e in journal.events(root) if e["kind"] == "manual_shutdown_phase"]
+    phase = phases[-1] if phases else {"owner": owners[0], "stage": "interrupt", "results": {}}
+    start = owners.index(phase["owner"])
+    results = dict(phase["results"])
+    if set(results) != set(owners[:start]) or phase["stage"] not in {"interrupt", "settle"}:
+        raise PolicyError("Shutdown phase differs from its owned graph")
+    for index in range(start, len(owners)):
+        owner = owners[index]
         chosen = requested(journal, owner)["mode"]
-        if chosen == "cancel":
-            interrupt_owned(journal, http, owner)
         jobs = NativeJobs(config, journal, http, Artifacts(artifacts))
-        drained = jobs.drain(owner)
+        if index != start or phase["stage"] == "interrupt":
+            jobs.reconcile_shutdown(
+                owner, profiles=profiles, jobs=projection["recover_jobs"] if projection else None
+            )
+            if chosen == "cancel":
+                interrupt_owned(journal, http, owner, checkpoint_root=root, projection=projection)
+            _phase(journal, root, owner, "settle", results)
+            journal.checkpoint({"kind": "tick", "run_id": root})
+        drained = jobs.drain(
+            owner,
+            profiles=profiles,
+            **({k: projection[k] for k in ("settle_jobs", "recover_jobs")} if projection else {}),
+        )
         released = capacity.release(owner)
         done = not drained["pending"] and released
         value = {
@@ -151,6 +260,9 @@ def run(journal, config, http, artifacts, root, mode, *, engine=None):
             doc["drained_tokens"] = drained["tokens"]
             engine.save(root, doc)
         results[owner] = value
+        if index + 1 < len(owners):
+            _phase(journal, root, owners[index + 1], "interrupt", results)
+            journal.checkpoint({"kind": "tick", "run_id": root})
     result = results[root]
     if doc:
         pending = any(v["state"] in {"cancelling", "draining"} for v in results.values())
@@ -172,3 +284,9 @@ def run(journal, config, http, artifacts, root, mode, *, engine=None):
             journal.record(root, "manual_shutdown_result", result)
     journal.checkpoint({"kind": "tick", "run_id": root})
     return result
+
+
+def recovery_matches(journal, native, config, http, value, *, profiles=None):
+    from .aggregate_recovery import shutdown_matches
+
+    return shutdown_matches(journal, native, config, http, value, profiles=profiles)

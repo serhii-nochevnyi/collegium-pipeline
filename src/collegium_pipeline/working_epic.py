@@ -1,5 +1,3 @@
-"""Fixed isolated epic overlay of the installed DEV working profile."""
-
 from .credentials import DEV_SERVER
 from .domain import PolicyError
 

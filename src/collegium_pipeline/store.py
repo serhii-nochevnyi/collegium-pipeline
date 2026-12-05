@@ -1,5 +1,3 @@
-"""Durable local prototype journal. This is not the PostgreSQL production store."""
-
 import json
 import sqlite3
 import time
@@ -124,12 +122,6 @@ class Journal:
         purpose="delivery",
         approved_decision=False,
     ) -> str:
-        """Freeze settings against the canonical ID before inserting any run row.
-
-        A trusted caller may derive settings from that ID inside the admission
-        transaction. Repeated intake derives against the existing ID and must
-        reproduce its frozen digest; it never reallocates or rewrites a run.
-        """
         if task.source_id.startswith("investigation-decision:") and approved_decision is not True:
             raise PolicyError("Canonical decision identities require a verified approved handoff")
         if purpose not in {
@@ -180,7 +172,6 @@ class Journal:
             return run_id
 
     def record(self, run_id: str, kind: str, data: dict):
-        """Coordinator-owned observation; never used to bypass stage transitions."""
         with self.transaction():
             self.get(run_id)
             self._event(run_id, kind, data)
@@ -223,7 +214,6 @@ class Journal:
             self._event(run_id, "calibration_verified", evidence)
 
     def recheck_result(self, run_id: str, version: int, reason: str):
-        """Re-observe a finished rejected result; never start a replacement agent."""
         with self.transaction():
             run = self.get(run_id)
             if run["state"] != "failed" or run["version"] != version or not reason.strip():
@@ -318,7 +308,6 @@ class Journal:
             self._event(run_id, "unknown_launch", {"intent": intent})
 
     def advance(self, run_id: str, version: int, evidence: dict):
-        """Only a coordinator that has validated evidence calls this internal method."""
         with self.transaction():
             run = self.get(run_id)
             if run["version"] != version or run["state"] not in STAGES:

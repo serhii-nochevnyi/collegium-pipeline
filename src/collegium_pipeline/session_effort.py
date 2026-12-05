@@ -1,5 +1,3 @@
-"""Opt-in ADR0077 continuation of an existing session; legacy workers stay fresh."""
-
 import json
 import re
 from urllib.parse import quote
@@ -185,7 +183,6 @@ class SessionContinuations:
 def turn_evidence(
     observed, binding, requested_effort, *, expected_source="session", usage_mode=None
 ):
-    """Correlate this turn's immutable pin, echo and process; never whole-session tools."""
     from .effort import parse_probe, probe_command, tool_result
 
     session, turn, events = observed["session"], observed["turn"], observed["events"]

@@ -2,7 +2,7 @@
 
 import json
 
-from . import client_hold, consumption, origin, settlements
+from . import bindings, client_hold, consumption, origin, settlements
 from .ledger import Denied, digest, encoded, root_id
 
 
@@ -41,7 +41,7 @@ def prepare(flow, root, operation):
     if row is None:
         raise Denied("write_root_not_registered")
     plan = json.loads(row[0])
-    if plan["binding"] != flow.client.binding or any(
+    if plan["binding"] != bindings.binding_for_root(flow.client, root) or any(
         plan[k] != flow.client.journal.get(root)[k] for k in ("config_digest", "repository")
     ):
         raise Denied("write_root_policy_differ")
@@ -107,7 +107,6 @@ def flush(flow, root, *, exclude=None):
         if observed["request"]["command"]["arguments"] != {"identity": expected}:
             raise Denied("write_original_submission_differ")
         journal = flow.client.journal
-        # Verify the same positive source facts the authority independently reads.
         done = [
             e
             for e in journal.events(root)
@@ -158,19 +157,19 @@ def guard(journal, root, original):
         raise Denied("aggregate_write_permanently_retired")
 
 
-def permanent_checked(connection, root, original, proof, before, source):
+def permanent_checked(connection, root, original, proof, before, source, *, history=None):
     document = retirement(connection, root, original)
     if document is None:
         raise Denied("settlement_permanent_write_barrier_missing")
-    binding = connection.execute(
-        "SELECT document FROM aggregate_client_binding WHERE id=1"
-    ).fetchone()
     row = connection.execute("SELECT config_digest FROM runs WHERE id=?", (root,)).fetchone()
     markers = [
         e
         for e in settlements.events(connection, root)
         if e["kind"] == "aggregate_write_permanently_retired" and e["data"] == document
     ]
+    if len(markers) != 1:
+        raise Denied("settlement_permanent_write_barrier_differ")
+    binding = bindings.barrier_binding(connection, markers[0]["sequence"], history)
     if (
         set(document)
         != {
@@ -190,11 +189,9 @@ def permanent_checked(connection, root, original, proof, before, source):
         or identity(root, document["descriptor"]) != original
         or row is None
         or document["config_digest"] != row[0]
-        or binding is None
-        or document["binding_digest"] != digest(json.loads(binding[0]))
+        or document["binding_digest"] != digest(binding)
         or document["owner"] != {k: source[k] for k in ("project_id", "automation_id")}
         or document["absence"] != proof
-        or len(markers) != 1
         or not proof["sequence"] < markers[0]["sequence"] < before
     ):
         raise Denied("settlement_permanent_write_barrier_differ")
@@ -345,5 +342,4 @@ def retire_write(flow, root, original):
             journal.record(root, "aggregate_write_permanently_retired", document)
     from . import bindings
 
-    # Repeat this checkpoint after an interruption; never submit absence before it.
     return bindings.durable_tick(journal, root, flow.client.native)

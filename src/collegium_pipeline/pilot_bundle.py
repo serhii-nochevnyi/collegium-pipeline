@@ -227,12 +227,15 @@ def _standalone(
             "input_recovery.py",
             "existing_pr.py",
         }
+        # This manifest executes the pilot and mailbox entries, not the generic
+        # controller or its service fixtures. Keep every migration/recovery guard.
+        unused = {"bundle_main.py", "cloud_service.py", "working_service.py", "working_epic.py"}
         with (
             zipfile.ZipFile(io.BytesIO(unpacked)) as source,
             zipfile.ZipFile(archive, "w") as target,
         ):
             for info in source.infolist():
-                if info.filename.rsplit("/", 1)[-1] not in modules:
+                if info.filename.rsplit("/", 1)[-1] not in modules | unused:
                     target.writestr(info, source.read(info.filename))
             for name in sorted(modules):
                 info = zipfile.ZipInfo(
@@ -240,6 +243,8 @@ def _standalone(
                 )
                 info.external_attr = 0o100600 << 16
                 target.writestr(info, (root / "src/collegium_pipeline" / name).read_bytes())
+            if len(target.infolist()) > 96:
+                raise PolicyError("QA runtime exceeds the bounded loader module count")
         packed = lzma.compress(archive.getvalue(), preset=6)
         write("controller/runtime.b64", encode(packed).decode())
         entry = (output / "controller/entry.py").read_text()

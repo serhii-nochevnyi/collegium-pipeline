@@ -1,5 +1,3 @@
-"""Fixed installed-bundle diagnostic; production epic authority remains disabled."""
-
 import hashlib
 import hmac
 import json
@@ -289,7 +287,6 @@ def retry_validation_scope(engine, root):
 
 
 def retry_locked_dependencies(engine, root):
-    """Revalidate the same service commits after correcting locked dependency setup."""
     doc = engine.load(root)
     if doc.get("locked_dependency_retry"):
         return
@@ -578,7 +575,9 @@ def _run(event, state, config, environ, http, hooks, guard, legacy, final_policy
                 epic_service="working" if spec.get("working_paths") else True,
             )
         except ExternalRecoveryRequired:
-            hooks["reconcile_controller"](scoped, state, http, key, profiles=profiles)
+            hooks["reconcile_controller"](
+                scoped, state, http, key, profiles=profiles, current_identity=identity
+            )
             fence, receipt = hooks["cloud_fence"](
                 event,
                 state,

@@ -1,8 +1,4 @@
-"""One serialized native command preparation. Results are not native grants.
-
-The native entry must supply the fixed runtime state folder and compiled source
-snapshot reader. A consumer waits for actual successful commit/archive readback.
-"""
+"""One serialized native command preparation. Results are not native grants."""
 
 import json
 import re
@@ -24,6 +20,44 @@ def operator_stop(http, execution):
         or not re.fullmatch(r"usr_[a-f0-9]{32}", actor["id"])
     ):
         raise Denied("authority_stop_requires_native_person")
+
+
+def upgrade_exchange(directory, config, writer, event, http, key, plan):
+    """Prepare only a same-policy authority producer transition, never a grant."""
+    if event != {"action": "aggregate", "operation": "upgrade"}:
+        raise Denied("authority_upgrade_event_differ")
+    config, writer, plan = (json.loads(encoded(x)) for x in (config, writer, plan))
+    execution = native_execution.current(http, config, writer, event)
+    operator_stop(http, execution)
+    owner = {k: writer[k] for k in ("project_id", "automation_id")}
+    previous = state_file.load(directory, config["policy"], owner, key)
+    baseline = native_execution.upgrade_base(http, execution, previous, config["policy"], key, plan)
+    command = {"operation": "status", "arguments": {}, "origin": writer}
+    following = state_file.prepare(previous, config["policy"], owner, writer, key, command)
+    before = state_file.decode(previous, config["policy"], owner, key)
+    after = state_file.decode(following, config["policy"], owner, key)
+    if (
+        json.loads(before["checkpoint"])["body"]["snapshot"]
+        != json.loads(after["checkpoint"])["body"]["snapshot"]
+        or before["registry"] != after["registry"]
+        or before["responses"] != after["responses"]
+    ):
+        raise Denied("authority_upgrade_changed_obligations")
+    native_execution.unchanged(
+        baseline,
+        native_execution.upgrade_base(http, execution, previous, config["policy"], key, plan),
+    )
+    native_execution.unchanged(execution, native_execution.current(http, config, writer, event))
+    state_file.write(directory, following, config["policy"], owner, key)
+    return {
+        "state": "prepared",
+        "upgrade": baseline["upgrade"],
+        "capture_digest": digest(plan),
+        "file_sha256": state_file.sha(following),
+        "producer": writer,
+        "requires_native_commit": True,
+        "native_grant": False,
+    }
 
 
 def _refusal(previous, config, owner, writer, key, request, denied, http, read_snapshot, binding):
@@ -130,8 +164,6 @@ def exchange(directory, config, writer, event, http, key, read_snapshot):
             verified_acks=verified_acks,
         )
     except Denied as error:
-        # Persist an unchanged ledger under this successful writer. A denied
-        # native run must not poison future base verification or reset state.
         text = str(error)
         denied = text if re.fullmatch(r"[a-z_]{1,100}", text) else "authority_request_denied"
         following, refusal_scope = _refusal(
@@ -146,8 +178,6 @@ def exchange(directory, config, writer, event, http, key, read_snapshot):
             read_snapshot,
             execution["binding"],
         )
-    # No local state change until actual executor and current committed base
-    # are re-observed. Source authorization never grants an external operation.
     native_execution.unchanged(
         baseline, native_execution.loaded_base(http, execution, previous, config["policy"], key)
     )

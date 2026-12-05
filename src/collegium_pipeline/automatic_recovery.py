@@ -1,5 +1,3 @@
-"""Authenticated current-native restore after an exited child or executor-lost retry."""
-
 import hmac
 import json
 from pathlib import Path

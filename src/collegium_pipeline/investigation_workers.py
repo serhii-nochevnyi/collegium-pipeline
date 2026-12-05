@@ -1,5 +1,3 @@
-"""Research packets over the existing authenticated, read-only worker contract."""
-
 import json
 from dataclasses import asdict
 

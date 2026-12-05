@@ -131,107 +131,68 @@ def activate_runtime(root, *, environ=None):
         sys.path.insert(0, str(target))
 
 
-def verify_control(config, integrations, http):
-    from collegium_pipeline.cloud_hooks import verify_control as run
+def _hook(name, *args, **kwargs):
+    from collegium_pipeline import cloud_hooks
 
-    return run(config, integrations, http)
+    return getattr(cloud_hooks, name)(*args, **kwargs)
+
+
+def verify_control(config, integrations, http):
+    return _hook("verify_control", config, integrations, http)
 
 
 def cloud_identity(environ):
-    from collegium_pipeline.cloud_hooks import cloud_identity as run
-
-    return run(environ)
+    return _hook("cloud_identity", environ)
 
 
 def no_dispatch_accounted(prior, state, automation):
-    from collegium_pipeline.cloud_hooks import no_dispatch_accounted as run
-
-    return run(prior, state, automation)
+    return _hook("no_dispatch_accounted", prior, state, automation)
 
 
 def cloud_delivery(event, state, config, config_path, environ, http, controller, *, profiles=None):
-    from collegium_pipeline.cloud_hooks import cloud_delivery as run
-
-    return run(event, state, config, config_path, environ, http, controller, profiles=profiles)
-
-
-def reconcile_controller(
-    config, state, http, key, *, namespace="delivery", profiles=None, current_identity=None
-):
-    from collegium_pipeline.cloud_hooks import reconcile_controller as run
-
-    return run(
-        config,
+    return _hook(
+        "cloud_delivery",
+        event,
         state,
+        config,
+        config_path,
+        environ,
         http,
-        key,
-        namespace=namespace,
+        controller,
         profiles=profiles,
-        current_identity=current_identity,
     )
+
+
+def reconcile_controller(config, state, http, key, **options):
+    return _hook("reconcile_controller", config, state, http, key, **options)
 
 
 def recovered_attempts_accounted(prior, state, automation):
-    from collegium_pipeline.cloud_hooks import recovered_attempts_accounted as run
-
-    return run(prior, state, automation)
+    return _hook("recovered_attempts_accounted", prior, state, automation)
 
 
-def cloud_fence(
-    event,
-    state,
-    environ,
-    http,
-    *,
-    diagnostic=False,
-    service=False,
-    epic_service=False,
-    investigation=False,
-    recoverable=False,
-):
-    from collegium_pipeline.cloud_hooks import cloud_fence as run
-
-    return run(
-        event,
-        state,
-        environ,
-        http,
-        diagnostic=diagnostic,
-        service=service,
-        epic_service=epic_service,
-        investigation=investigation,
-        recoverable=recoverable,
-    )
+def cloud_fence(event, state, environ, http, **flags):
+    return _hook("cloud_fence", event, state, environ, http, **flags)
 
 
 def save_receipt(path, value):
-    from collegium_pipeline.cloud_hooks import save_receipt as run
-
-    return run(path, value)
+    return _hook("save_receipt", path, value)
 
 
-def cloud_service(event, state, config, environ, http, *, working=False, profiles=None):
-    from collegium_pipeline.cloud_hooks import cloud_service as run
-
-    return run(event, state, config, environ, http, working=working, profiles=profiles)
+def cloud_service(event, state, config, environ, http, **options):
+    return _hook("cloud_service", event, state, config, environ, http, **options)
 
 
 def state_probe(event, state, config, environ, http):
-    from collegium_pipeline.cloud_hooks import state_probe as run
-
-    return run(event, state, config, environ, http)
+    return _hook("state_probe", event, state, config, environ, http)
 
 
 def github_recovery_probe(event, state, config, environ, http):
-    from collegium_pipeline.cloud_hooks import github_recovery_probe as run
-
-    return run(event, state, config, environ, http)
+    return _hook("github_recovery_probe", event, state, config, environ, http)
 
 
 def recovery_probe(event, state, config, environ, http):
-    from collegium_pipeline.cloud_hooks import recovery_probe as run
-
-    return run(event, state, config, environ, http)
+    return _hook("recovery_probe", event, state, config, environ, http)
 
 
 def main(event=None, *, root=None, environ=None, http=None):

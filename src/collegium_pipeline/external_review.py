@@ -1,5 +1,3 @@
-"""Owner-selected external review findings enter the existing native repair loop."""
-
 from .broker import changes_checked
 from .config import config_digest
 from .domain import PolicyError, digest

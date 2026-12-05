@@ -36,6 +36,42 @@ class RepositoryWitnessTests(unittest.TestCase):
                 "ceiling_digest": contract.identity(ceiling),
                 "helper_binding": {"automation_id": "aut_" + "9" * 32, "approved_digest": "9" * 64},
             }
+            if getattr(self, "native_helper", False):
+                from pathlib import Path
+
+                from collegium_pipeline import target_repo_package
+                from collegium_pipeline.native_broker import binding_digest
+
+                helper = target_repo_package.automation(
+                    Path(__file__).resolve().parents[1],
+                    ceiling,
+                    parent["github_connection_id"],
+                    "repo-target-fixture",
+                )
+                row = {
+                    "id": "aut_" + "9" * 32,
+                    "project_id": helper["project_id"],
+                    "status": "paused",
+                    "triggers": helper["triggers"],
+                    "target": {
+                        "kind": "script",
+                        **{
+                            k: helper.get(k, [])
+                            for k in (
+                                "command",
+                                "secrets",
+                                "repositories",
+                                "variables",
+                                "mcp_servers",
+                            )
+                        },
+                    },
+                }
+                code = {"current": {"version": 1, "files": helper["code"]["files"]}}
+                definition["execution"]["target_policy"]["helper_binding"]["approved_digest"] = (
+                    binding_digest(row, code)
+                )
+                self.helper_metadata = row, code
             return Template(parent, definition)
 
         with patch.object(test_target_client, "Template", side_effect=admitted_template):

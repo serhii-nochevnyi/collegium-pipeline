@@ -67,6 +67,12 @@ def configure(config, journal, environ, http, identity, *, control_key=None, art
     )
 
 
+def migrate_cloud(event, state, config, environ, http, *, profiles=None):
+    from collegium_pipeline.aggregate_migration import migrate_cloud as migrate
+
+    return migrate(event, state, config, environ, http, profiles=profiles)
+
+
 def prepare_cloud(config, journal, environ, http, identity, operation, key, artifacts):
     """Public native entries check fresh admission, while control/reconciliation stays available."""
     if operation in {
@@ -122,6 +128,8 @@ class Controller:
         self.client = client_hold.Holds(
             journal, binding, self.settings["policy"], self.settings["authority_project"], writer
         )
+        if bindings.has_client_history(journal.connection):
+            bindings.authorize_client_history(self.client, http)
         self.flow = admission.WorkerAdmissions(self.client, http)
         self.client.source_pin = self.source_pin
         self.client.continuations_enabled = self.config.get("reuse_worker_sessions") is True

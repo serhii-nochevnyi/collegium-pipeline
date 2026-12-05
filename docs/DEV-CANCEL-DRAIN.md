@@ -51,3 +51,54 @@ reports/dev-cancel-drain-verification.json та .local/dev-cancel-drain-final-*.
 18 приватних worker pins кожного середовища збережені. PROD runtime, main і
 раніше прийняті службові результати не змінюються. Effort не тестується, пілот
 не вибирається. Команди: [manual operator](DEV-MANUAL-OPERATOR.md).
+
+### Created session with no first prompt
+
+Shutdown verifies the original worker request with GET-only recovery and retains
+its actual session/turn identity before interruption or settlement. An existing
+session with a positively recorded prompt refusal can be drained without a new
+prompt. Empty runtime history alone does not release an aggregate claim. A session
+with no first prompt attempt uses the authenticated shutdown fence and an immutable
+permanent-absence barrier. Authority independently rejects any first-prompt claim
+or uncertain attempt; the local pending intent clears only after the actual absence
+ACK. Zero prompt tokens never imply a billed-cost assertion. Frozen profile registries are forwarded by
+ticket and epic controls for historical jobs.
+
+### Recovering an interrupted shutdown
+
+Each shutdown checkpoints its current owner, phase and earlier owner results.
+An epic uses its own checkpoint scope even while interrupting a child worker.
+Recovery resumes from that phase, retaining completed child accounting. A
+continuation's usage must belong to its own correlated execution; a prior turn's
+idle event cannot settle it.
+
+Warm recovery verifies committed prefixes of settlement on disposable databases
+and artifacts, using GET-only native observations and a full-journal comparison.
+It handles process loss before/during the final checkpoint and after an atomic
+worker settlement without requiring a Python exception marker. The live journal
+is not normalized or reset. Recovered launch timestamps are incidental only after
+the exact original intent, session and turn have been independently verified.
+
+The local signed-source fixture checks these process cuts, a lost turn together
+with checkpoint failure, and epic child interruption together with final failure.
+Readonly repeats preserve state; normal retries do not add session/prompt calls
+or worker settlement events. Modified run state is refused. These are local SDK
+and native-metadata fixtures, not installed DEV or shared-ledger acceptance.
+
+### Shared reservation settlement
+
+Manual shutdown progresses accounting while workers are still locally pending.
+Once every submitted job is settled, it sends the original root-close command and
+waits for its native ACK. Status reports `root_closed` only for that acknowledged
+close; ordinary green-PR accounting retains its reservation for authorized repair.
+Direct cancel/drain commands take one bounded accounting step per invocation.
+A prepared job without a submission still reports `prepared_job_requires_reconciliation`;
+this separate pre-dispatch retirement path remains to be implemented.
+
+A local real-SDK service fixture verifies one manual shutdown from a created session
+with no prompt-attempt event through absence ACK and root-close ACK. The committed
+authority snapshot contains an absent job with zero prompt tokens and a closed root.
+Repeating it sends no new authority command, session or prompt. A final-checkpoint
+cut after absence ACK is recognized by read-only prefix replay and then resumed
+without duplicate settlement. This proves local protocol behavior, not installed
+DEV acceptance or every possible interruption boundary.

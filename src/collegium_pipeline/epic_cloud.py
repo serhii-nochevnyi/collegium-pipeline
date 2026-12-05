@@ -1,5 +1,3 @@
-"""Manual cloud epic entry: same fence, journal and signed checkpoint as tickets."""
-
 import json
 import sqlite3
 from contextlib import closing
@@ -62,7 +60,14 @@ def completion_exit_code(result, *, driving):
         if driving
         and (
             result["state"]
-            in {"blocked", "failed", "blocked_children", "waiting_final_target_refresh"}
+            in {
+                "blocked",
+                "failed",
+                "blocked_children",
+                "waiting_final_target_refresh",
+                "cancelling",
+                "draining",
+            }
             or (result.get("resources") or {}).get("state") in {"held", "denied"}
         )
         else 0
@@ -430,7 +435,9 @@ def _dispatch(
             event, state, environ, http, **({"recoverable": True} if driving else {})
         )
     except ExternalRecoveryRequired:
-        hooks["reconcile_controller"](recovery_config, state, http, key, profiles=profiles)
+        hooks["reconcile_controller"](
+            recovery_config, state, http, key, profiles=profiles, current_identity=identity
+        )
         receipt_path, receipt = hooks["cloud_fence"](
             event, state, environ, http, **({"recoverable": True} if driving else {})
         )
@@ -571,6 +578,9 @@ def _dispatch(
 
                     person_run(http, identity, event)
                     root = event["run_id"]
+                    from .shutdown import record_request
+
+                    record_request(journal, root, operation, identity, event)
                     shutdown(
                         journal,
                         execution,
@@ -579,12 +589,17 @@ def _dispatch(
                         root,
                         operation,
                         engine=engine,
+                        profiles=profiles,
                     )
-                    print(
-                        "COLLEGIUM_EPIC_RESULT="
-                        + json.dumps(summary({"run_id": root, **engine.load(root)}))
-                    )
-                    return 0
+                    if "aggregate_admission" in execution:
+                        from .epic_drive import flush_resource_step
+
+                        flush_resource_step(engine, root)
+                    from .epic_drive import result as epic_result
+
+                    result = epic_result(engine, root)
+                    print("COLLEGIUM_EPIC_RESULT=" + json.dumps(summary(result)))
+                    return completion_exit_code(result, driving=True)
                 if operation == "final-pr":
                     from .decision_handoff import person_run
                     from .epic_final_pr import publish
@@ -675,16 +690,12 @@ def _dispatch(
                     if mode in {"cancel", "drain"}:
                         from .shutdown import run as shutdown
 
-                        journal.record(
-                            event["run_id"],
-                            "epic_target_control_stop",
-                            {
-                                "event": event,
-                                "identity": identity,
-                                "mode": mode,
-                                "control": dict(long_control.binding),
-                            },
-                        )
+                        target_stop = {
+                            "event": event,
+                            "identity": identity,
+                            "mode": mode,
+                            "control": dict(long_control.binding),
+                        }
 
                         after = journal.connection.execute(
                             "SELECT COALESCE(MAX(sequence),0) FROM events"
@@ -697,6 +708,8 @@ def _dispatch(
                             event["run_id"],
                             mode,
                             engine=engine,
+                            profiles=profiles,
+                            target_stop=target_stop,
                         )
                         result = {"run_id": event["run_id"], **engine.load(event["run_id"])}
                     else:
@@ -758,6 +771,7 @@ def _dispatch(
                         engine,
                         result["run_id"],
                         native_run=identity["run_id"],
+                        profiles=profiles,
                         control=long_control
                         or (
                             channel(state_config_path, execution, http, key, identity)

@@ -11,8 +11,6 @@ def identity(value, prefix):
 
 
 def item_identity(value):
-    # Native sortable_id("itm"): now_ms minimum width13 + sequence width6,
-    # then underscore +12 random hex digits. It is not a UUID-style identifier.
     return isinstance(value, str) and re.fullmatch(r"itm_[0-9]{19,25}_[a-f0-9]{12}", value)
 
 

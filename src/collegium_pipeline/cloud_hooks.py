@@ -1,11 +1,10 @@
-"""Authenticated runtime hooks, moved verbatim from the entry code budget."""
-
 import json
 import os
 
+from .credentials import DEV_SERVER
+
 
 def verify_control(config, integrations, http):
-    """Authenticate with the controller's key; inspect only pinned, read-only metadata."""
     from collegium_pipeline.domain import PolicyError
     from collegium_pipeline.native_broker import ScriptTransport
     from collegium_pipeline.platform import agent_digest
@@ -73,7 +72,6 @@ def cloud_identity(environ):
 
 
 def no_dispatch_accounted(prior, state, automation):
-    """Skip harmless failures without hiding any older uncertain external effects."""
     attempts = prior.get("attempts", [])
     if not attempts or prior.get("status") not in {"succeeded", "failed"}:
         return False
@@ -91,6 +89,18 @@ def no_dispatch_accounted(prior, state, automation):
     return True
 
 
+def save_no_dispatch(state, environ):
+    from .domain import PolicyError
+
+    try:
+        identity = cloud_identity(environ)
+    except PolicyError:
+        return
+    folder = state / "no-dispatch"
+    folder.mkdir(mode=0o700, parents=True, exist_ok=True)
+    save_receipt(folder / (identity["run_id"] + "-" + identity["attempt_id"] + ".json"), identity)
+
+
 def cloud_delivery(event, state, config, config_path, environ, http, controller, *, profiles=None):
     from collegium_pipeline.domain import PolicyError
     from collegium_pipeline.transport import JsonHttp
@@ -98,6 +108,13 @@ def cloud_delivery(event, state, config, config_path, environ, http, controller,
     receipt_path = receipt = None
     entered = False
     try:
+        if event.get("operation") == "migrate-client":
+            if config.get("server") != DEV_SERVER or "aggregate_admission" not in config:
+                raise PolicyError("Migration requires a configured DEV aggregate source")
+            from scripts.aggregate.controller import migrate_cloud
+
+            entered = True
+            return migrate_cloud(event, state, config, environ, http, profiles=profiles)
         run_id = event.get("run_id")
         if not isinstance(run_id, str) or not run_id:
             raise PolicyError("An existing run_id is required")
@@ -121,7 +138,9 @@ def cloud_delivery(event, state, config, config_path, environ, http, controller,
                 and config.get("recovery_store")
             ):
                 raise
-            reconcile_controller(config, state, http, key, profiles=profiles)
+            reconcile_controller(
+                config, state, http, key, profiles=profiles, current_identity=identity
+            )
             # Recheck the complete history; recovery never grants a blanket bypass.
             receipt_path, receipt = cloud_fence(event, state, environ, http)
         if event.get("live") is not True:
@@ -156,18 +175,7 @@ def cloud_delivery(event, state, config, config_path, environ, http, controller,
             # or executor loss discards both, preserving the replay fence.
             save_receipt(receipt_path, receipt)
         elif not entered:
-            # Never anchor on a rejected pre-dispatch run: older ambiguity must still block.
-            # These records also vanish when their attempt snapshot is discarded.
-            try:
-                identity = cloud_identity(environ)
-            except PolicyError:
-                identity = None
-            if identity:
-                folder = state / "no-dispatch"
-                folder.mkdir(mode=0o700, exist_ok=True)
-                save_receipt(
-                    folder / (identity["run_id"] + "-" + identity["attempt_id"] + ".json"), identity
-                )
+            save_no_dispatch(state, environ)
 
 
 def reconcile_controller(
@@ -190,6 +198,21 @@ def reconcile_controller(
     head = checkpoints.head()
     downloaded = checkpoints.get() if head else None
     origin = checkpoint_origin_profile(config, downloaded, profiles) if downloaded else config
+    if namespace == "delivery" and config.get("server") == DEV_SERVER:
+        from .aggregate_recovery import reconcile_if_migrated
+
+        result = reconcile_if_migrated(
+            config,
+            state,
+            http,
+            key,
+            checkpoints,
+            downloaded,
+            profiles=profiles,
+            current_identity=current_identity,
+        )
+        if result is not None:
+            return result
     scratch = Journal(state / "recovery-reads.sqlite3")
     try:
         origin_digest = config_digest(origin)
@@ -328,12 +351,6 @@ def cloud_fence(
     investigation=False,
     recoverable=False,
 ):
-    """Refuse replay when the platform discarded a previous attempt's journal.
-
-    Platform run history is outside the attempt snapshot. A receipt inside the
-    adopted snapshot proves that a previous delivery's journal survived with it.
-    A lost/cancelled attempt has no such receipt and must be reconciled, not replayed.
-    """
     from collegium_pipeline.domain import PolicyError
     from collegium_pipeline.recovery import ExternalRecoveryRequired
 
@@ -464,7 +481,6 @@ def cloud_service(event, state, config, environ, http, *, working=False, profile
 
 
 def state_probe(event, state, config, environ, http):
-    """Bounded diagnostic namespace only: no agent, broker or repository mutations."""
     import time
 
     from collegium_pipeline.domain import PolicyError, Task
@@ -544,7 +560,6 @@ def state_probe(event, state, config, environ, http):
 
 
 def github_recovery_probe(event, state, config, environ, http):
-    """Fixed App-backed fixture; drop a real mutation reply before its journal receipt."""
     import time
 
     from collegium_pipeline.broker import PRBroker
@@ -760,7 +775,6 @@ def github_recovery_probe(event, state, config, environ, http):
 
 
 def recovery_probe(event, state, config, environ, http):
-    """One fixed private-Claude diagnostic, in a separate journal; no GitHub mutations."""
     if "aggregate_admission" in config:
         from .domain import PolicyError
 

@@ -1,5 +1,3 @@
-"""Person-confirmed investigation decisions and sealed, paused delivery admission."""
-
 import hmac
 import json
 import time

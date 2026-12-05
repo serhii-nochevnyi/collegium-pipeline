@@ -1,9 +1,10 @@
-"""Explicit opt-in route for NativeJobs; never installs or migrates a bundle."""
+"""Native worker route; never installs or migrates a bundle."""
 
 from contextlib import contextmanager
 from dataclasses import asdict
 
 from collegium_pipeline.delivery_workers import NativeJobs
+from collegium_pipeline.investigation_workers import InvestigationJobs
 from collegium_pipeline.platform import Collegium
 
 from .admission import job_stage
@@ -33,7 +34,7 @@ class PoolPlatform:
         finally:
             journal.aggregate_worker_scope = previous
 
-    def finish_root(self, root):
+    def finish_root(self, root, *, close=False):
         if self.http is not self.original_http or self.pool.http is not self.pool_http:
             raise Denied("admission_evidence_only_no_dispatch")
         journal = self.client.journal
@@ -74,9 +75,22 @@ class PoolPlatform:
                 raise Denied("unregistered_shutdown_requires_no_effect_proof")
             require_fresh_registration(journal, root)
             return {"state": "ready", "configured": True, "reason": "shutdown_without_admission"}
-        # A green PR, block or failure can still be resumed for authorized
-        # repair. Flush usage, retaining the root reservation for that owner.
-        return {**self.admissions.finish_root(root), "configured": True}
+        closing = close or any(
+            e["kind"] == "manual_shutdown" and e["data"].get("mode") in {"cancel", "drain"}
+            for e in journal.events(root)
+        )
+        result = self.admissions.finish_root(root, close=closing)
+        return {
+            **result,
+            "configured": True,
+            **(
+                {"root_closed": True}
+                if closing
+                and result["state"] == "ready"
+                and result.get("result", {}).get("status") == "prepared"
+                else {}
+            ),
+        }
 
     def _platform(self, journal, job, *, settle=True):
         if self.http is not self.original_http or self.pool.http is not self.pool_http:
@@ -104,8 +118,6 @@ class PoolPlatform:
     def dispatch(self, journal, job, version, **kwargs):
         platform, state = self._platform(journal, job)
         if platform is None:
-            # NativeJobs.execute_packet ignores dispatch's result and polls;
-            # no dispatch intent or paid session exists while admission is held.
             return {"action": "aggregate_held", **state}
         with self.routed(journal, job):
             if self.pool.config.get("reuse_worker_sessions") is True:
@@ -144,7 +156,10 @@ class PoolPlatform:
 
 
 def attach(pool, admissions, *, prepare_root=None):
-    if type(pool) is not NativeJobs or pool.journal is not admissions.client.journal:
+    if (
+        type(pool) not in (NativeJobs, InvestigationJobs)
+        or pool.journal is not admissions.client.journal
+    ):
         raise Denied("admission_requires_native_job_pool")
     if isinstance(pool.platform, PoolPlatform):
         if pool.platform.admissions is not admissions or pool.platform.prepare_root != prepare_root:

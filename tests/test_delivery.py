@@ -168,7 +168,8 @@ class WorkersHttp(FakeHttp):
                 "type": "user.message",
                 "traceparent": "00-trace-id-parent-01",
                 "content": [{"type": "text", "text": json.dumps(p)}],
-            }
+            },
+            {"type": "session.status_running", "execution_id": row["turn_id"]},
         ]
         events += self.tool(
             PROBE_COMMAND,
@@ -204,7 +205,11 @@ class WorkersHttp(FakeHttp):
             "checkout",
         )
         events.append(
-            {"type": "session.status_idle", "usage": {"input_tokens": 10, "output_tokens": 10}}
+            {
+                "type": "session.status_idle",
+                "execution_id": row["turn_id"],
+                "usage": {"input_tokens": 10, "output_tokens": 10},
+            }
         )
         return {
             "session": {
@@ -474,7 +479,7 @@ class DeliveryTests(unittest.TestCase):
     def test_completed_checkout_protocol_failure_retries_without_weakening_proof(self):
         def mutate(packet, obs):
             if packet["stage"] == "planning" and packet["job_key"].endswith(":0"):
-                obs["events"][3]["input"]["command"] += " && echo changed"
+                obs["events"][4]["input"]["command"] += " && echo changed"
 
         self.http.mutate = mutate
         result = self.until("plan_review")
@@ -488,7 +493,7 @@ class DeliveryTests(unittest.TestCase):
 
     def test_checkout_protocol_retry_is_bounded(self):
         def mutate(packet, obs):
-            obs["events"][3]["input"]["command"] += " && echo changed"
+            obs["events"][4]["input"]["command"] += " && echo changed"
 
         self.http.mutate = mutate
         result = self.until("failed")
@@ -502,7 +507,7 @@ class DeliveryTests(unittest.TestCase):
 
         def truncate(packet, observed):
             if packet["stage"] == "validating" and packet["job_key"].endswith(":0"):
-                observed["events"][4]["output"] = "<persisted-output>\nOutput too large (40KB)."
+                observed["events"][5]["output"] = "<persisted-output>\nOutput too large (40KB)."
 
         self.http.mutate = truncate
         self.driver.step(self.run)
@@ -562,7 +567,7 @@ class DeliveryTests(unittest.TestCase):
 
     def test_checkout_rejection_replays_usage_after_interrupted_delivery_save(self):
         def mutate(packet, obs):
-            obs["events"][3]["input"]["command"] += " && echo changed"
+            obs["events"][4]["input"]["command"] += " && echo changed"
             obs["events"][-1]["usage"] = {"input_tokens": self.config["max_total_tokens"] + 1}
 
         self.http.mutate = mutate
@@ -606,6 +611,28 @@ class DeliveryTests(unittest.TestCase):
             {"observed_tokens": 0, "usage_verified": True},
         )
 
+    def test_discarded_usage_matches_authority_cache_normalization(self):
+        from scripts.aggregate.settlements import tokens
+
+        for usage in (
+            {
+                "input_tokens": 30,
+                "output_tokens": 5,
+                "cached_input_tokens": 20,
+                "cache_read_input_tokens": 20,
+            },
+            {"input_tokens": 10, "output_tokens": 5, "cache_write_input_tokens": 20},
+        ):
+            with self.subTest(usage=usage):
+                observed = {"events": [{"type": "session.status_idle", "usage": usage}]}
+                self.assertEqual(
+                    self.driver.workers._worker_usage(observed),
+                    {
+                        "observed_tokens": tokens(usage),
+                        "usage_verified": True,
+                    },
+                )
+
     def test_discarded_usage_includes_cache_and_keeps_partial_overrun(self):
         usage = {
             "input_tokens": 10,
@@ -629,6 +656,29 @@ class DeliveryTests(unittest.TestCase):
         self.assertEqual(
             self.driver.workers._worker_usage(observed),
             {"observed_tokens": self.config["max_total_tokens"], "usage_verified": False},
+        )
+
+    def test_malformed_cache_metadata_keeps_known_overrun(self):
+        read = self.config["max_total_tokens"] + 100
+        observed = {
+            "events": [
+                {
+                    "type": "session.status_idle",
+                    "usage": {
+                        "input_tokens": 10,
+                        "output_tokens": 20,
+                        "cache_read_input_tokens": read,
+                        "cached_input_tokens": None,
+                    },
+                }
+            ]
+        }
+        self.assertEqual(
+            self.driver.workers._worker_usage(observed),
+            {
+                "observed_tokens": read + 30,
+                "usage_verified": False,
+            },
         )
 
     def test_accepted_plan_without_usage_consumes_reservation(self):
@@ -755,9 +805,9 @@ class DeliveryTests(unittest.TestCase):
 
         def mutate(packet, obs):
             if packet["stage"] == "validating":
-                checkout = json.loads(obs["events"][4]["output"].split("=", 1)[1])
+                checkout = json.loads(obs["events"][5]["output"].split("=", 1)[1])
                 checkout["results"][0]["exit_code"] = 1
-                obs["events"][4]["output"] = "COLLEGIUM_CHECKOUT=" + json.dumps(checkout)
+                obs["events"][5]["output"] = "COLLEGIUM_CHECKOUT=" + json.dumps(checkout)
 
         self.http.mutate = mutate
         self.driver.step(self.run)
@@ -784,9 +834,9 @@ class DeliveryTests(unittest.TestCase):
 
         def mutate(packet, obs):
             if packet["stage"] == "validating":
-                checkout = json.loads(obs["events"][4]["output"].split("=", 1)[1])
+                checkout = json.loads(obs["events"][5]["output"].split("=", 1)[1])
                 checkout["results"][0]["argv"] = self.config["validation_commands"][0]
-                obs["events"][4]["output"] = "COLLEGIUM_CHECKOUT=" + json.dumps(checkout)
+                obs["events"][5]["output"] = "COLLEGIUM_CHECKOUT=" + json.dumps(checkout)
 
         self.http.mutate = mutate
         created = self.http.created
@@ -1020,7 +1070,7 @@ class DeliveryTests(unittest.TestCase):
 
     def test_wrong_runtime_effort_rejected_before_candidate(self):
         def mutate(packet, obs):
-            obs["events"][2]["output"] = MARKER + json.dumps(
+            obs["events"][3]["output"] = MARKER + json.dumps(
                 [{"pid": 8, "harness": "codex", "model": "openai/gpt-6.2-sol", "effort": "low"}]
             )
 
@@ -1050,7 +1100,7 @@ class DeliveryTests(unittest.TestCase):
                     "head": packet["revision"]["head"],
                     "results": [{"argv": ["python3", "-m", "unittest"], "exit_code": 1}],
                 }
-                obs["events"][4]["output"] = "COLLEGIUM_CHECKOUT=" + json.dumps(data)
+                obs["events"][5]["output"] = "COLLEGIUM_CHECKOUT=" + json.dumps(data)
 
         self.http.mutate = mutate
         self.until("validating")

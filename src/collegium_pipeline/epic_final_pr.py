@@ -1,5 +1,3 @@
-"""Durable final epic publication, following accepted combined integration."""
-
 import re
 import time
 
@@ -12,8 +10,6 @@ TARGET_REASON = "Final target differs from admission; target revision requires e
 
 
 class FinalAuthority:
-    """Canonical root accounting for one exact derived final-publication role."""
-
     def __init__(self, config, journal, artifacts, root, key, identity, *, observation_only=False):
         from .artifacts import Artifacts
         from .epic_profile import publication_config, publication_policy
@@ -187,7 +183,6 @@ class FinalAuthority:
 
 
 def hold_changed_target(engine, root, doc, github, head, *, clear_paused=False):
-    """Expose a frozen-target mismatch without granting target-refresh authority."""
     from .shutdown import requested
 
     if not engine.config.get("epic_delivery") or requested(engine.journal, root):
@@ -286,7 +281,6 @@ def hold_changed_target(engine, root, doc, github, head, *, clear_paused=False):
 
 
 def publish(engine, root, policy):
-    """All publication entry points share readiness and target-drift handling."""
     if root != policy["epic_id"] or engine.config["repository"] != policy["repository"]:
         raise PolicyError("No installed final PR policy for this epic")
     doc = engine.load(root)

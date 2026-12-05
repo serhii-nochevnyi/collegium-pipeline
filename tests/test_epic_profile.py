@@ -86,6 +86,166 @@ class EpicProfileTests(unittest.TestCase):
             self.parent["native_broker"],
         )
 
+    def test_completed_literal_epic_selects_its_frozen_final_broker_for_recovery(self):
+        from collegium_pipeline.aggregate_recovery import _publication_profile
+
+        root = self.engine.admit(self.graph)["run_id"]
+        self.assertNotIn("epic_origin", self.config)
+        before = copy.deepcopy(self.config)
+        actual = _publication_profile(self.config, self.f.journal, root, None)
+        self.assertEqual(actual["native_broker"], self.spec["final_broker"])
+        self.assertEqual(actual["base_branch"], self.spec["final_branch"])
+        self.assertTrue(actual["broker_enabled"])
+        self.assertEqual(self.config, before)
+        child = self.f.journal.admit(
+            Task(**self.graph["tickets"][0]["task"]), config_digest(self.config)
+        )
+        self.assertEqual(_publication_profile(self.config, self.f.journal, child, None), before)
+
+    def test_literal_final_read_tail_uses_the_original_final_helper_without_dispatch(self):
+        self.check_literal_final_read_tail()
+
+    def test_warm_final_read_retains_its_original_byte_identical_code_revision(self):
+        self.check_literal_final_read_tail(revised=True)
+
+    def test_queued_final_read_recovers_without_a_started_receipt_or_another_dispatch(self):
+        self.check_literal_final_read_tail(queued=True)
+
+    def test_malformed_final_read_returns_a_typed_recovery_error(self):
+        self.check_literal_final_read_tail(malformed=True)
+
+    def check_literal_final_read_tail(self, *, revised=False, queued=False, malformed=False):
+        from types import SimpleNamespace
+
+        from test_native_broker import PlatformFixture
+
+        from collegium_pipeline.aggregate_recovery import _read_helper_tails
+        from collegium_pipeline.epic_profile import publication_config
+        from collegium_pipeline.native_broker import ScriptTransport, binding_digest
+        from collegium_pipeline.transport import RemoteError
+
+        self.config.update(broker_transport="collegium_script", github_connection_id="app")
+        preview = {
+            **self.config,
+            "base_branch": self.spec["final_branch"],
+            "native_broker": self.spec["final_broker"],
+        }
+        native = PlatformFixture(preview)
+        native.row["project_id"] = self.config["project_id"]
+        native.code["current"]["version"] = 1
+        self.spec["final_broker"]["approved_digest"] = binding_digest(native.row, native.code)
+        root = self.engine.admit(self.graph)["run_id"]
+        doc = self.engine.load(root)
+        policy = publication_policy(self.config, root, doc)
+        doc["final_pr"] = {
+            "policy_digest": digest(policy),
+            "head": policy["head"],
+            "target_head": policy["target_head"],
+        }
+        self.engine.save(root, doc)
+        actual = publication_config(self.config, policy)
+        path = "/api/automations/" + self.spec["final_broker"]["automation_id"]
+
+        historical = {}
+        queue_id = "itm_1796253264547000001_abcdefabcdef"
+
+        def request(method, url, payload=None):
+            if url == path + "/code?version=1":
+                files = copy.deepcopy(native.code["current"]["files"])
+                if historical.get("wrong_files"):
+                    files["unapproved.py"] = "different code"
+                return {"current": {"version": 1, "files": files}}, {}
+            if url.startswith("/api/automations/") and not url.startswith(path):
+                raise RemoteError("Read belongs to another pinned helper", status=404)
+            if url == path + "/runs?limit=100":
+                return {"runs": [{"id": "1", "item_id": queue_id}]}, {}
+            row, headers = native.request(method, url, payload)
+            if queued and method == "POST":
+                return {"run": None, "item": {"id": queue_id}}, headers
+            if "/runs/" in url:
+                rid = url.rsplit("/", 1)[1]
+                row.update(
+                    id=rid,
+                    automation_id=self.spec["final_broker"]["automation_id"],
+                    code_ref="v1",
+                    item_id=queue_id if queued else None,
+                    item={
+                        "id": queue_id if queued else None,
+                        "event": {"data": native.requests[rid]},
+                    },
+                )
+                if historical.get("malformed"):
+                    from collegium_pipeline.native_broker import MARKER
+
+                    row["output_tail"] = MARKER + "{"
+            return row, headers
+
+        http = SimpleNamespace(request=request)
+        sequence = self.f.journal.connection.execute("SELECT MAX(sequence) FROM events").fetchone()[
+            0
+        ]
+        native.reply = {"ref": "refs/heads/main", "object": {"sha": self.f.base}}
+        transport = ScriptTransport(actual, http, self.f.journal, root)
+        if queued:
+            from unittest.mock import patch
+
+            with patch.object(
+                transport, "assigned_run", side_effect=RuntimeError("cut after queue receipt")
+            ):
+                with self.assertRaisesRegex(RuntimeError, "cut after queue receipt"):
+                    transport.request("GET", "/repos/owner/repo/git/ref/heads/main")
+            self.assertFalse(
+                any(e["kind"] == "broker_rpc_started" for e in self.f.journal.events(root))
+            )
+        else:
+            self.assertEqual(
+                transport.request("GET", "/repos/owner/repo/git/ref/heads/main")[0], native.reply
+            )
+        if revised:
+            native.code["current"]["version"] = 2
+        before = tuple(self.f.journal.connection.iterdump())
+        if malformed:
+            historical["malformed"] = True
+            with self.assertRaisesRegex(PolicyError, "read.*JSON"):
+                _read_helper_tails(
+                    self.config,
+                    self.f.journal,
+                    http,
+                    {config_digest(self.config): self.config},
+                    sequence,
+                    None,
+                    None,
+                )
+            self.assertEqual(tuple(self.f.journal.connection.iterdump()), before)
+            self.assertEqual(native.submissions, 1)
+            return
+        for _ in range(2):
+            helpers, contexts = _read_helper_tails(
+                self.config,
+                self.f.journal,
+                http,
+                {config_digest(self.config): self.config},
+                sequence,
+                None,
+                None,
+            )
+            self.assertEqual(len(helpers), 1)
+            self.assertEqual(contexts, {})
+        if revised:
+            historical["wrong_files"] = True
+            with self.assertRaisesRegex(PolicyError, "historical read code"):
+                _read_helper_tails(
+                    self.config,
+                    self.f.journal,
+                    http,
+                    {config_digest(self.config): self.config},
+                    sequence,
+                    None,
+                    None,
+                )
+        self.assertEqual(tuple(self.f.journal.connection.iterdump()), before)
+        self.assertEqual(native.submissions, 1)
+
     def test_missing_ref_or_occupied_integration_ref_never_admits_children(self):
         branch = self.spec["integration_branch"]
         del self.f.shared.refs[branch]

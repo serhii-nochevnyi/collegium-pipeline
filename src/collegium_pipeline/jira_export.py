@@ -1,5 +1,3 @@
-"""Checkpointed, manual export of an approved paused graph. No blind write retries."""
-
 from .domain import PolicyError, digest
 from .jira_epics import result_object
 

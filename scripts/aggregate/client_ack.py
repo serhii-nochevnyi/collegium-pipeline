@@ -53,7 +53,7 @@ def _observed(client, root, wanted):
     if (
         observation["request"] != held["document"]["request"]
         or observation["request_digest"] != wanted
-        or observation["authority_binding"] != client.binding
+        or observation["authority_binding"] != bindings.binding_for_request(client, root, wanted)
         or state_file.sha(observation["receipt"].encode()) != observation["receipt_digest"]
     ):
         raise Denied("ack_observation_differ")
@@ -80,7 +80,11 @@ def prepare(client, root, wanted):
             "origin": client.writer,
         }
         acks.checked(ack)
-        document = {"ack": ack, "request_digest": wanted, "binding_digest": digest(client.binding)}
+        document = {
+            "ack": ack,
+            "request_digest": wanted,
+            "binding_digest": digest(bindings.binding_for_request(client, root, wanted)),
+        }
         if existing is None:
             client.journal.connection.execute(
                 "INSERT INTO aggregate_client_ack_intents VALUES(?,?,?,1,NULL,NULL)",
@@ -96,10 +100,6 @@ def prepare(client, root, wanted):
     try:
         checkpoint = bindings.durable_tick(client.journal, root, client.native)
     except Exception:
-        # This invocation has not returned a payload, so no ACK POST can have
-        # been authorized by it. Preserve this local positive before-return
-        # fact. A cold restored state1 remains observation-only; never infer
-        # non-submission merely from a failed checkpoint/unknown remote state.
         with client.journal.transaction():
             client.journal.connection.execute(
                 "UPDATE aggregate_client_ack_intents SET state=0 "
@@ -173,6 +173,7 @@ def confirm(client, root, wanted, http):
     row = _get(client, root, wanted)
     if row is None:
         raise Denied("ack_rpc_not_submitted")
+    bindings.binding_for_request(client, root, wanted)
     if row[2] == 2:
         checkpoint = bindings.durable_tick(client.journal, root, client.native)
         return {
@@ -187,7 +188,7 @@ def confirm(client, root, wanted, http):
     if document != {
         "ack": document["ack"],
         "request_digest": wanted,
-        "binding_digest": digest(client.binding),
+        "binding_digest": digest(bindings.binding_for_request(client, root, wanted)),
     } or (document["ack"]["request"], document["ack"]["receipt_digest"]) != (
         observed["request"],
         observed["receipt_digest"],
@@ -224,13 +225,7 @@ def confirm(client, root, wanted, http):
 
 
 def rearm(client, root, wanted, http):
-    """Retire a proven terminal/non-applied ACK before a new single preparation.
-
-    This does not retry the old POST. The native run must already be known and
-    terminal, with the original reply still retained. Unknown submissions and
-    bare HTTP errors cannot use this route. Source state/event is checkpointed
-    before the separate prepare call can yield a fresh POST payload.
-    """
+    """Retire a proven terminal/non-applied ACK before a new single preparation."""
     _idle(client)
     observed = _observed(client, root, wanted)
     before = _get(client, root, wanted)
@@ -241,7 +236,7 @@ def rearm(client, root, wanted, http):
     if document != {
         "ack": document["ack"],
         "request_digest": wanted,
-        "binding_digest": digest(client.binding),
+        "binding_digest": digest(bindings.binding_for_request(client, root, wanted)),
     } or (document["ack"]["request"], document["ack"]["receipt_digest"]) != (
         observed["request"],
         observed["receipt_digest"],
@@ -256,6 +251,7 @@ def rearm(client, root, wanted, http):
         before[4],
         before[3],
         observed_version=observed["native"]["version"],
+        source_client=client,
     )
     with client.journal.transaction():
         current = _get(client, root, wanted)

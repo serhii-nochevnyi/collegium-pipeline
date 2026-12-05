@@ -1,5 +1,3 @@
-"""Manual, read-only cloud investigation lane with independent signed recovery."""
-
 import json
 import re
 import time
@@ -27,10 +25,9 @@ RECOVERY_SERVICE = "investigate-mcp-recovery-service-v1"
 
 
 class LostResearchReply:
-    """Fixed service cut: the second real prompt succeeds, but its reply is withheld."""
-
     def __init__(self, http, root):
         self.http, self.root, self.accepted = http, root, []
+        self.origin, self.headers = getattr(http, "origin", None), getattr(http, "headers", None)
 
     def request(self, method, path, payload=None, **kwargs):
         response = self.http.request(method, path, payload, **kwargs)
@@ -144,7 +141,9 @@ def dispatch(
     delivery_config=None,
 ):
     if "aggregate_admission" in config:
-        raise PolicyError("Aggregate investigation boundaries are not integrated")
+        from scripts.aggregate.controller import settings_checked
+
+        settings_checked(config)
     fields = {
         "preflight": {"action", "operation"},
         "prepare": {"action", "operation", "intake"},
@@ -171,6 +170,10 @@ def dispatch(
         raise PolicyError("Investigation requires disabled installed authority")
     if operation in {"tick", "recovery-hold", "checkpoint-hold"} and event["live"] is not True:
         raise PolicyError("Paid investigation dispatch requires explicit live=true")
+    if operation == "recovery-hold" and "aggregate_admission" in config:
+        raise PolicyError(
+            "Aggregate investigation uses normal tick; legacy reply-cut is unsupported"
+        )
     identity = hooks["cloud_identity"](environ)
     recovery_owner(config, identity)
     key = environ.get("PIPELINE_CONTROL_KEY")
@@ -220,7 +223,7 @@ def dispatch(
         try:
             fence, receipt = hooks["cloud_fence"](event, state, environ, http, investigation=True)
         except ExternalRecoveryRequired:
-            hooks["reconcile_controller"](execution, state, http, key)
+            hooks["reconcile_controller"](execution, state, http, key, current_identity=identity)
             fence, receipt = hooks["cloud_fence"](event, state, environ, http, investigation=True)
         entered = True
         with serial_lock(state / "journal.sqlite3"):
@@ -240,6 +243,9 @@ def dispatch(
                     else http
                 )
                 engine = Investigations(execution, journal, worker_http, state / "artifacts")
+                configure_accounting(
+                    engine, environ, worker_http, identity, key, state / "artifacts", operation
+                )
                 response = None
                 if operation == "prepare":
                     intake = event["intake"]
@@ -275,6 +281,7 @@ def dispatch(
                             raise PolicyError(
                                 "Decision requires its installed working delivery policy"
                             )
+                        require_accounting_settled(engine, root)
                         if operation == "decision-preview":
                             response = preview(engine, root, delivery_config)
                         else:
@@ -360,6 +367,8 @@ def dispatch(
                         )
                         return 0
                     result = {"run_id": root}
+                if operation in {"tick", "recovery-hold", "repair"}:
+                    flush_accounting(engine, result["run_id"])
                 if operation not in {"status", "decision-preview"}:
                     journal.checkpoint({"kind": "tick", "run_id": result["run_id"]})
                 print(
@@ -397,3 +406,55 @@ def dispatch(
             target.parent.mkdir(parents=True, exist_ok=True)
             hooks["save_receipt"](target, identity)
     return 0
+
+
+ACCOUNTING_TERMINAL = {"ready_for_decision", "decision_approved", "needs_input"}
+
+
+def configure_accounting(engine, environ, http, identity, key, artifacts, operation):
+    if "aggregate_admission" not in engine.config:
+        return
+    from scripts.aggregate.controller import prepare_cloud
+
+    context = prepare_cloud(
+        engine.config, engine.journal, environ, http, identity, operation, key, artifacts
+    )
+    context.initialize(engine.jobs)
+
+
+def flush_accounting(engine, root):
+    from .ticket_cloud import record_resource_status
+
+    db = engine.journal.connection
+    registered = db.execute(
+        "SELECT 1 FROM sqlite_master WHERE name='aggregate_admission_roots'"
+    ).fetchone()
+    if "aggregate_admission" in engine.config and not (
+        registered
+        and db.execute("SELECT 1 FROM aggregate_admission_roots WHERE root=?", (root,)).fetchone()
+    ):
+        return {"state": "ready", "configured": True, "unreserved": True}
+    closing = False
+    if engine.jobs.resource_accounting_enabled:
+        closing = engine.load(root)["state"] in ACCOUNTING_TERMINAL
+        result = engine.jobs.platform.finish_root(root, close=closing)
+    else:
+        result = engine.jobs.flush_resources(root)
+    if result.get("configured") is False:
+        return result
+    if closing:
+        result["root_closed"] = (
+            result["state"] == "ready" and result.get("result", {}).get("status") == "prepared"
+        )
+    record_resource_status(engine.journal, root, result)
+    return result
+
+
+def require_accounting_settled(engine, root):
+    if "aggregate_admission" not in engine.config:
+        return
+    from .ticket_cloud import resource_status
+
+    resources = resource_status(engine.journal, root)
+    if not resources or resources["state"] != "ready" or not resources.get("root_closed"):
+        raise PolicyError("Investigation accounting requires its original terminal ACKs")

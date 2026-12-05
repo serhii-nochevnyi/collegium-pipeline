@@ -1,9 +1,4 @@
-"""Read-only source-intent validation; not a native grant or persistence adapter.
-
-The compiled snapshot reader must verify fixed helper/code/native committed-state
-provenance before returning its SQLite bytes. That reader and real authority-key
-visibility are separate deployment obligations, not proven by a test callback.
-"""
+"""Read-only source-intent validation; not a native grant or persistence adapter."""
 
 import hashlib
 import json
@@ -126,7 +121,7 @@ def registered(sources, owner):
         raise Denied("source_not_uniquely_registered")
     source = matches[0]
     if (
-        set(source) - {"job_abandonment_guard", "write_abandonment_guard"}
+        set(source) - {"job_abandonment_guard", "write_abandonment_guard", "source_upgrade"}
         != {
             "automation_id",
             "project_id",
@@ -156,6 +151,10 @@ def registered(sources, owner):
         )
     ):
         raise Denied("source_registry_differ")
+    if "source_upgrade" in source:
+        from . import bindings
+
+        bindings.source_upgrade_checked(source["source_upgrade"], source)
     return source
 
 
@@ -252,10 +251,28 @@ def authorize(
             elif _ack is not None:
                 from . import acks
 
-                acks.source_checked(connection, _ack, policy, authority_binding)
+                acks.source_checked(
+                    connection,
+                    _ack,
+                    policy,
+                    authority_binding,
+                    source=source,
+                    source_code_ref="v" + str(current["version"]),
+                    http=http,
+                )
                 settlement = None
             else:
-                settlement = settlements.checked(connection, command, root, sequence, source, http)
+                settlement = settlements.checked(
+                    connection,
+                    command,
+                    root,
+                    sequence,
+                    source,
+                    http,
+                    policy=policy,
+                    authority_binding=authority_binding,
+                    source_code_ref="v" + str(current["version"]),
+                )
         finally:
             connection.close()
     after = current_source(http, path, source, origin, allow_inactive=denial_only)

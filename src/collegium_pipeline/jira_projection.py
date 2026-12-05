@@ -1,5 +1,3 @@
-"""Read-only Jira workflow projection plans. A preview never authorizes a write."""
-
 import re
 from uuid import UUID
 

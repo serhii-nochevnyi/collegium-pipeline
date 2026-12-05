@@ -50,3 +50,35 @@ by serhii-nochevnyi at 2026-11-30 16:09:08 UTC (18:09 Kyiv), merge commit
 c1c0e58445186aaa6e8e40ce714040fc8125ca41. Its head was unchanged.
 The earlier reports describing PR357 as open are historical snapshots.
 The personal pipeline repository main remained unchanged.
+
+### Existing session before its first prompt (2026-12-05)
+
+A verified existing session can carry `prompt_not_started` only after a complete
+empty user-message history and either no original prompt effect attempt or the
+write-ahead hook's positive no-call record. Empty history after an uncertain
+prompt submission still blocks reconciliation. This marker permits the normal
+manual dispatcher to resume the same session and original prompt idempotency
+key; it neither creates a replacement nor claims a completed worker turn.
+The signed-source/SDK fixture performs that handoff, one prompt submission and
+two repeated resumes with unchanged session/turn IDs. Native deployment remains
+unverified; these are local platform-shaped protocol fixtures.
+
+### Typed repository-target receipts (2026-12-05)
+
+Pending legacy repository-target and probe-close reads now keep the transport
+reconstructed by their original typed action, including its frozen capability
+and `target_repo_scope.json` check. Only that temporary transport's journal
+reference moves from the committed prefix to the observed local tail. The
+original helper, request, historical code and receipt checks remain in force.
+Local fixtures issue the helper grant from the actual package before admission,
+then verify pending target/probe recovery twice with no extra helper POST,
+provider mutation or journal change.
+
+### Failed prompt checkpoint in a warm local tail
+
+Warm comparison gathers original worker observations for prompt effect records
+after the native head. It admits only an adjacent attempt/no-call pair for the
+original native pending intent, and only with the verified unsent-prompt result.
+No synthetic launch is stored. The fixture cuts the actual prompt checkpoint
+after allowing preceding SDK metadata ticks, verifies custody twice without
+journal writes, then resumes the same session and key once.

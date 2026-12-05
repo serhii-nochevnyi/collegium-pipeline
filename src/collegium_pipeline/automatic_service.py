@@ -1,5 +1,3 @@
-"""Pinned DEV-only three-cut recovery fixture; never a product fault switch."""
-
 import json
 import os
 import signal

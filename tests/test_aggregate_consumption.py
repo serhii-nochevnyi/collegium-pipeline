@@ -222,11 +222,15 @@ class AggregateConsumptionTests(unittest.TestCase):
                 )
 
     def test_settled_or_stopped_current_state_cannot_use_cached_original_permission(self):
-        for state in ("settled", "stopped", "cancelled", "drained"):
+        for state in ("settled", "stopped", "cancelled", "drained", "shutdown_request"):
             with self.subTest(state=state):
                 f, journal, root, held, wanted, operation, publish, cmd = self.permit()
                 if state == "stopped":
                     publish(cmd("stop"))
+                elif state == "shutdown_request":
+                    journal.record(
+                        root, "manual_shutdown_request", {"mode": "cancel", "root": root}
+                    )
                 elif state in {"cancelled", "drained"}:
                     journal.record(
                         root,

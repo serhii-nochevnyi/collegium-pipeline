@@ -1,5 +1,3 @@
-"""Capture bounded regular-file excerpts from an independently pinned Git revision."""
-
 import hashlib
 import json
 import re

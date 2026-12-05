@@ -40,6 +40,38 @@ def request(project="A"):
 
 
 class AggregateAccountingTests(unittest.TestCase):
+    def test_prepared_retirement_is_root_scoped_and_never_retires_a_submission(self):
+        connection = sqlite3.connect(":memory:")
+        self.addCleanup(connection.close)
+        ledger = CORE.Ledger(connection, policy())
+        first, second = request(), request("B")
+        for value in (first, second):
+            ledger.reserve(value)
+        queued, submitted = str(uuid4()), str(uuid4())
+        ledger.prepare_job(first["root"], queued, "work", 10)
+        ledger.prepare_job(second["root"], submitted, "work", 10)
+        ledger.submitted(submitted, job=True)
+        before = ledger.snapshot()
+        for job, root in ((queued, second["root"]), (submitted, second["root"])):
+            with self.assertRaisesRegex(CORE.Denied, "prepared_job_not_unsubmitted"):
+                ledger.settle_job_absent(job, root=root, prepared_only=True)
+            self.assertEqual(ledger.snapshot(), before)
+        self.assertFalse(
+            ledger.settle_job_absent(queued, root=first["root"], prepared_only=True)["duplicate"]
+        )
+        self.assertTrue(
+            ledger.settle_job_absent(queued, root=first["root"], prepared_only=True)["duplicate"]
+        )
+        self.assertFalse(ledger.submitted(queued, job=True)["may_submit"])
+        ledger.close(first["root"])
+        self.assertFalse(ledger.stopped())
+        self.assertEqual(
+            connection.execute(
+                "SELECT status FROM authority_jobs WHERE job=?", (submitted,)
+            ).fetchone()[0],
+            2,
+        )
+
     def test_domains_share_ceiling_and_keep_validation_review_reserves(self):
         c = sqlite3.connect(":memory:")
         self.addCleanup(c.close)

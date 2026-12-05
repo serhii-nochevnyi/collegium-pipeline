@@ -1,9 +1,4 @@
-"""Current-state retention of unresolved submit receipts, not native authority.
-
-The native adapter must commit this canonical registry together with its matching
-checkpoint and authenticate the predecessor's successful native commit first.
-Historical archive retention is insufficient for unresolved effects.
-"""
+"""Current-state retention of unresolved submit receipts, not native authority."""
 
 import json
 

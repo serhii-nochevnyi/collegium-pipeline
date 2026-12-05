@@ -1,8 +1,4 @@
-"""Opt-in worker HTTP boundary. Not installed until explicit aggregate cutover.
-
-Admission and acknowledged SUBMIT must precede dispatch. This adapter does not
-run a second controller or turn an uncertain first use into a new submission.
-"""
+"""Opt-in worker HTTP boundary. Not installed until explicit aggregate cutover."""
 
 import json
 from urllib.parse import quote
@@ -99,8 +95,6 @@ class WorkerHttp:
             )
             if prior and not context.get("claimed"):
                 return
-            # Atomic absence check + marker: another invocation cannot claim
-            # and submit this same selected attempt after this refusal.
             try:
                 consumption._first_attempt(
                     self.client,
@@ -289,7 +283,6 @@ class WorkerHttp:
         return reply, metadata
 
     def request(self, method, path, payload=None, *, headers=None):
-        # Freeze caller-owned objects before validation and network submission.
         payload = json.loads(encoded(payload))
         headers = json.loads(encoded(headers or {}))
         context = {}
@@ -304,8 +297,6 @@ class WorkerHttp:
             raise
         except RemoteError as error:
             self._refused(context)
-            # Preserve the coordinator's existing unknown-launch recovery path;
-            # never include raw response bodies or credentials in its journal.
             raise PlatformRemoteError(
                 "Worker native request failed; reconcile original identity",
                 status=error.status,

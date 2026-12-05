@@ -1,10 +1,4 @@
-"""Deterministic typed-command preparation, not a native authorization endpoint.
-
-The caller authenticates source scopes/evidence and provides the verified current
-checkpoint. Returned bytes are prepared artifacts only; no external effect is
-permitted until the adapter verifies the exact successful native producer and
-its committed state. Unknown responses observe the original request/run.
-"""
+"""Deterministic typed-command preparation, not a native authorization endpoint."""
 
 import hashlib
 import hmac
@@ -38,7 +32,14 @@ def command_checked(command):
         or not isinstance(command["operation"], str)
         or command["operation"] not in FIELDS
         or not isinstance(command["arguments"], dict)
-        or set(command["arguments"]) != FIELDS[command["operation"]]
+        or (
+            set(command["arguments"]) != FIELDS[command["operation"]]
+            and not (
+                command["operation"] == "absent_job"
+                and set(command["arguments"]) == {"root", "job", "prepared_only"}
+                and command["arguments"]["prepared_only"] is True
+            )
+        )
         or len(encoded(command)) > 4096
     ):
         raise Denied("invalid_typed_command")

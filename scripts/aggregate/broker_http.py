@@ -207,8 +207,6 @@ def prepare_integration_witness(context, operation, actions):
         if previous
         else None
     )
-    # A new owner cannot reuse an old attempt's authority. Renew only with
-    # positive pre-submission proof; any consumed/uncertain effect keeps its wire.
     renew = prior_request is not None and (
         prior_request["payload"]["body"]["native_identity"] != context.client.native
         or prior_request["payload"]["body"]["expires_at"] <= request["payload"]["body"]["issued_at"]
@@ -351,7 +349,6 @@ def namespace_observation_identity(config, journal, operation, control_key):
     ]
     if not references or not control_key:
         raise PolicyError("Namespace observation requires its frozen context and explicit key")
-    # Read authority remains valid after its original owner has stopped.
     from collegium_pipeline import epic_namespace as namespace
     from collegium_pipeline.namespace_client import namespace_policy
 
@@ -403,8 +400,6 @@ def reconcile_integration(config, journal, http, operation, key, artifacts):
         body["native_identity"],
         artifacts=artifacts,
     )
-    # This validates the complete frozen typed payload and, for namespace
-    # profiles, the existing immutable context reference without preparing it.
     integration_request(config, journal, operation, actions)
     refused = reconcile_requests(
         actions.transport,
@@ -599,7 +594,6 @@ def authorize(context, transport, request, wire):
     claimed = client.consume_permit(root, scope["wanted"], operation, http)
     if not claimed["claimed"]:
         raise Denied("broker_http_consumed_write_requires_reconciliation")
-    # The helper and grant both remain pinned after the source checkpoint.
     before_ref = transport.approved_code_ref
     transport.scope()
     if transport.approved_code_ref != before_ref:

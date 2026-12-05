@@ -1,8 +1,4 @@
-"""Viewer-only capture from compiled DEV checkpoint stores, never a grant.
-
-A pinned successful native producer authenticates the archive; no host secret,
-arbitrary path, SQL or caller-provided archive can substitute for this capture.
-"""
+"""Viewer-only capture from compiled DEV checkpoint stores, never a grant."""
 
 import base64
 import hashlib
@@ -77,6 +73,7 @@ def archive_bytes(path, store, owner):
         "store": store,
         "owner": owner,
         "checkpoint": head["checkpoint"],
+        "source_identity": json.loads(json.dumps(snapshot["identity"])),
         "native_grant": False,
     }
 

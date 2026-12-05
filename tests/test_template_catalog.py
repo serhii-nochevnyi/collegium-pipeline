@@ -247,6 +247,10 @@ class TemplateCatalogTests(unittest.TestCase):
             started = self.call("start")
         self.assertEqual(started["run_id"], first["run_id"])
         self.assertEqual(self.hooks["reconcile_controller"].call_args.args[0], self.parent)
+        self.assertEqual(
+            self.hooks["reconcile_controller"].call_args.kwargs["current_identity"],
+            self.f.gateway.identity,
+        )
 
     def test_mixed_retained_and_current_effects_resume_and_restore_under_exact_profiles(self):
         from collegium_pipeline.domain import digest

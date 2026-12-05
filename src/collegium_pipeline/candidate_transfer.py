@@ -1,5 +1,3 @@
-"""Pinned producer checks and tool-artifact transfer; no model copying of file bodies."""
-
 import base64
 import hashlib
 import json
@@ -195,7 +193,6 @@ def resolve(observed, contract, reference, commands):
 
 
 def describe(packet, transfer):
-    """Describe the pinned producer contract without model copying of file bodies."""
     packet["candidate_export"] = transfer
     packet["instructions"] = packet["instructions"].replace(
         "for implementing/fixing return payload.changes mapping regular text paths to "
@@ -218,7 +215,6 @@ def describe(packet, transfer):
 
 
 def bootstrap(packet, checkout):
-    """Recover exact input from the harness-owned original user message."""
     expected = hashlib.sha256(checkout.encode()).hexdigest()
     packet["checkout_payload_command"] = checkout
     command = """python3 - <<'COLLEGIUM_INPUT'
@@ -273,7 +269,6 @@ COLLEGIUM_INPUT""".replace("EXPECTED", repr(expected))
 
 
 def replay(journal, root, job_key, task, packet, checkout):
-    """Keep the persisted artifact-worker input across bundle updates."""
     existing = journal.connection.execute(
         "SELECT id,config_digest FROM runs WHERE repository=? AND source='text' AND source_id=?",
         (task.repository, f"{root}:{job_key}"),

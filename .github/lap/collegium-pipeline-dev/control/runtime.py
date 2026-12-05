@@ -2,13 +2,14 @@ import json
 import os
 import sys
 from pathlib import Path
-_BUNDLE_RUNTIME_SHA256 = '08ec0c7d9cf97d76f36af9ff9b3b3602e6d840ea3673ca041238fbd2e2ed94d9'
+_BUNDLE_RUNTIME_SHA256 = '367c17bad2dac607ee05ca35591770d646dbea2a21f50ea611d39dedb43e577f'
 _BUNDLE_RUNTIME = None
 _BUNDLE_RUNTIME_ENCODING = 'xz-zip'
 _BUNDLE_RUNTIME_TEXT_ENCODING = 'base85'
+_BUNDLE_AGGREGATE_SHA256 = 'df02e4da3698688846ee01d2d8f19846e9e3c141a4aa566eeecf7de7b3ef0de9'
 
-def activate_runtime(root):
-    """Load the exact bounded source archive; no downloads or extraction."""
+def activate_runtime(root, *, environ=None):
+    """Load exact bounded bytes, inline or from the pinned native carrier."""
     global _BUNDLE_RUNTIME
     archive = root / 'runtime.b64'
     import base64
@@ -17,11 +18,25 @@ def activate_runtime(root):
     import re
     import tempfile
     import zipfile
-    try:
-        with archive.open('rb') as stream:
-            encoded = stream.read(2000001)
-    except FileNotFoundError as exc:
-        raise ValueError('Bundle runtime archive is required') from exc
+    source = root / 'runtime-source.json'
+    if source.is_file():
+        import runpy
+        with source.open('rb') as stream:
+            data = stream.read(4097)
+        if len(data) > 4096:
+            raise ValueError('Oversized runtime carrier specification')
+        spec = json.loads(data)
+        if not isinstance(spec, dict) or spec.get('archive_sha256') != _BUNDLE_RUNTIME_SHA256:
+            raise ValueError('Runtime carrier differs from the parent archive')
+        fetch = runpy.run_path(str(root / 'runtime_source.py'))['fetch']
+        environment = os.environ if environ is None else environ
+        encoded = fetch(spec, environment.get('PIPELINE_CONTROL_KEY'))
+    else:
+        try:
+            with archive.open('rb') as stream:
+                encoded = stream.read(2000001)
+        except FileNotFoundError as exc:
+            raise ValueError('Bundle runtime archive is required') from exc
     if len(encoded) > 2000000:
         raise ValueError('Oversized bundle runtime')
     if _BUNDLE_RUNTIME_TEXT_ENCODING == 'base85':
@@ -52,12 +67,37 @@ def activate_runtime(root):
             raise ValueError('Unexpected runtime members')
         if value.testzip() is not None:
             raise ValueError('Corrupt bundle runtime')
+    aggregate = None
+    if _BUNDLE_AGGREGATE_SHA256:
+        import lzma
+        with (root / 'aggregate.b85').open('rb') as stream:
+            encoded = stream.read(128001)
+        if len(encoded) > 128000:
+            raise ValueError('Oversized aggregate runtime')
+        packed = base64.b85decode(encoded)
+        if base64.b85encode(packed) != encoded or hashlib.sha256(packed).hexdigest() != _BUNDLE_AGGREGATE_SHA256:
+            raise ValueError('Aggregate runtime hash or encoding differs')
+        decoder = lzma.LZMADecompressor(memlimit=64 * 1024 * 1024)
+        aggregate = decoder.decompress(packed, max_length=512001)
+        if len(aggregate) > 512000 or not decoder.eof or decoder.unused_data:
+            raise ValueError('Oversized or trailing aggregate runtime')
+        with zipfile.ZipFile(io.BytesIO(aggregate)) as value:
+            files = value.infolist()
+            names = {f.filename for f in files}
+            if not 3 <= len(files) <= 40 or len(names) != len(files) or (not {'scripts/__init__.py', 'scripts/aggregate/__init__.py'} <= names) or (sum((f.file_size for f in files)) > 512000) or any((not re.fullmatch('scripts/(?:__init__|aggregate/[a-z_]+)\\.py', f.filename) for f in files)):
+                raise ValueError('Unexpected aggregate runtime members')
+            if value.testzip() is not None:
+                raise ValueError('Corrupt aggregate runtime')
     _BUNDLE_RUNTIME = tempfile.TemporaryDirectory(prefix='collegium-runtime-')
     target = Path(_BUNDLE_RUNTIME.name) / 'runtime.zip'
     target.write_bytes(raw)
     target.chmod(384)
     sys.path.insert(0, str(target))
+    if aggregate is not None:
+        target = Path(_BUNDLE_RUNTIME.name) / 'aggregate.zip'
+        target.write_bytes(aggregate)
+        target.chmod(384)
+        sys.path.insert(0, str(target))
 
 def cloud_identity(environ):
-    from collegium_pipeline.cloud_hooks import cloud_identity as run
-    return run(environ)
+    return _hook('cloud_identity', environ)

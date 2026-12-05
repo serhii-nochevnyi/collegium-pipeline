@@ -1,8 +1,4 @@
-"""One-time source claim of a current permit; effect adapters must enforce it.
-
-No external API is called here. Claimed is local first-use evidence, not an
-installed effect boundary or an unrestricted worker/session/turn capability.
-"""
+"""One-time source claim of a current permit; effect adapters must enforce it."""
 
 import json
 import re
@@ -12,7 +8,7 @@ from .client_hold import canonical, pending
 from .ledger import Denied, digest, encoded, root_id
 
 
-def _observed(client, root, wanted):
+def _observed(client, root, wanted, *, history=None):
     db = client.journal.connection
     tables = {r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
     if not {"aggregate_client_requests", "aggregate_client_observations"} <= tables:
@@ -32,7 +28,14 @@ def _observed(client, root, wanted):
         or document["request_digest"] != wanted
         or observation["request_digest"] != wanted
         or digest(observation["request"]) != wanted
-        or observation["authority_binding"] != client.binding
+        or observation["authority_binding"]
+        != (
+            bindings.binding_for_request(client, root, wanted)
+            if history is None
+            else bindings.barrier_binding(
+                db, bindings._request_issued_at(db, root, wanted), history
+            )
+        )
         or state_file.sha(observation["receipt"].encode()) != observation["receipt_digest"]
         or observation["request"]["root"] != root
         or any(
@@ -57,7 +60,10 @@ def _scope(client, root, document, operation, *, first_prompt=False):
         ).fetchone()
     ):
         raise Denied("aggregate_job_permanently_abandoned")
-    if any(e["kind"] == "manual_shutdown" for e in client.journal.events(root)):
+    if any(
+        e["kind"] in {"manual_shutdown", "manual_shutdown_request"}
+        for e in client.journal.events(root)
+    ):
         raise Denied("consumption_source_shutdown_requested")
     if not isinstance(operation, dict) or len(encoded(operation)) > 2_100_000:
         raise Denied("consumption_operation_schema")
@@ -166,7 +172,8 @@ def _prompt_binding(client, root, wanted, operation):
         claim["binding"]["root"] != root
         or claim["binding"]["request_digest"] != wanted
         or claim["binding"]["operation_digest"] != digest(expected)
-        or claim["binding"]["binding_digest"] != digest(client.binding)
+        or claim["binding"]["binding_digest"]
+        != digest(bindings.binding_for_request(client, root, wanted))
         or claim["binding"]["config_digest"] != client.journal.get(root)["config_digest"]
     ):
         raise Denied("consumption_prompt_session_claim_differ")
@@ -293,12 +300,8 @@ def _unstarted(events, operation, history):
                 outstanding[identity].pop()
     remaining = []
     for attempts in outstanding.values():
-        # Only the typed immutable-byte cache has idempotent multi-attempt ACKs.
-        # It cannot carry repository/paid effects and never refunds a write grant.
         if attempts and _cache_completed(attempts, history, events[-1]["sequence"]):
             continue
-        # A semantic done marker does not identify which of several outstanding
-        # network attempts it observed. Keep that ambiguous history held.
         if len(attempts) > 1:
             raise Denied("consumption_prior_effect_unresolved")
         for attempt in attempts:
@@ -381,7 +384,7 @@ def _consume(client, root, wanted, operation, http, *, first_prompt=False):
         "identity": identity,
         "operation_digest": digest(operation),
         "config_digest": document["config_digest"],
-        "binding_digest": digest(client.binding),
+        "binding_digest": digest(bindings.binding_for_request(client, root, wanted)),
         "receipt_digest": observed["receipt_digest"],
     }
     if first_prompt:
@@ -441,8 +444,6 @@ def _consume(client, root, wanted, operation, http, *, first_prompt=False):
             stored,
         )
     checkpoint = bindings.durable_tick(client.journal, root, client.native)
-    # Fence stop/settlement/registry changes during the source checkpoint. A
-    # failed final fence cannot restore the first-use flag; reconcile instead.
     native_reply.current_permit(
         client.binding,
         client.policy,

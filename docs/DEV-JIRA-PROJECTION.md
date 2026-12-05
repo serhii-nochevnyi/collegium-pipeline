@@ -67,3 +67,26 @@ worker dispatch and early claim release. A timeout is never a reason to resend;
 absence of the target remains reconciling for operator resolution. An observed
 target confirms desired state, not who caused it. These are conservative recovery
 semantics, not an atomic Jira compare-and-set guarantee.
+
+### Warm recovery after a completed checkpoint (2026-12-05)
+
+Warm snapshot comparison now gathers original completed broker evidence even
+when the broker completion precedes the native checkpoint. This also covers a
+projection's final marker and an export's final epic document saved after that
+checkpoint. Historical provider responses, exact operations and recorded readback
+remain mandatory; current Jira status alone does not grant causal completion.
+The ordinary snapshot-observation collector is shared with checked_snapshot and
+tested against actual SDK/checkpoint cuts, not supplied ready-made broker proofs.
+Projection and final export regressions pass without journal writes or additional
+provider mutations. These fixtures do not establish native installation acceptance.
+
+### Legacy noncausal marker after another Jira edit (2026-12-05)
+
+Legacy `observed_target_not_causality` markers retain their saved observation
+when an unrelated Jira edit advances `updated`. Recovery still verifies the
+original pending operation, issue/project and current target status. Saved
+update metadata must be timezone aware and fall between the original plan's
+metadata and the fresh read. This is a consistency bound on incidental metadata,
+not authentication of the historical timestamp or proof of a causal transition.
+The stored marker is never rewritten. Metered response/readback proof rules
+remain unchanged; a changed current target or malformed marker stays refused.

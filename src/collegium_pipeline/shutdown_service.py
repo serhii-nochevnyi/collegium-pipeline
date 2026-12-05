@@ -1,5 +1,3 @@
-"""Fixed DEV planning-only active shutdown fixture; no publication authority."""
-
 import json
 import time
 from dataclasses import asdict

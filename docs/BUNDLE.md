@@ -237,3 +237,20 @@ For the local aggregate admission implementation, size the immutable lifetime wr
 budget before admitting a run; settlement does not replenish effect slots. See
 [Aggregate write budgets](AGGREGATE-WRITE-BUDGETS.md). This guide does not enable
 aggregate mode or replace native installation and custody checks.
+
+### Continuation receipt recovery and native turn fields
+
+On DEV LAP0.302, `GET /session/{session_id}/turns/{turn_id}` returns the
+turn/session IDs and trace, status and result metadata. Its protocol view does
+not include `agent_id`. Recovery verifies the agent, project, runtime, harness,
+environment and name through the exact native session, then verifies that the
+original captured turn response names that session and the queried turn.
+It still requires the preserved source, consumed grant, dispatch and direct
+response from the signed checkpoint. A matching latest turn or session name is
+not a replacement for a missing original response; that case remains reconciling
+without another prompt POST.
+
+Contract source: platform revision
+[`5062e850`](https://github.com/airslate-common/litellm-acp-platform/blob/5062e8501e89a3b2a0363700c81cb6298ceb571b/services/litellm-acp/src/http/sessions/protocol/turn.rs),
+`read` scopes the lookup to the requested session and `view` defines the response.
+This source contract check does not prove installation or live recovery.

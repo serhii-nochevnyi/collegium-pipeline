@@ -1,5 +1,3 @@
-"""Deterministic investigation routing and conservative, evidence-bound complexity."""
-
 import json
 
 from .capacity import checked_paths

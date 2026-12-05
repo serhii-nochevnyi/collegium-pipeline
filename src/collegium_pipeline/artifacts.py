@@ -1,5 +1,3 @@
-"""Content-addressed immutable JSON artifacts for the serial coordinator."""
-
 import json
 import os
 import re

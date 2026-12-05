@@ -126,28 +126,7 @@ class Registry:
 
     def authorize(self, engine, root, event):
         entry = self.for_engine(engine, root)
-        records = [e for e in engine.journal.events(root) if e["kind"] == "epic_target_prepared"]
-        if records:
-            _, original = target_state.original(
-                engine.config, engine.journal, root, engine.control_key
-            )
-            expected = target_authority.event(original["prepared"]["core"], entry["policy"])
-        else:
-            doc = engine.load(root)
-            hold = doc.get("finalization_hold") or {}
-            if not doc.get("paused") or doc.get("state") != "waiting_final_target_refresh":
-                raise PolicyError("Target refresh needs its previously persisted held epic")
-            expected = target_authority.event(
-                {
-                    "hold_digest": contract.identity(hold),
-                    "expected_head": doc["integration_head"],
-                    "target_head": hold.get("observed_target"),
-                },
-                entry["policy"],
-            )
-        if event != expected:
-            raise PolicyError("Target refresh differs from its exact persisted preview")
-        return entry, records
+        return entry, authorize_preview(engine, root, event)
 
     def refresh(self, engine, root, event):
         entry, records = self.authorize(engine, root, event)
@@ -379,3 +358,27 @@ def control_stop_checked(config, journal, root, event, identity):
         raise PolicyError("Pre-target control stop changed its authenticated root scope")
     contract.sha(control.get("files_digest"), 64)
     return True
+
+
+def authorize_preview(engine, root, event):
+    """Use the same persisted preview during live authorization and recovery."""
+    records = [e for e in engine.journal.events(root) if e["kind"] == "epic_target_prepared"]
+    if records:
+        _, original = target_state.original(engine.config, engine.journal, root, engine.control_key)
+        expected = target_authority.event(original["prepared"]["core"], {"root_id": root})
+    else:
+        doc = engine.load(root)
+        hold = doc.get("finalization_hold") or {}
+        if not doc.get("paused") or doc.get("state") != "waiting_final_target_refresh":
+            raise PolicyError("Target refresh needs its previously persisted held epic")
+        expected = target_authority.event(
+            {
+                "hold_digest": contract.identity(hold),
+                "expected_head": doc["integration_head"],
+                "target_head": hold.get("observed_target"),
+            },
+            {"root_id": root},
+        )
+    if event != expected:
+        raise PolicyError("Target refresh differs from its exact persisted preview")
+    return records

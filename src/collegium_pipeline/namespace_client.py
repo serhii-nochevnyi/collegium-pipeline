@@ -1,10 +1,3 @@
-"""Explicit controller authority and durable, idempotent graph-cache transfers.
-
-Cache operations have their own journal descriptors. Their replay can only
-restore identical content-addressed bytes; no commit/PR operation is retried or
-relabelled as unstarted by this protocol.
-"""
-
 import base64
 import json
 import time
@@ -356,8 +349,7 @@ def pending(journal):
     return list(found.values())
 
 
-def reconcile(config, journal, http, operation, *, key, artifacts):
-    """Observe accepted cache bytes only; never retry a repository action."""
+def recovery_request(config, journal, operation, *, key, artifacts):
     if not key or operation.get("kind") != "epic_context":
         raise PolicyError(
             "Context recovery requires its explicit controller key and typed operation"
@@ -412,13 +404,28 @@ def reconcile(config, journal, http, operation, *, key, artifacts):
         or body["ref"]["config_digest"] != config_digest(config)
     ):
         raise PolicyError("Context observation authority differs from its frozen profile")
+    return (
+        role_config(config, role),
+        {
+            "method": "GET",
+            "path": "/repos/" + config["repository"] + "/epic-context/observe",
+            "payload": proof,
+        },
+        body,
+        reference,
+    )
+
+
+def reconcile(config, journal, http, operation, *, key, artifacts):
     from .native_broker import ScriptTransport
 
-    transport = ScriptTransport(role_config(config, role), http, journal, root, control_key=True)
-    response, _ = transport.request(
-        "GET", "/repos/" + config["repository"] + "/epic-context/observe", proof
+    profile, request, body, reference = recovery_request(
+        config, journal, operation, key=key, artifacts=artifacts
     )
+    transport = ScriptTransport(profile, http, journal, operation["run_id"], control_key=True)
+    response, _ = transport.request(request["method"], request["path"], request["payload"])
     complete = namespace.checked_receipt(response, body, key)
+    index = operation["payload"]["index"]
     observed = (
         complete
         or index is not None

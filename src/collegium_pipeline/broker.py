@@ -1,5 +1,3 @@
-"""Coordinator-only GitHub writes with durable intent and expected-head updates."""
-
 import base64
 import os
 import re
@@ -69,8 +67,6 @@ def changes_checked(changes, allowed):
 
 
 class GithubApp(Github):
-    """No gh/PAT fallback for writes. Token stays in a private transport header."""
-
     def __init__(self, repository, repository_id, http):
         super().__init__(repository)
         self.repository_id, self.http = repository_id, http
@@ -581,7 +577,6 @@ class PRBroker:
 
 
 def commit_evidence(github, head):
-    """Complete, exact-commit CI evidence shared by ticket and epic acceptance."""
     if not isinstance(head, str) or not re.fullmatch(r"[a-f0-9]{40}", head):
         raise PolicyError("CI evidence requires an exact commit")
     return (

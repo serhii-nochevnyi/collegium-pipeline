@@ -3,6 +3,7 @@
 import json
 import os
 import runpy
+import sys
 from pathlib import Path
 
 
@@ -19,4 +20,13 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        raise SystemExit(main())
+    except (RuntimeError, ValueError, OSError) as exc:
+        result = {"outcome": "refused", "type": type(exc).__name__}
+        if type(exc).__name__ == "ControlSnapshotRequired":
+            result["required_action"] = (
+                "Publish the current controller snapshot, then reissue the control request"
+            )
+        print(json.dumps(result), file=sys.stderr)
+        raise SystemExit(75 if type(exc).__name__ == "RuntimeSourceUnavailable" else 2) from None

@@ -1,5 +1,3 @@
-"""Native fixed service runner shared by legacy and working-profile diagnostics."""
-
 import json
 
 
@@ -30,7 +28,6 @@ def dispatch(event, state, config, environ, http, hooks, *, working=False, profi
 def _cloud_service(
     event, state, config, environ, http, guard, hooks, *, working=False, profiles=None
 ):
-    """Manual, fixed one-file diagnostic; the same Delivery engine runs in Collegium."""
     import time
 
     from collegium_pipeline.config import config_digest
@@ -147,7 +144,13 @@ def _cloud_service(
         )
     except ExternalRecoveryRequired:
         hooks["reconcile_controller"](
-            scoped, state, http, key, namespace=namespace, profiles=profiles
+            scoped,
+            state,
+            http,
+            key,
+            namespace=namespace,
+            profiles=profiles,
+            current_identity=identity,
         )
         receipt_path, receipt = hooks["cloud_fence"](
             event, state, environ, http, service=not working

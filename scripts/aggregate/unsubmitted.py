@@ -1,17 +1,10 @@
-"""Permanent source retirement of positively unsubmitted RPC requests only.
-
-State0 precedes the persisted preparation that permits POST. State1/known IDs
-are never retired here. Existing v2 tables require explicit schema migration;
-no old observed or uncertain request is silently changed or deleted.
-"""
-
 import json
 
 from . import bindings, outbox
 from .ledger import Denied, digest, encoded
 
 
-def retire(client, root, request):
+def retire(client, root, request, *, phase_key=None):
     journal = client.journal
     request = json.loads(encoded(outbox.request_checked(request)))
     if (
@@ -49,6 +42,21 @@ def retire(client, root, request):
                 if table
                 else None
             )
+            if phase_key is not None:
+                phase = journal.connection.execute(
+                    "SELECT document FROM aggregate_admission_steps WHERE root=? AND key=?",
+                    (root, phase_key),
+                ).fetchone()
+                if phase is None:
+                    raise Denied("unsubmitted_original_phase_missing")
+                phase = json.loads(phase[0])
+                issued = bindings.binding_for_phase(client, root, phase_key, phase)
+                if phase["request_digest"] != wanted:
+                    raise Denied("unsubmitted_original_phase_differ")
+            elif row:
+                issued = bindings.binding_for_request(client, root, wanted)
+            else:
+                raise Denied("unsubmitted_original_custody_missing")
             if row:
                 if (
                     row[0] != root
@@ -71,7 +79,7 @@ def retire(client, root, request):
                 "request": request,
                 "request_digest": wanted,
                 "source": client.writer,
-                "binding_digest": digest(client.binding),
+                "binding_digest": digest(issued),
                 "reason": "no_post_preparation",
             }
             journal.connection.execute(

@@ -1,5 +1,3 @@
-"""Resumable single-task delivery and bounded CI repair; never merges."""
-
 import fcntl
 import html
 import json
@@ -21,7 +19,6 @@ from .service_test import candidate_gate, failure_evidence
 
 
 def task_pr_description(task, doc, config):
-    """Creation-time evidence only; never publish requirements or worker logs."""
 
     def code(value, limit=160):
         text = str(value)
@@ -73,8 +70,6 @@ def serial_lock(journal_path):
 
 
 class EvidenceOnly:
-    """Permit observations, never dispatch, abort, or repository mutations."""
-
     def __init__(self, target):
         self.target = target
 
@@ -128,11 +123,6 @@ class Delivery:
         return json.loads(row[0]) if row else None
 
     def finalize(self, run_id):
-        """Collect an existing final review and CI after dispatch time expires.
-
-        No new jobs, repository writes, budget changes or retries are authorized.
-        The caller retains the normal lock, fence and write-ahead checkpoints.
-        """
         doc = self._load(run_id)
         if (
             not doc
@@ -180,11 +170,6 @@ class Delivery:
         return self._retry_validation(run_id, scope=True)
 
     def _retry_validation(self, run_id, *, scope=False):
-        """Explicitly reject a terminal legacy receipt hidden by Claude's output preview.
-
-        The candidate, admission, configuration and old packet remain immutable. A
-        fresh bounded validation attempt is permitted only after this exact failure.
-        """
         kind = "validation_scope_retry" if scope else "validation_output_retry"
         doc = self._load(run_id)
         if doc and (doc.get("feedback") or {}).get("kind") == kind:
@@ -291,12 +276,6 @@ class Delivery:
         return self._save(run_id, doc)
 
     def reconfigure_validation(self, run_id, previous_config, reason):
-        """Explicit operator correction after a definitively completed invalid validation.
-
-        Preserve the admission, PR, candidate and old packet. Only validation argv and
-        its token allowance may change; uncertain launches can never enter this path.
-        The caller holds serial_lock, and supplies the new, validated configuration.
-        """
         if not isinstance(reason, str) or not reason.strip():
             raise PolicyError("Validation reconfiguration needs an explicit reason")
         changed = {
@@ -416,7 +395,6 @@ class Delivery:
         return {"run_id": run_id, **doc}
 
     def account_usage(self, run_id, doc):
-        """Apply persisted discarded-turn usage to the delivery's token budget."""
         total = self.workers.unaccepted_usage(run_id)
         applied = doc.get("unaccepted_tokens", doc.get("drained_tokens", 0))
         if total > applied:
@@ -466,7 +444,6 @@ class Delivery:
         return result
 
     def retry_external_checks(self, run_id):
-        """Re-observe a permission-bound gate on the original reviewed candidate."""
         from .shutdown import requested
 
         if requested(self.journal, run_id):
@@ -491,7 +468,6 @@ class Delivery:
         self._save(run_id, doc)
 
     def retry_failed_execution(self, run_id):
-        """Owner resume may retry only a terminal, unpublished empty implementation."""
         doc = self._load(run_id)
         if not doc or doc["state"] != "failed":
             return
@@ -625,7 +601,6 @@ class Delivery:
         return result
 
     def graph_base_observation(self, run_id, doc, pr, base):
-        """Use a live ref only for the canonical graph-authorized refreshed child."""
         if self.config.get("epic_origin"):
             return self.github.namespace_base_observation(doc, pr, base)
         if pr["base"]["sha"] == base:

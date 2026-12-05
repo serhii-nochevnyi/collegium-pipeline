@@ -1,5 +1,3 @@
-"""Resolve the existing local credential only for the verified platform origin."""
-
 import json
 import os
 import stat

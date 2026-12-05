@@ -1,5 +1,3 @@
-"""Native read-only repository workers; the coordinator alone publishes changes."""
-
 import base64
 import json
 import time
@@ -8,7 +6,7 @@ from datetime import datetime
 
 from .domain import PolicyError, Selection, Task, select_model
 from .effort import probe_command, runtime_evidence, tool_result
-from .platform import Collegium, WorkerBinding
+from .platform import Collegium, WorkerBinding, scope_turn_observation
 
 
 class CheckoutProtocolError(PolicyError):
@@ -28,7 +26,6 @@ def require_aggregate_route(config, journal, pool):
 
 
 def parse_result(answer):
-    """Accept one complete final envelope, retaining all revision checks downstream."""
     try:
         return json.loads(answer)
     except (ValueError, TypeError):
@@ -59,9 +56,6 @@ def validation_commands(config, *, repaired=False):
         if repaired
         else config["validation_commands"]
     )
-    # The original QA bootstrap selected npmjs for public names even though its
-    # lockfile resolves every scope through authenticated Artifactory. Correct
-    # setup only; the mandatory test commands and acceptance scope do not change.
     if config.get("repository") == "pdffiller/qa-pdffiller-tests":
         commands = [list(c) for c in commands]
         for c in commands:
@@ -101,7 +95,6 @@ def configured_setup(config, stage):
 def checkout_command(
     config, head, *, validate=False, prepare=False, repaired=False, hold_seconds=0, extra_files=None
 ):
-    # Inputs are JSON data, never interpolated as shell syntax. Runs only remotely.
     data = base64.b64encode(
         json.dumps(
             {
@@ -152,8 +145,6 @@ print("COLLEGIUM_CHECKOUT="+json.dumps(out,sort_keys=True))
             'print("COLLEGIUM_CHECKOUT="', extra_script + 'print("COLLEGIUM_CHECKOUT="', 1
         )
     if validate or prepare:
-        # Keep the signed receipt visible in the tool result. Claude persists large
-        # stdout as a file and exposes only a preview; that is not acceptance evidence.
         script = script.replace(
             "import base64,json,subprocess,tempfile",
             "import base64,hashlib,json,subprocess,tempfile",
@@ -195,8 +186,6 @@ print("COLLEGIUM_CHECKOUT="+json.dumps(out,sort_keys=True))
             '   "log_bytes":size,"log_sha256":checksum.hexdigest()})',
         )
         if config.get("epic_execution", {}).get("validation_timeout_seconds") is not None:
-            # This protocol is opt-in in the frozen execution policy. Old literal
-            # and retained profiles must reproduce their admitted packet bytes.
             script = script.replace(
                 "   try:\n    r=subprocess.run(",
                 "   timed_out=False\n   try:\n    r=subprocess.run(",
@@ -249,7 +238,12 @@ class NativeJobs:
         usage = idle.get("usage")
         usage = usage if isinstance(usage, dict) else {}
         required = ("input_tokens", "output_tokens")
-        cache = ("cache_creation_input_tokens", "cache_read_input_tokens")
+        cache = (
+            "cache_creation_input_tokens",
+            "cache_write_input_tokens",
+            "cache_read_input_tokens",
+            "cached_input_tokens",
+        )
         counters = {
             key: usage[key]
             for key in (*required, *cache)
@@ -258,7 +252,30 @@ class NativeJobs:
         verified = all(key in counters for key in required) and all(
             key not in usage or key in counters for key in cache
         )
-        observed_tokens = sum(counters.values())
+        created = max(
+            counters.get("cache_creation_input_tokens", 0),
+            counters.get("cache_write_input_tokens", 0),
+        )
+        read = counters.get("cache_read_input_tokens", 0)
+        if "cache_creation_input_tokens" in usage and "cache_write_input_tokens" in usage:
+            verified = (
+                verified
+                and usage["cache_creation_input_tokens"] == usage["cache_write_input_tokens"]
+            )
+        if "cached_input_tokens" in usage:
+            cached = counters.get("cached_input_tokens")
+            inclusive = (
+                cached is not None
+                and cached <= counters.get("input_tokens", -1)
+                and ("cache_read_input_tokens" not in usage or read == cached)
+            )
+            verified = verified and inclusive
+            if inclusive:
+                read = 0
+        observed_tokens = (
+            counters.get("input_tokens", 0) + counters.get("output_tokens", 0) + read + created
+        )
+        verified = verified and observed_tokens <= 2**63 - 1
         return {
             "observed_tokens": observed_tokens
             if verified
@@ -267,7 +284,6 @@ class NativeJobs:
         }
 
     def unaccepted_usage(self, root):
-        """Return the first terminal usage record for each discarded native turn."""
         tokens = {}
         for event in self.journal.events(root):
             if event["kind"] in {"rejected_usage", "drain_usage"}:
@@ -378,8 +394,6 @@ class NativeJobs:
             and stage == "reviewing"
             and context.get("candidate")
         ):
-            # Review reads the published, pinned diff; repeated source text grows
-            # both the prompt and the independent recovery snapshot needlessly.
             import hashlib
 
             candidate = {**context["candidate"], "payload": dict(context["candidate"]["payload"])}
@@ -503,7 +517,6 @@ class NativeJobs:
         *,
         repaired=False,
     ):
-        """Shared immutable launch/observation contract; caller constructs the stage packet."""
         require_aggregate_route(self.config, self.journal, self)
         task = Task(**json.loads(self.journal.get(root)["task"]))
         if (
@@ -573,8 +586,6 @@ class NativeJobs:
             (e["data"] for e in reversed(self.journal.events(job)) if e["kind"] == "launched"), None
         )
         if launch is None:
-            # Recovery may have identified the existing named session before its
-            # prompt response was observable. Continue only its original idempotency key.
             resumed = self.platform.resume_dispatch(
                 self.journal,
                 job,
@@ -592,8 +603,6 @@ class NativeJobs:
             e["data"]["at"] for e in self.journal.events(job) if e["kind"] == "job_started"
         )
         observed = self.platform.observations(launch["session_id"], launch["turn_id"])
-        # Admission may precede a checkpoint outage by hours. A stage execution
-        # budget starts at its actual turn, never at an unstarted admission.
         started = launch.get("at", started)
         if observed["turn"].get("started_at"):
             started = datetime.fromisoformat(
@@ -770,44 +779,164 @@ class NativeJobs:
         )
         return result
 
-    def drain(self, root):
-        """Observe only confirmed turns; discard stale results and never dispatch/abort."""
+    def reconcile_shutdown(self, root, *, profiles=None, jobs=None):
+        """Recover original receipts with GETs before interruption or settlement."""
+        from .recovery import reconcile_workers
+        from .transport import RemoteError
+
+        errors = (PolicyError, RemoteError, OSError)
+        if "aggregate_admission" in self.config:
+            from scripts.aggregate.ledger import Denied
+
+            errors += (Denied,)
+
+        class ReadOnly:
+            def __init__(self, http):
+                self.http = http
+                self.origin = getattr(http, "origin", None)
+                self.headers = getattr(http, "headers", {})
+
+            def request(self, method, *args, **kwargs):
+                if method != "GET":
+                    raise PolicyError("Shutdown reconciliation cannot dispatch")
+                return self.http.request(method, *args, **kwargs)
+
+        observations = {}
+        for (job,) in self.journal.connection.execute(
+            "SELECT id FROM runs WHERE source_id LIKE ? AND pending_intent IS NOT NULL",
+            (root + ":%",),
+        ).fetchall():
+            if jobs is not None and job not in jobs:
+                continue
+            if any(e["kind"] == "launched" for e in self.journal.events(job)):
+                continue
+            try:
+                observations[job] = reconcile_workers(
+                    self.config, self.journal, ReadOnly(self.http), run_ids=[job], profiles=profiles
+                )
+            except errors:
+                observations[job] = []
+        return observations
+
+    def _absence_receipt(self, root, job):
+        from .aggregate_recovery import acknowledged_absence
+
+        return acknowledged_absence(self.config, self.journal, self.http, root, job)
+
+    def drain(self, root, *, profiles=None, settle_jobs=None, recover_jobs=None):
+        observations = self.reconcile_shutdown(root, profiles=profiles, jobs=recover_jobs)
         pending, settled = [], []
         rows = self.journal.connection.execute(
             "SELECT id FROM runs WHERE source_id LIKE ? AND pending_intent IS NOT NULL",
             (root + ":%",),
         ).fetchall()
         for row in rows:
+            if settle_jobs is not None and row[0] not in settle_jobs:
+                pending.append(row[0])
+                continue
             child = self.journal.get(row[0])
             events = self.journal.events(row[0])
             launches = [e["data"] for e in events if e["kind"] == "launched"]
             requests = [e["data"]["request"] for e in events if e["kind"] == "dispatch_request"]
-            if len(launches) != 1 or len(requests) != 1:
+            if len(launches) > 1 or len(requests) != 1:
                 pending.append(row[0])
                 continue
-            launch, binding = launches[0], requests[0]["binding"]
-            observed = self.platform.observations(launch["session_id"], launch["turn_id"])
-            turn, session = observed["turn"], observed["session"]
-            if (
-                session.get("id") != launch["session_id"]
-                or session.get("agent_id") != binding["agent_id"]
-                or session.get("project_id") != binding["project_id"]
-                or turn.get("id") != launch["turn_id"]
-                or turn.get("session_id") != launch["session_id"]
-            ):
-                raise PolicyError("Drain observation differs from the original launch")
-            if turn.get("status") not in {"completed", "failed", "cancelled"} or not turn.get(
-                "finished_at"
-            ):
-                pending.append(row[0])
-                continue
-            usage = self._worker_usage(observed)
-            evidence = {
-                "artifact_digest": self.artifacts.put(observed),
-                **launch,
-                **usage,
-                "accepted": False,
-            }
+            if not launches:
+                observed = observations.get(row[0], [])
+                absence_receipt = None
+                if (
+                    "aggregate_admission" in self.config
+                    and not any(e["kind"] == "session_created" for e in events)
+                    and self.journal.effect_not_started(
+                        {
+                            "kind": "session_create",
+                            "run_id": row[0],
+                            "intent": child["pending_intent"],
+                        }
+                    )
+                ):
+                    absence_receipt = self._absence_receipt(root, row[0])
+                    if absence_receipt:
+                        observed = [{"not_started": True, "session_id": None, "turn_id": None}]
+                refused_session = len(observed) == 1 and (
+                    observed[0].get("not_started") is True
+                    and observed[0].get("session_id") is None
+                    and observed[0].get("turn_id") is None
+                    and self.journal.effect_not_started(
+                        {
+                            "kind": "session_create",
+                            "run_id": row[0],
+                            "intent": child["pending_intent"],
+                        }
+                    )
+                )
+                unprompted = len(observed) == 1 and (
+                    observed[0].get("prompt_not_started") is True
+                    and isinstance(observed[0].get("session_id"), str)
+                    and observed[0].get("turn_id") is None
+                )
+                if not (refused_session or unprompted):
+                    pending.append(row[0])
+                    continue
+                if "aggregate_admission" in self.config and (
+                    refused_session
+                    or not any(
+                        e["kind"] == "effect_not_started"
+                        and e["data"].get("operation")
+                        == {"kind": "prompt", "run_id": row[0], "intent": child["pending_intent"]}
+                        for e in events
+                    )
+                ):
+                    absence_receipt = absence_receipt or self._absence_receipt(root, row[0])
+                    if absence_receipt is None:
+                        pending.append(row[0])
+                        continue
+                usage = {"observed_tokens": 0, "usage_verified": True}
+                evidence = {
+                    **observed[0],
+                    **usage,
+                    "accepted": False,
+                    **({"absence_request": absence_receipt} if absence_receipt else {}),
+                    "artifact_digest": self.artifacts.put(
+                        {
+                            "observation": observed[0],
+                            "request": requests[0],
+                            **({"absence_request": absence_receipt} if absence_receipt else {}),
+                        }
+                    ),
+                }
+            else:
+                launch, binding = launches[0], requests[0]["binding"]
+                observed = self.platform.observations(launch["session_id"], launch["turn_id"])
+                turn, session = observed["turn"], observed["session"]
+                if (
+                    session.get("id") != launch["session_id"]
+                    or session.get("agent_id") != binding["agent_id"]
+                    or session.get("project_id") != binding["project_id"]
+                    or turn.get("id") != launch["turn_id"]
+                    or turn.get("session_id") != launch["session_id"]
+                ):
+                    raise PolicyError("Drain observation differs from the original launch")
+                if turn.get("status") not in {"completed", "failed", "cancelled"} or not turn.get(
+                    "finished_at"
+                ):
+                    pending.append(row[0])
+                    continue
+                try:
+                    observed = scope_turn_observation(observed)
+                except PolicyError:
+                    pending.append(row[0])
+                    continue
+                usage = self._worker_usage(observed)
+                if "aggregate_admission" in self.config and not usage["usage_verified"]:
+                    pending.append(row[0])
+                    continue
+                evidence = {
+                    "artifact_digest": self.artifacts.put(observed),
+                    **launch,
+                    **usage,
+                    "accepted": False,
+                }
             with self.journal.transaction():
                 if self.journal.get(row[0]) != child:
                     raise PolicyError("Worker changed while draining")

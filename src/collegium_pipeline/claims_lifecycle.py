@@ -1,5 +1,3 @@
-"""Yield only settled stopped epic compute; retain original ownership and admissions."""
-
 import json
 import re
 
