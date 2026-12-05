@@ -60,6 +60,7 @@ class AggregateBrokerWriteTests(unittest.TestCase):
         reuse_worker_sessions=False,
         source_files=None,
         source_version=1,
+        first_denial=None,
     ):
         project = "prj_" + "e" * 32
         with patch.object(
@@ -67,7 +68,7 @@ class AggregateBrokerWriteTests(unittest.TestCase):
             "Rpc",
             side_effect=lambda *args, **kw: Rpc(*args, **{**kw, "project": project}),
         ):
-            f, journal, old, _, _, flow, posts = self.setup_flow()
+            f, journal, old, _, _, flow, posts = self.setup_flow(first_denial=first_denial)
         original = json.loads(
             journal.connection.execute(
                 "SELECT document FROM aggregate_admission_roots WHERE root=?",

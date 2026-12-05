@@ -6,7 +6,6 @@ from .transport import JsonHttp, RemoteError
 
 
 def _before_post_refused(client, root, wanted, prepared, ack):
-    """Only this invocation owns the returned preparation; it has not POSTed."""
     with client.journal.transaction():
         if ack:
             row = client_ack._get(client, root, wanted)

@@ -91,6 +91,48 @@ def _single_generation(output, manifest, write, project, raw_text):
     }
 
 
+def remove_release_mirror(output, manifest):
+    """Remove only a verified, unreferenced duplicate of native carrier parts."""
+    output = Path(output)
+    mirror = "controller/runtime.b64"
+    pointer = output / "controller/runtime-source.json"
+    if not pointer.exists():
+        return False  # Inline parents still need their archive.
+    if any(mirror in row.get("script", {}).get("files", []) for row in manifest["automations"]):
+        raise PolicyError("Release runtime mirror is still referenced")
+    spec = json.loads(pointer.read_text())
+    if spec.get("schema_version") == "runtime-source/v2":
+        parts = spec["parts"]
+    elif spec.get("schema_version") == "runtime-source/v1":
+        parts = [spec]
+    else:
+        raise PolicyError("Release runtime source schema differs")
+    chunks = []
+    for part in parts:
+        sha = part["archive_sha256"]
+        if not isinstance(sha, str) or not re.fullmatch(r"[a-f0-9]{64}", sha):
+            raise PolicyError("Release runtime carrier digest is invalid")
+        row = definition(sha)
+        if [a for a in manifest["automations"] if a["name"] == row["name"]] != [row]:
+            raise PolicyError("Release runtime carrier declaration differs")
+        files = {path: (output / path).read_text() for path in row["script"]["files"]}
+        chunk = files["runtimes/" + sha + "/runtime.b64"].encode()
+        if (
+            digest(files) != part["files_digest"]
+            or hashlib.sha256(base64.b85decode(chunk)).hexdigest() != sha
+        ):
+            raise PolicyError("Release runtime carrier bytes differ")
+        chunks.append(chunk)
+    archive = b"".join(chunks)
+    if (
+        archive != (output / mirror).read_bytes()
+        or hashlib.sha256(base64.b85decode(archive)).hexdigest() != spec["archive_sha256"]
+    ):
+        raise PolicyError("Release runtime mirror does not match pinned carriers")
+    (output / mirror).unlink()
+    return True
+
+
 def staged_build(output, produce):
     """Validate in scratch first so a refused build preserves the prior artifact."""
     import shutil

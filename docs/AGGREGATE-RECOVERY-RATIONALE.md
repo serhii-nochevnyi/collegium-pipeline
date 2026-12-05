@@ -397,7 +397,7 @@ job_settlement.py: Bounded settlement RPCs from verified terminal facts, never i
 
 admission.py: Bounded source admission ticks: reserve -> prepare job -> submit -> ACK.
 
-These two module explanations moved here to retain the512000byte SDK expansion ceiling while adding the original reserve-request retry. No guard, module, receipt or codec was removed. Pure preparation comparison recognizes only exact native-plan reserve/close metadata and a positively retired close generation; it issues no request or ACK.
+These two module explanations moved here to retain the512000byte SDK expansion ceiling while adding the original reserve-request retry. No guard, module, receipt or codec was removed. Pure preparation comparison recognizes only exact native-plan reserve/close metadata and positively retired reserve/close generations or generations justified by their original acknowledged denial; it issues no request or ACK.
 
 Review19 follow-up also selects the actual staged child root when the prior
 shutdown checkpoint is epic-scoped. Close-generation comparison requires the
@@ -430,3 +430,5 @@ receipt, NoCall response or native grant is fabricated. A first reserve also
 requires an unfenced native worker awaiting dispatch or unresolved write intent. Every new
 mailbox request validates its original publisher/control binding before replacing
 evidence; the deployed entry emits a fixed recovery action for stale snapshots.
+
+The RPC pre-POST rollback applies only to the invocation that owns the returned preparation and has not POSTed it (`client_rpc._before_post_refused`). This comment is kept here to preserve the unchanged 512000-byte SDK archive bound.

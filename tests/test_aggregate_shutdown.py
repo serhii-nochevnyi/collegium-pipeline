@@ -350,7 +350,9 @@ class AggregateShutdownTests(unittest.TestCase):
             else identity
         )
         publisher_run = manual(
-            publisher, {"action": "epic", "operation": "resume", "run_id": root}, "v1"
+            publisher,
+            {"action": "epic", "operation": "resume", "profile": "epic-template", "run_id": root},
+            "v1",
         )
         publisher_run["status"] = "succeeded"
         publisher_run["attempts"][0]["status"] = "succeeded"
@@ -464,6 +466,75 @@ class AggregateShutdownTests(unittest.TestCase):
         self.assertEqual(tuple(journal.connection.iterdump()), before)
         self.assertEqual(posts, [])
         self.assertEqual(native.mutations, 0)
+
+    def test_acked_reserve_denial_generation_cut_recovers_without_retirement(self):
+        import base64
+        import json
+        import sqlite3
+        from contextlib import closing
+        from unittest.mock import patch
+
+        from collegium_pipeline.shutdown import recovery_matches
+        from scripts.aggregate import bindings, job_settlement
+
+        f, journal, root, flow, posts, native, broker, _ = self.setup_broker(
+            first_denial="aggregate_admission_exhausted"
+        )
+        job = journal.admit(
+            Task("text", root + ":0:planning:0", "org/repo", "Plan", "Reserve"),
+            journal.get(root)["config_digest"],
+            purpose="delivery_worker",
+        )
+        journal.checkpoint({"kind": "tick", "run_id": root})
+        saved = []
+        original = bindings.durable_tick
+
+        class ProcessLoss(BaseException):
+            pass
+
+        def checkpoint(owner, target, identity):
+            if any(e["kind"] == "aggregate_admission_generation" for e in journal.events(root)):
+                saved.append(f.source_checkpoints.get()[1])
+                raise ProcessLoss()
+            return original(owner, target, identity)
+
+        with patch.object(bindings, "durable_tick", side_effect=checkpoint):
+            with self.assertRaises(ProcessLoss):
+                for _ in range(12):
+                    flow.ensure_job(root, job, "work")
+        self.assertEqual(len(saved), 1)
+        path = Path(self.enterContext(tempfile.TemporaryDirectory())) / "native.sqlite3"
+        path.write_bytes(base64.b64decode(saved[0]["journal"]))
+        before = tuple(journal.connection.iterdump())
+        count = len(posts)
+        with closing(sqlite3.connect(path)) as database:
+            self.assertFalse(
+                database.execute(
+                    "SELECT 1 FROM sqlite_master WHERE name='aggregate_unsubmitted_requests'"
+                ).fetchone()
+            )
+            for _ in range(2):
+                self.assertTrue(
+                    recovery_matches(journal, database, broker.config, f.http, saved[0])
+                )
+        self.assertEqual(tuple(journal.connection.iterdump()), before)
+        self.assertEqual(len(posts), count)
+        self.assertEqual(native.mutations, 0)
+        for _ in range(12):
+            if job_settlement.finish_root(flow, root)["state"] == "ready":
+                break
+        else:
+            self.fail("Reserve did not settle")
+        requests = [p["data"]["request"] for p in posts if p["data"]["operation"] == "command"]
+        self.assertEqual(len(requests), 2)
+        self.assertNotEqual(requests[0]["id"], requests[1]["id"])
+        phase = json.loads(
+            journal.connection.execute(
+                "SELECT document FROM aggregate_admission_steps WHERE root=? AND key='reserve'",
+                (root,),
+            ).fetchone()[0]
+        )
+        self.assertEqual(phase["generation"], 1)
 
     def test_held_accounting_checkpoint_cut_recovers_without_authorizing_readiness(self):
         self.check_accounting_checkpoint_cut()

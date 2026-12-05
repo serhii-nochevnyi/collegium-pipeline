@@ -9,6 +9,7 @@ from .decision_handoff import person_run
 from .domain import PolicyError, digest
 from .recovery import Checkpoints, mac
 from .ticket_cloud import status
+from .transport import RemoteError
 
 TERMINAL = {"ready_for_acceptance", "blocked", "failed", "cancelled", "drained"}
 
@@ -286,7 +287,9 @@ def handle(event, directory, scope, key, http, identity):
                         event,
                         identity["automation_id"],
                     )
-                except PolicyError as error:
+                except (PolicyError, RemoteError) as error:
+                    if isinstance(error, RemoteError) and error.status != 404:
+                        raise
                     raise ControlSnapshotRequired(
                         "Publish the current controller snapshot, then reissue the control request"
                     ) from error

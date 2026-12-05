@@ -2255,7 +2255,9 @@ def shutdown_matches(journal, native, config, http, value, *, profiles=None):
             probe.readonly_projection = True
             if _unsubmitted_projection(config, probe, ReadOnly(), root, candidate, value, target):
                 return True
-            if _staged_phase_projection(config, probe, ReadOnly(), root, candidate, value, target):
+            if _staged_phase_projection(
+                config, probe, ReadOnly(), root, candidate, value, target, profiles=profiles
+            ):
                 return True
             if _acknowledged_close(config, probe, ReadOnly(), root):
                 from .ticket_cloud import record_resource_status
@@ -2509,7 +2511,57 @@ def _unsubmitted_projection(config, native, http, root, candidate, value, target
         probe.close()
 
 
-def _staged_phase_projection(config, native, http, root, candidate, value, target):
+def _bootstrap_reserve(config, journal, root, value, profiles):
+    """Use the already-custodied signed integration preparation, never a new intent."""
+    from .config import config_digest
+    from .epic_integration import action_id
+    from .epic_profile import configured, integration_policy
+    from .recovery import root_profile
+
+    if not journal.connection.execute("SELECT 1 FROM sqlite_master WHERE name='epics'").fetchone():
+        return False
+    row = journal.connection.execute(
+        "SELECT document FROM epics WHERE run_id=?", (root,)
+    ).fetchone()
+    if row is None:
+        return False
+    doc = json.loads(row[0])
+    profile = root_profile(config, journal, root, profiles)
+    binding = doc.get("epic_publication") or {}
+    bootstrap = (binding.get("bootstrap") or {}).get("action")
+    if doc.get("paused") is not False or not bootstrap or bootstrap.get("kind") != "ensure":
+        return False
+    expected = {
+        "epic_id": root,
+        "graph_digest": digest(doc["graph"]),
+        "config_digest": config_digest(profile),
+        "policy_digest": digest(integration_policy(profile)),
+        "bootstrap": bootstrap,
+        "action": bootstrap,
+    }
+    expected["action_id"] = action_id(expected)
+    events = journal.events(root)
+    return (
+        doc["graph_digest"] == expected["graph_digest"]
+        and binding.get("profile_digest") == digest(configured(profile))
+        and bootstrap.get("target_head") == binding.get("target_head")
+        and any(
+            e["kind"] == "epic_integration_prepared" and e["data"] == {"core": expected}
+            for e in events
+        )
+        and any(
+            e["kind"] == "epic_integration_authority"
+            and e["data"].get("action_id") == expected["action_id"]
+            and (e["data"].get("authority") or {}).get("native_identity") == value["identity"]
+            and e["data"].get("native_run") == value["identity"]["run_id"]
+            for e in events
+        )
+    )
+
+
+def _staged_phase_projection(
+    config, native, http, root, candidate, value, target, *, profiles=None
+):
     """Compare only native-plan preparation metadata; never infer an RPC or grant."""
     from scripts.aggregate import admission, bindings, client_hold, outbox
     from scripts.aggregate.ledger import Denied, encoded
@@ -2566,40 +2618,63 @@ def _staged_phase_projection(config, native, http, root, candidate, value, targe
         flow = _settlement_flow(config, probe, http)
         if flow is None:
             return False
+        reason = "positively_unsubmitted_old_attempt"
         if old:
-            if not probe.connection.execute(
-                "SELECT 1 FROM sqlite_master WHERE name='aggregate_unsubmitted_requests'"
-            ).fetchone():
-                return False
+            from scripts.aggregate import job_settlement
+
             previous = json.loads(old[0])
-            retired = probe.connection.execute(
-                "SELECT document FROM aggregate_unsubmitted_requests WHERE request_id=?",
-                (previous["request_id"],),
-            ).fetchone()
-            if retired is None:
-                return False
-            retired = json.loads(retired[0])
+            retired = (
+                probe.connection.execute(
+                    "SELECT document FROM aggregate_unsubmitted_requests WHERE request_id=?",
+                    (previous["request_id"],),
+                ).fetchone()
+                if probe.connection.execute(
+                    "SELECT 1 FROM sqlite_master WHERE name='aggregate_unsubmitted_requests'"
+                ).fetchone()
+                else None
+            )
+            if retired:
+                retired = json.loads(retired[0])
+                if (
+                    retired
+                    != {
+                        "request": {
+                            "id": previous["request_id"],
+                            "root": root,
+                            "command": previous["command"],
+                        },
+                        "request_digest": previous["request_digest"],
+                        "source": retired.get("source"),
+                        "binding_digest": digest(
+                            bindings.binding_for_phase(flow.client, root, key, previous)
+                        ),
+                        "reason": "no_post_preparation",
+                    }
+                    or not isinstance(retired.get("source"), dict)
+                    or set(retired["source"])
+                    != {"project_id", "automation_id", "run_id", "attempt_id"}
+                    or any(
+                        retired["source"][k] != command["origin"][k]
+                        for k in ("project_id", "automation_id")
+                    )
+                ):
+                    return False
+            else:
+                result = job_settlement._result(flow, root, previous) or {}
+                reason = result.get("code")
+                if result.get("status") != "denied" or not (
+                    reason
+                    in {
+                        "aggregate_compute_exhausted",
+                        "aggregate_admission_exhausted",
+                        "source_evidence_unavailable",
+                    }
+                    or reason == "source_native_attempt_is_not_current"
+                    and previous["command"]["origin"] != command["origin"]
+                ):
+                    return False
             if (
-                retired
-                != {
-                    "request": {
-                        "id": previous["request_id"],
-                        "root": root,
-                        "command": previous["command"],
-                    },
-                    "request_digest": previous["request_digest"],
-                    "source": retired.get("source"),
-                    "binding_digest": digest(
-                        bindings.binding_for_phase(flow.client, root, key, previous)
-                    ),
-                    "reason": "no_post_preparation",
-                }
-                or not isinstance(retired.get("source"), dict)
-                or set(retired["source"]) != {"project_id", "automation_id", "run_id", "attempt_id"}
-                or any(
-                    retired["source"][k] != command["origin"][k]
-                    for k in ("project_id", "automation_id")
-                )
+                phase["request_id"] == previous["request_id"]
                 or type(phase.get("generation")) is not int
                 or phase["generation"] != previous.get("generation", 0) + 1
                 or phase["generation"] >= plan["max_phase_generations"]
@@ -2634,7 +2709,9 @@ def _staged_phase_projection(config, native, http, root, candidate, value, targe
                 and e["data"].get("identity", e["data"].get("key")) is not None
                 and e["data"].get("identity", e["data"].get("key")) not in done
             ]
-            if fence or not (workers or intents):
+            if fence or not (
+                workers or intents or _bootstrap_reserve(config, probe, root, value, profiles)
+            ):
                 return False
         context_roots = {root, fence.get("scope_root") if fence else root}
         if (
@@ -2698,7 +2775,7 @@ def _staged_phase_projection(config, native, http, root, candidate, value, targe
                         "key": key,
                         "previous": previous,
                         "following": phase,
-                        "reason": "positively_unsubmitted_old_attempt",
+                        "reason": reason,
                     },
                 )
             else:

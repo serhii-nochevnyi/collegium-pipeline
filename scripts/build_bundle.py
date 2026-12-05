@@ -133,6 +133,7 @@ def _build(
     profiles_dir=None,
     retained_bundle=None,
     runtime_cutover=False,
+    release=False,
 ):
     config = load_config(config_path)
     profiles = (
@@ -1467,6 +1468,11 @@ def _build(
         mirror = output / source_prefix
         if mirror.exists():
             shutil.rmtree(mirror)
+    if release:
+        from collegium_pipeline.runtime_package import remove_release_mirror
+
+        if remove_release_mirror(output, manifest):
+            files.pop("controller/runtime.b64", None)
     data("lap.yaml", manifest)
     data("claims.json", claims)
     data(
@@ -1497,6 +1503,7 @@ def build(
     profiles_dir=None,
     retained_bundle=None,
     runtime_cutover=False,
+    release=False,
 ):
     """Prepare and check before replacing any existing bundle files."""
     from collegium_pipeline.runtime_package import staged_build
@@ -1520,6 +1527,7 @@ def build(
             profiles_dir=profiles_dir,
             retained_bundle=retained_bundle,
             runtime_cutover=runtime_cutover,
+            release=release,
         ),
     )
     result["bundle"] = str(target)
@@ -1540,6 +1548,9 @@ if __name__ == "__main__":
         action="store_true",
         help="Explicit DEV thin-parent build; requires prior native preflight",
     )
+    parser.add_argument(
+        "--release", action="store_true", help="Omit a verified unreferenced runtime mirror"
+    )
     args = parser.parse_args()
     print(
         json.dumps(
@@ -1550,6 +1561,7 @@ if __name__ == "__main__":
                 profiles_dir=args.profiles_dir,
                 retained_bundle=args.retained_bundle,
                 runtime_cutover=args.runtime_cutover,
+                release=args.release,
             )
         )
     )

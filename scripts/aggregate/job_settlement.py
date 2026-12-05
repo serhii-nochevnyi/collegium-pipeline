@@ -289,8 +289,12 @@ def finish_root(flow, root, *, close=False):
         if len(matching) != 1 or pending["state"] != 1:
             return flow._held("root_command_unresolved")
         document = documents[matching[0]]
-        result = flow._step(
-            root, matching[0], document["command"], action_digest=document.get("action_digest")
+        result = (
+            _reserve(flow, root, plan)
+            if matching == ["reserve"]
+            else flow._step(
+                root, matching[0], document["command"], action_digest=document.get("action_digest")
+            )
         )
         return (
             result

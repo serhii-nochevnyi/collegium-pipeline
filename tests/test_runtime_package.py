@@ -27,6 +27,60 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class RuntimePackageTests(unittest.TestCase):
+    def test_release_removes_only_unreferenced_verified_mirror(self):
+        from collegium_pipeline.runtime_package import remove_release_mirror
+
+        with tempfile.TemporaryDirectory() as temporary:
+            output = Path(temporary)
+            manifest, write = self.fixture(output, size=240000)
+            spec = ensure_script_budget(
+                ROOT,
+                output,
+                manifest,
+                write,
+                project="prj_" + "1" * 32,
+                server=DEV,
+                allow_cutover=True,
+            )
+            self.assertEqual(spec["schema_version"], "runtime-source/v2")
+            before = {
+                p.relative_to(output): p.read_bytes() for p in output.rglob("*") if p.is_file()
+            }
+            rows = copy.deepcopy(manifest)
+            self.assertTrue(remove_release_mirror(output, manifest))
+            self.assertEqual(manifest, rows)
+            after = {
+                p.relative_to(output): p.read_bytes() for p in output.rglob("*") if p.is_file()
+            }
+            del before[Path("controller/runtime.b64")]
+            self.assertEqual(after, before)
+
+    def test_release_refuses_referenced_or_mismatched_mirror(self):
+        from collegium_pipeline.runtime_package import remove_release_mirror
+
+        with tempfile.TemporaryDirectory() as temporary:
+            output = Path(temporary)
+            manifest, write = self.fixture(output)
+            ensure_script_budget(
+                ROOT,
+                output,
+                manifest,
+                write,
+                project="prj_" + "1" * 32,
+                server=DEV,
+                allow_cutover=True,
+            )
+            archive = output / "controller/runtime.b64"
+            original = archive.read_bytes()
+            manifest["automations"][0]["script"]["files"].append("controller/runtime.b64")
+            with self.assertRaisesRegex(PolicyError, "still referenced"):
+                remove_release_mirror(output, manifest)
+            manifest["automations"][0]["script"]["files"].remove("controller/runtime.b64")
+            archive.write_bytes(original + b"00000")
+            with self.assertRaisesRegex(PolicyError, "does not match"):
+                remove_release_mirror(output, manifest)
+            self.assertEqual(archive.read_bytes(), original + b"00000")
+
     def test_staged_build_preserves_unrelated_concurrent_file(self):
         from collegium_pipeline.runtime_package import staged_build
 
