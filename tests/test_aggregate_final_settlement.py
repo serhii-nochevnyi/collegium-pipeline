@@ -52,6 +52,28 @@ class AggregateFinalSettlementTests(unittest.TestCase):
         self.assertEqual(commands.count("usage"), 1)
         self.assertEqual(commands.count("close"), 1)
 
+    def test_pending_settlement_reuses_current_writer_without_spending_a_generation(self):
+        _, _, root, job, flow, posts, _, native, launch, _ = self.worker()
+        native["/session/" + launch["session_id"] + "/turns/" + launch["turn_id"]].update(
+            status="completed", finished_at="2026-12-03T03:00:00Z"
+        )
+        flow.finish_root(root)
+        from scripts.aggregate.client_hold import pending
+
+        held = pending(flow.client.journal, root)
+        self.assertEqual(held["state"], 1)
+        self.assertEqual(held["document"]["request"]["command"]["operation"], "usage")
+        count = len(posts)
+        successor = {**flow.client.writer, "run_id": "run_successor", "attempt_id": "att_successor"}
+        with (
+            patch.object(flow.client, "writer", successor),
+            patch.object(flow, "_step", return_value={"state": "held"}) as step,
+        ):
+            self.assertEqual(flow.finish_root(root)["state"], "held")
+            self.assertEqual(step.call_args.args[1], "settle:" + job)
+            self.assertEqual(step.call_args.args[2]["origin"], successor)
+        self.assertEqual(len(posts), count)
+
     def test_running_final_worker_retains_budget_and_never_closes(self):
         f, _, root, job, flow, posts, workers, _, _, _ = self.worker()
         before = len(posts)
@@ -98,6 +120,70 @@ class AggregateFinalSettlementTests(unittest.TestCase):
                 break
         self.assertEqual(result["state"], "ready")
         self.assertEqual(len(posts), 2)  # Original reserve plus its ACK only.
+
+    def test_unsubmitted_reserve_phase_cannot_be_reported_ready(self):
+        _, journal, root, _, job, flow, posts = self.setup_flow()
+        with patch.object(bindings, "durable_tick", side_effect=Denied("fixture_checkpoint")):
+            with self.assertRaisesRegex(Denied, "fixture_checkpoint"):
+                flow.ensure_job(root, job, "work")
+        self.assertEqual(posts, [])
+        self.assertIsNone(
+            journal.connection.execute(
+                "SELECT 1 FROM sqlite_master WHERE name='aggregate_client_requests'"
+            ).fetchone()
+        )
+        first = flow.finish_root(root)
+        self.assertEqual(first["state"], "held")
+        for _ in range(8):
+            result = flow.finish_root(root)
+            if result["state"] == "ready":
+                break
+        self.assertEqual(result["state"], "ready", result)
+        self.assertTrue(result["reservation_retained"])
+        self.assertEqual(len(posts), 2)
+        self.assertEqual(
+            journal.connection.execute("SELECT state FROM aggregate_client_requests").fetchone()[0],
+            2,
+        )
+
+    def test_reserve_preflight_failure_resumes_the_original_unsubmitted_request(self):
+        _, journal, root, _, job, flow, posts = self.setup_flow()
+        with patch(
+            "scripts.aggregate.client_rpc.native_state.owner_checked",
+            side_effect=RuntimeError("fixture preflight unavailable"),
+        ):
+            with self.assertRaisesRegex(Denied, "preflight_unavailable"):
+                flow.ensure_job(root, job, "work")
+            held = flow.finish_root(root)
+            self.assertEqual(held["state"], "held")
+            self.assertEqual(held["reason"], "aggregate_rpc_preflight_unavailable")
+        old_writer = flow.client.writer
+        successor = {**old_writer, "run_id": "run_successor", "attempt_id": "att_successor"}
+        with (
+            patch.object(flow.client, "writer", successor),
+            patch.object(flow, "_step", return_value={"state": "held"}) as step,
+        ):
+            flow.finish_root(root)
+            self.assertEqual(step.call_args.args[2]["origin"], successor)
+        row = journal.connection.execute(
+            "SELECT request_id,state FROM aggregate_client_requests"
+        ).fetchone()
+        self.assertEqual(row[1], 0)
+        self.assertEqual(posts, [])
+        for _ in range(8):
+            result = flow.finish_root(root)
+            if result["state"] == "ready":
+                break
+        self.assertEqual(result["state"], "ready", result)
+        self.assertEqual(
+            tuple(
+                journal.connection.execute(
+                    "SELECT request_id,state FROM aggregate_client_requests"
+                ).fetchone()
+            ),
+            (row[0], 2),
+        )
+        self.assertEqual(len(posts), 2)
 
     def test_usage_only_flush_does_not_submit_staged_irreversible_close(self):
         _, _, root, _, _, flow, posts = self.setup_flow()

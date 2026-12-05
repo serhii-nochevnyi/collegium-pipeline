@@ -69,6 +69,87 @@ class AggregateNativeStateTests(unittest.TestCase):
         self.assertEqual(result["version"], 2)
         self.assertFalse(result["native_grant"])
 
+    def test_checkpoint_reads_export_a_recent_producer_without_changing_checkpoint(self):
+        import tempfile
+        from pathlib import Path
+        from types import SimpleNamespace
+
+        from test_checkpoint_delta import Rpc
+
+        from collegium_pipeline.recovery import Checkpoints
+
+        with tempfile.TemporaryDirectory() as directory:
+            _, binding, _, _, _, versions = self.fixture()
+            rpc = Rpc(Path(directory) / "store", project=binding["project_id"])
+            rpc.row["id"] = binding["automation_id"]
+            rpc.code["current"]["version"] = 3
+            rpc.config["recovery_store"]["automation_id"] = binding["automation_id"]
+            binding["approved_digest"] = binding_digest(rpc.row, rpc.code)
+
+            def request(method, path, payload=None):
+                if path.endswith("/state/versions"):
+                    return copy.deepcopy(versions), {}
+                if path.endswith("/runs?limit=32"):
+                    return {"runs": copy.deepcopy(rpc.rows[:32])}, {}
+                result, headers = rpc.request(method, path, payload)
+                if method == "POST":
+                    # Aranarium ADR0002 and job.go: every command that ran exports
+                    # its state, including unchanged head/read commands. Model the
+                    # platform's successful commit of that export after the actual
+                    # signed recovery-store handler has completed.
+                    number = len(rpc.rows)
+                    row = rpc.rows[0]
+                    row.update(
+                        id=f"run_{number:032x}",
+                        automation_id=binding["automation_id"],
+                        code_ref="v3",
+                        attempts=[
+                            {
+                                "id": f"att_{number:032x}",
+                                "status": "succeeded",
+                                "ended_at": number + 10,
+                            }
+                        ],
+                    )
+                    versions.update(
+                        current=number,
+                        versions=[
+                            {
+                                "version": number,
+                                "committed_at": number + 10,
+                                "written_by_attempt": f"att_{number:032x}",
+                                "is_current": True,
+                            }
+                        ],
+                    )
+                    result["run"]["id"] = row["id"]
+                return result, headers
+
+            http = SimpleNamespace(origin=DEV, request=request)
+            client = Checkpoints(rpc.config, http, rpc.key)
+            value = {
+                "schema_version": "checkpoint/v1",
+                "identity": {"run_id": "original"},
+                "config_digest": "a" * 64,
+                "operation": {"kind": "tick", "run_id": "root"},
+                "journal": "b3JpZ2luYWw=",
+                "artifacts": {},
+            }
+            checkpoint = client.put(value, None)
+            original_producer = rpc.rows[0]["id"]
+            for _ in range(40):
+                self.assertEqual(client.head()["checkpoint"], checkpoint)
+            self.assertEqual(client.get(), (checkpoint, value))
+            self.assertNotIn(original_producer, {r["id"] for r in rpc.rows[:32]})
+            jobs = len(rpc.rows)
+            proof = committed(http, binding)
+            self.assertEqual(proof["producer_run"], rpc.rows[0]["id"])
+            self.assertEqual(
+                proof["producer_attempt"], versions["versions"][0]["written_by_attempt"]
+            )
+            self.assertFalse(proof["native_grant"])
+            self.assertEqual(len(rpc.rows), jobs)
+
     def test_only_empty_history_is_initial_state(self):
         http, binding, _, _, _, versions = self.fixture()
         versions.update(current=None, versions=[])

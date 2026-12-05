@@ -4,6 +4,7 @@ import base64
 import hashlib
 import hmac
 import json
+import lzma
 import re
 import shutil
 import zlib
@@ -11,7 +12,8 @@ from pathlib import Path
 
 BLOCK = 4096
 PART = 120_000
-MAX_RAW = 24_000_000
+MAX_RAW = 64_000_000
+CHECKPOINT_XZ_V2 = True
 STATE_BUDGET = 4_500_000  # Leave room below the observed 5 MB archive/write ceiling.
 
 
@@ -23,17 +25,25 @@ def sha(data):
     return hashlib.sha256(data).hexdigest()
 
 
-def pack(value):
+def pack(value, *, legacy=False):
     raw = canonical(value)
     if len(raw) > MAX_RAW:
         raise ValueError("Checkpoint transfer exceeds raw bound")
-    return zlib.compress(raw, 9)
+    return zlib.compress(raw, 9) if legacy else lzma.compress(raw, preset=6)
 
 
 def unpack(data):
-    decoder = zlib.decompressobj()
-    raw = decoder.decompress(data, MAX_RAW + 1)
-    if len(raw) > MAX_RAW or not decoder.eof or decoder.unused_data or decoder.unconsumed_tail:
+    if data.startswith(b"\xfd7zXZ\x00"):
+        decoder = lzma.LZMADecompressor(memlimit=64 * 1024 * 1024)
+        raw = decoder.decompress(data, max_length=MAX_RAW + 1)
+        invalid = len(raw) > MAX_RAW or not decoder.eof or decoder.unused_data
+    else:
+        decoder = zlib.decompressobj()
+        raw = decoder.decompress(data, MAX_RAW + 1)
+        invalid = (
+            len(raw) > MAX_RAW or not decoder.eof or decoder.unused_data or decoder.unconsumed_tail
+        )
+    if invalid:
         raise ValueError("Invalid bounded checkpoint transfer")
     return json.loads(raw, parse_constant=lambda _: (_ for _ in ()).throw(ValueError("Nonfinite")))
 

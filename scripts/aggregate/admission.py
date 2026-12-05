@@ -1,9 +1,3 @@
-"""Bounded source admission ticks: reserve -> prepare job -> submit -> ACK.
-
-Each tick sends at most one manual RPC. An unknown RPC remains the same request;
-no background loop, replacement request, grant consumption or paid worker here.
-"""
-
 import json
 from uuid import uuid4
 
@@ -53,6 +47,20 @@ class WorkerAdmissions:
         value["repository"] = journal.get(root)["repository"]
         value["max_phase_generations"] = max_phase_generations
         value["allow_job_abandonment"] = allow_job_abandonment
+        require_fresh_registration(journal, root)
+        if journal.connection.execute(
+            "SELECT 1 FROM sqlite_master WHERE name='aggregate_client_binding'"
+        ).fetchone():
+            bindings._current_binding(self.client)
+        else:
+            bindings.pin(
+                journal,
+                root,
+                self.client.binding,
+                self.client.policy,
+                self.client.binding["authority"]["project_id"],
+                self.client.native,
+            )
         with journal.transaction():
             journal.connection.execute(
                 "CREATE TABLE IF NOT EXISTS aggregate_admission_roots "
@@ -62,6 +70,7 @@ class WorkerAdmissions:
                 "SELECT document FROM aggregate_admission_roots WHERE root=?", (root,)
             ).fetchone()
             if old:
+                value["binding"] = bindings.binding_for_root(self.client, root)
                 if json.loads(old[0]) != value:
                     raise Denied("admission_root_policy_changed")
             else:
@@ -84,6 +93,7 @@ class WorkerAdmissions:
             self.client,
             root,
             {"id": document["request_id"], "root": root, "command": document["command"]},
+            phase_key=key,
         )
         return self._rotate(root, key, document, command, "positively_unsubmitted_old_attempt")
 
@@ -119,6 +129,7 @@ class WorkerAdmissions:
                 "aggregate_admission_generation",
                 {"key": key, "previous": document, "following": following, "reason": reason},
             )
+            bindings.record_phase_binding(self.client, root, key, following)
         bindings.durable_tick(journal, root, self.client.native)
         return self._held("admission_next_generation_prepared")
 
@@ -134,6 +145,7 @@ class WorkerAdmissions:
             ).fetchone()
             if row:
                 document = json.loads(row[0])
+                bindings.binding_for_phase(client, root, key, document)
                 if document.get("action_digest") != action_digest:
                     raise Denied("admission_action_digest_changed")
                 if any(document["command"][k] != command[k] for k in ("operation", "arguments")):
@@ -159,7 +171,7 @@ class WorkerAdmissions:
                     (root, key, encoded(document).decode()),
                 )
                 journal._event(root, "aggregate_admission_step", {"key": key, **document})
-        # A failed first checkpoint cannot discard this stable UUID.
+                bindings.record_phase_binding(client, root, key, document)
         bindings.durable_tick(journal, root, client.native)
         wanted = document["request_digest"]
         row = (
@@ -218,7 +230,6 @@ class WorkerAdmissions:
                 except Denied:
                     return self._held(str(error))
                 return self._held("terminal_ack_rearmed_next_tick")
-        # Only the authenticated original receipt is a semantic phase result.
         from .consumption import _observed
 
         _, observed = _observed(client, root, wanted)
@@ -260,7 +271,7 @@ class WorkerAdmissions:
         plan = json.loads(row[0])
         if (
             stage not in plan["maxima"]
-            or plan["binding"] != self.client.binding
+            or plan["binding"] != bindings.binding_for_root(self.client, root)
             or any(plan[k] != journal.get(root)[k] for k in ("config_digest", "repository"))
             or stage != job_stage(journal.get(job)["source_id"])
         ):

@@ -1,5 +1,3 @@
-"""GitHub App brokerage through a pinned, manual-only Collegium script executor."""
-
 import base64
 import hashlib
 import json
@@ -13,6 +11,22 @@ from .domain import PolicyError, digest
 from .transport import RemoteError
 
 MARKER = "COLLEGIUM_BROKER_RESPONSE="
+
+
+def commit_digest(payload, allowed_paths=None):
+    files = payload["fileChanges"]
+    changes = {
+        r["path"]: base64.b64decode(r["contents"], validate=True).decode()
+        for r in files["additions"]
+    }
+    changes.update({r["path"]: None for r in files["deletions"]})
+    if len(changes) != len(files["additions"]) + len(files["deletions"]):
+        raise PolicyError("Recovery commit paths are ambiguous")
+    if allowed_paths is not None:
+        from .broker import changes_checked
+
+        changes = changes_checked(changes, allowed_paths)
+    return digest(changes)
 
 
 def encode_request(request, *, compress=False):
@@ -55,7 +69,6 @@ def binding_digest(row, code):
 
 
 def binding_matches(row, code, config):
-    """Allow only the exact draft-only correction under its original frozen pin."""
     approved = config["native_broker"]["approved_digest"]
     if binding_digest(row, code) == approved:
         return True

@@ -1,8 +1,4 @@
-"""Bounded first-result retention. ACK provenance belongs to the source adapter.
-
-Private preparation only: neither an outbox entry nor a locally valid MAC grants
-an external effect. The consumer must verify the exact native committed producer.
-"""
+"""Bounded first-result retention. ACK provenance belongs to the source adapter."""
 
 import hashlib
 import json

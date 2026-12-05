@@ -68,6 +68,100 @@ class RuntimeSourceTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "scope"):
             runtime.fetch(spec, "fixture-only", get=get)
 
+    def test_non_object_viewer_metadata_is_a_typed_refusal(self):
+        for field in ("target", "current"):
+            spec, row, code, _, get = self.fixture()
+            (row if field == "target" else code)[field] = ["invalid"]
+            with self.subTest(field=field), self.assertRaises(ValueError):
+                runtime.fetch(spec, "fixture-only", get=get)
+
+    def test_preflight_cli_refuses_core_import_during_bootstrap(self):
+        import hashlib
+        import json
+        import subprocess
+        import sys
+        import tempfile
+        import zipfile
+        from pathlib import Path
+
+        root = Path(__file__).resolve().parents[1]
+        for imports_core in (False, True):
+            with (
+                self.subTest(imports_core=imports_core),
+                tempfile.TemporaryDirectory() as temporary,
+            ):
+                folder = Path(temporary)
+                controller, probe = folder / "controller", folder / "probe"
+                controller.mkdir()
+                probe.mkdir()
+                with zipfile.ZipFile(folder / "runtime.zip", "w") as archive:
+                    archive.writestr("collegium_pipeline/stub.py", "# storage only\n")
+                sha = hashlib.sha256((folder / "runtime.zip").read_bytes()).hexdigest()
+                (controller / "runtime-source.json").write_text(
+                    json.dumps(
+                        {
+                            "schema_version": "runtime-source/v1",
+                            "name": "fixture",
+                            "project_id": "fixture",
+                            "archive_sha256": sha,
+                        }
+                    )
+                )
+                (probe / "collegium_pipeline").mkdir()
+                (probe / "collegium_pipeline/__init__.py").write_text("# fixture module\n")
+                (controller / "entry.py").write_text(
+                    "from types import SimpleNamespace\n"
+                    + "_BUNDLE_RUNTIME = SimpleNamespace(name="
+                    + repr(str(folder))
+                    + ")\n"
+                    + "def activate_runtime(*args, **kwargs):\n"
+                    + ("    import collegium_pipeline\n" if imports_core else "    pass\n")
+                )
+                entry = probe / "entry.py"
+                entry.write_text((root / "scripts/runtime_preflight.py").read_text())
+                result = subprocess.run(
+                    [sys.executable, str(entry)], env={}, capture_output=True, text=True, timeout=5
+                )
+                self.assertEqual(result.returncode, 2 if imports_core else 0, result.stderr)
+                self.assertEqual(
+                    json.loads(result.stdout)["outcome"], "refused" if imports_core else "verified"
+                )
+                self.assertNotIn("Traceback", result.stderr)
+
+    def test_control_and_investigation_cli_preserve_retryable_startup(self):
+        import json
+        import subprocess
+        import sys
+        import tempfile
+        from pathlib import Path
+
+        root = Path(__file__).resolve().parents[1]
+        refusal = (
+            "class RuntimeSourceUnavailable(RuntimeError): pass\n"
+            "def activate_runtime(*args): raise RuntimeSourceUnavailable('private detail')\n"
+            "def main(*args, **kwargs): raise RuntimeSourceUnavailable('private detail')\n"
+        )
+        for name in ("control_entry", "investigation_entry"):
+            with self.subTest(entry=name), tempfile.TemporaryDirectory() as temporary:
+                folder = Path(temporary)
+                event = folder / "event.json"
+                event.write_text(json.dumps({"data": {"action": "investigate"}}))
+                (folder / "runtime.py").write_text(refusal)
+                (folder / "entry.py").write_text(refusal)
+                entry = folder / "wrapper.py"
+                entry.write_text(
+                    (root / ("scripts/" + name + ".py"))
+                    .read_text()
+                    .replace('"/job/event.json"', repr(str(event)))
+                )
+                result = subprocess.run(
+                    [sys.executable, str(entry)], env={}, capture_output=True, text=True, timeout=5
+                )
+                self.assertEqual(result.returncode, 75, result.stderr)
+                self.assertEqual(json.loads(result.stderr)["type"], "RuntimeSourceUnavailable")
+                self.assertNotIn("private detail", result.stdout + result.stderr)
+                self.assertNotIn("Traceback", result.stderr)
+
     def test_invalid_origin_is_rejected_before_credentials_or_network(self):
         spec, *_ = self.fixture()
         spec["server"] = "https://agentic-platform.infrateam.xyz"
@@ -88,7 +182,12 @@ class RuntimeSourceTests(unittest.TestCase):
         from types import SimpleNamespace
 
         root = Path(__file__).resolve().parents[1]
-        encoded = (root / ".github/lap/collegium-pipeline-dev/controller/runtime.b64").read_bytes()
+        # Keep the single-carrier contract on an actual retained v1 archive.
+        # The current release uses v2 and is covered by test_runtime_package.
+        retained = "08ec0c7d9cf97d76f36af9ff9b3b3602e6d840ea3673ca041238fbd2e2ed94d9"
+        encoded = (
+            root / ".github/lap/collegium-pipeline-dev/runtimes" / retained / "runtime.b64"
+        ).read_bytes()
         raw = base64.b85decode(encoded)
         spec, row, code, _, _ = self.fixture()
         archive_digest = hashlib.sha256(raw).hexdigest()

@@ -1,9 +1,3 @@
-"""Collegium's verified session API; observation does not imply quality acceptance.
-
-Contract source: services/acp-mcp/src/lap/sessions.py, read 2026-11-27.
-No automatic retry creates another session after an ambiguous response.
-"""
-
 from dataclasses import asdict, dataclass
 from urllib.parse import quote
 
@@ -25,7 +19,6 @@ class WorkerBinding:
 
 
 def agent_digest(agent: dict) -> str:
-    """Pin configuration and ownership, excluding usage and source revision labels."""
     volatile = {"created_at_ms", "updated_at_ms", "last_run_at", "last_error", "status", "spend"}
     snapshot = {key: value for key, value in agent.items() if key not in volatile}
     if isinstance(snapshot.get("provenance"), dict):
@@ -40,7 +33,6 @@ def agent_digest(agent: dict) -> str:
 
 
 def confirmed_pending_launch(journal, run_id):
-    """Return the pending intent's exact session and turn if already launched."""
     intent = journal.get(run_id)["pending_intent"]
     if intent is None:
         return None
@@ -212,7 +204,6 @@ class Collegium:
         session_owned_effort=False,
         size=None,
     ):
-        """Only the recorded session and idempotency key may be continued."""
         if not execution_enabled or binding.selection != selection:
             raise PolicyError("Resumed dispatch is disabled or its selection differs")
         run = journal.get(run_id)
@@ -253,6 +244,9 @@ class Collegium:
         ]
         if continuation is not None:
             known = [continuation["session_id"]]
+        launched = [
+            e["data"] for e in events if e["kind"] == "launched" and e["data"]["intent"] == intent
+        ]
         if run["state"] not in {
             "planning",
             "plan_review",
@@ -260,7 +254,11 @@ class Collegium:
             "validating",
             "reviewing",
             "waiting_ci",
-        }:
+        } and not (
+            run["state"] == "reconciling"
+            and len(known) == len(launched) == 1
+            and launched[0]["session_id"] == known[0]
+        ):
             raise PolicyError("Reconcile the launch before resuming its prompt")
         if not known:
             operation = {"kind": "session_create", "run_id": run_id, "intent": intent}
@@ -303,9 +301,6 @@ class Collegium:
             }.items()
         ):
             raise PolicyError("Resumed session identity differs")
-        launched = [
-            e["data"] for e in events if e["kind"] == "launched" and e["data"]["intent"] == intent
-        ]
         if launched:
             if len(launched) != 1 or launched[0]["session_id"] != known[0]:
                 raise PolicyError("Resumed launch identities differ")
@@ -343,15 +338,20 @@ class Collegium:
 
 
 def scope_turn_observation(observed):
-    """Select one completed execution from authenticated cumulative session events."""
     trace = observed["turn"].get("trace_id")
     events = observed["events"]
+    if (
+        not isinstance(trace, str)
+        or not trace
+        or any(not isinstance(event, dict) for event in events)
+    ):
+        raise PolicyError("Worker turn trace is missing or malformed")
     users = [
         n
         for n, event in enumerate(events)
         if event.get("type") == "user.message"
-        and trace
-        and event.get("traceparent", "").startswith("00-" + trace + "-")
+        and isinstance(event.get("traceparent"), str)
+        and event["traceparent"].startswith("00-" + trace + "-")
     ]
     if len(users) != 1:
         raise PolicyError("Worker turn trace is missing or ambiguous")

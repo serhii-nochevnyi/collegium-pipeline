@@ -35,7 +35,9 @@ def removal(ack):
     }
 
 
-def source_checked(connection, ack, policy, authority_binding):
+def source_checked(
+    connection, ack, policy, authority_binding, *, source=None, source_code_ref=None, http=None
+):
     checked(ack)
     wanted = digest(ack["request"])
     tables = {r[0] for r in connection.execute("SELECT name FROM sqlite_master WHERE type='table'")}
@@ -53,12 +55,34 @@ def source_checked(connection, ack, policy, authority_binding):
     anchor = bindings.checked(
         observed["authority_binding"], policy, authority_binding["project_id"]
     )
+    historical = anchor["authority"] != authority_binding or (
+        "aggregate_client_binding_migrations" in tables
+        and connection.execute(
+            "SELECT 1 FROM aggregate_client_binding_migrations LIMIT 1"
+        ).fetchone()
+    )
+    if historical:
+        frames = bindings.native_client_history(
+            connection, policy, authority_binding, source, source_code_ref, http
+        )
+        current = bindings.checked(
+            json.loads(
+                connection.execute(
+                    "SELECT document FROM aggregate_client_binding WHERE id=1"
+                ).fetchone()[0]
+            ),
+            policy,
+            authority_binding["project_id"],
+        )
+        if anchor != bindings.request_history_binding(
+            connection, current, frames, ack["request"]["root"], wanted
+        ):
+            raise Denied("ack_source_issued_authority_differ")
     if (
         observed["request_digest"] != wanted
         or observed["request"] != ack["request"]
         or observed["receipt_digest"] != ack["receipt_digest"]
         or state_file.sha(observed["receipt"].encode()) != ack["receipt_digest"]
-        or anchor["authority"] != authority_binding
         or document != {"ack": ack, "request_digest": wanted, "binding_digest": digest(anchor)}
         or intent[0] != encoded(document).decode()
     ):

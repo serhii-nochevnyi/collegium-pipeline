@@ -1,5 +1,3 @@
-"""Explicit, read-only Git proof for preserving a candidate after disjoint base movement."""
-
 import json
 import re
 from hashlib import sha1

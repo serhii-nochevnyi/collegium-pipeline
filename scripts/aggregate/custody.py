@@ -1,9 +1,4 @@
-"""Bounded signed canonical snapshots and cold local-cache restore.
-
-A valid MAC is necessary, not sufficient, for a native grant: the adapter must
-also verify committed platform state/producer, current owner attempt and code.
-There is no native write, queue submission or network access in this module.
-"""
+"""Bounded signed canonical snapshots and cold local-cache restore."""
 
 import hashlib
 import hmac
@@ -259,8 +254,6 @@ def forward(previous, following, policy):
             if old[-1] in {0, 3, 4} and old[-1] == new[-1] and old != new:
                 raise Denied("checkpoint_terminal_identity_changed")
             if old[-1] != 0:
-                # Job identity/stage/maximum never change; actual usage may be
-                # supplied exactly once, in submitted -> settled, even if overage.
                 prefix = 5 if table == "authority_jobs" else 3
                 if old[:prefix] != new[:prefix]:
                     raise Denied("checkpoint_effect_identity_changed")

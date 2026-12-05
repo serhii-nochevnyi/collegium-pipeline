@@ -1,5 +1,3 @@
-"""Keep a child's accepted model revision distinct from its live graph target."""
-
 import json
 
 from . import epic_integration_contract as contract

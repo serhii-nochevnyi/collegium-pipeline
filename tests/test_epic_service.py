@@ -723,13 +723,16 @@ class EpicServiceTests(unittest.TestCase):
                     config_digest(legacy),
                     purpose="delivery_worker",
                 )
-                journal.begin_dispatch(worker, 0, {}, "immutable")
+                selection = next(iter(legacy["workers"].values()))["selection"]
+                journal.begin_dispatch(worker, 0, selection, "immutable")
+                http.request.side_effect = OSError("Native evidence temporarily unavailable")
                 result = retire_legacy(journal, legacy, http, state)
                 self.assertEqual(result["state"], "retiring")
                 self.assertIn(worker, result["pending"])
                 self.assertFalse(engine.load(root)["fixture_retired"])
                 self.assertNotEqual(engine.capacity.get(child)["state"], "released")
-                http.request.assert_not_called()
+                self.assertTrue(http.request.called)
+                self.assertTrue(all(call.args[0] == "GET" for call in http.request.call_args_list))
                 journal.connection.execute(
                     "UPDATE runs SET pending_intent=NULL,state='failed' WHERE id=?", (worker,)
                 )
@@ -818,6 +821,16 @@ class EpicServiceTests(unittest.TestCase):
                 execution_enabled=True,
             )
             f.http.turns[0].update(status="completed", finished_at="2026-11-28T00:00:00Z")
+            f.http.messages.extend(
+                [
+                    {"type": "session.status_running", "execution_id": "legacy_retirement"},
+                    {
+                        "type": "session.status_idle",
+                        "execution_id": "legacy_retirement",
+                        "usage": {"input_tokens": 8, "output_tokens": 4},
+                    },
+                ]
+            )
             WriteAhead(admitted, journal, state / "artifacts", f.store, f.identity).save(
                 {"kind": "tick", "run_id": oldroot}
             )

@@ -1,5 +1,3 @@
-"""Opt-in DEV service validation; legacy admissions keep their original commands."""
-
 import copy
 
 from .credentials import DEV_SERVER
@@ -31,7 +29,6 @@ def profile(config):
 
 
 def artifact_profile(config):
-    """New admissions only; historical working-quality settings remain identical."""
     result = profile(config)
     if config.get("model_policy") != "claude" or any(
         b.get("harness") != "claude-code" for b in config["workers"].values()

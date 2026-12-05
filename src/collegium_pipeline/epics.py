@@ -1,5 +1,3 @@
-"""Immutable epic DAGs over the existing ticket engine; no merge authority."""
-
 import json
 import re
 import time

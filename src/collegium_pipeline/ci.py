@@ -1,5 +1,3 @@
-"""Classify exact-head CI without turning pending/approval states into code fixes."""
-
 import re
 
 from .domain import digest

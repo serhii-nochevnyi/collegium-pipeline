@@ -26,6 +26,79 @@ class IntegrationTests(unittest.TestCase):
                 return
         self.fail("No integration settlement ACK")
 
+    def test_bootstrap_reserve_cut_matches_custodied_preparation_without_a_worker(self):
+        import base64
+        import sqlite3
+        import tempfile
+        from contextlib import closing
+        from pathlib import Path
+
+        from collegium_pipeline.recovery import Checkpoints
+        from collegium_pipeline.shutdown import recovery_matches
+        from scripts.aggregate import bindings
+
+        original = bindings.durable_tick
+        saved = []
+
+        class ProcessLoss(BaseException):
+            pass
+
+        def checkpoint(journal, root, identity):
+            if hasattr(self, "case") and root == self.case.root:
+                table = journal.connection.execute(
+                    "SELECT 1 FROM sqlite_master WHERE name='aggregate_admission_steps'"
+                ).fetchone()
+                if (
+                    table
+                    and journal.connection.execute(
+                        "SELECT 1 FROM aggregate_admission_steps WHERE root=? AND key='reserve'",
+                        (root,),
+                    ).fetchone()
+                ):
+                    saved.append(
+                        Checkpoints(
+                            self.engine.config, self.case.f.gateway, self.case.f.store.key
+                        ).get()[1]
+                    )
+                    raise ProcessLoss()
+            return original(journal, root, identity)
+
+        with patch.object(bindings, "durable_tick", side_effect=checkpoint):
+            with self.assertRaises(ProcessLoss):
+                self.scenario(bootstrap=True)
+        self.assertEqual(len(saved), 1)
+        journal, root = self.case.journal, self.case.root
+        self.assertFalse(any(e["kind"] == "broker_intent" for e in journal.events(root)))
+        self.assertFalse(
+            any(
+                row[0] == "delivery_worker"
+                for row in journal.connection.execute(
+                    "SELECT json_extract(data, '$.purpose') FROM events WHERE kind='admitted'"
+                )
+            )
+        )
+        path = Path(self.enterContext(tempfile.TemporaryDirectory())) / "native.sqlite3"
+        path.write_bytes(base64.b64decode(saved[0]["journal"]))
+        before = tuple(journal.connection.iterdump())
+        effects = len(self.case.f.gateway.effects)
+        with closing(sqlite3.connect(path)) as native:
+            for _ in range(2):
+                self.assertTrue(
+                    recovery_matches(
+                        journal,
+                        native,
+                        self.engine.config,
+                        self.case.f.gateway,
+                        saved[0],
+                        profiles=self.case.f.registry,
+                    )
+                )
+        self.assertEqual(tuple(journal.connection.iterdump()), before)
+        self.assertEqual(len(self.case.f.gateway.effects), effects)
+        self.finish(lambda: self.integration.ensure(self.engine))
+        self.settle()
+        self.assertEqual(self.integration.ensure(self.engine)["sha"], self.git.seed)
+
     def test_bootstrap_uses_root_permit_and_repeat_preserves_owned_ref(self):
         self.scenario(bootstrap=True)
         self.settle()

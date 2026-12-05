@@ -6,7 +6,7 @@ from . import bindings, settlements
 from .ledger import Denied, digest, encoded
 
 
-def checked(connection, command, request, proof, before):
+def checked(connection, command, request, proof, before, *, history=None):
     job = command["arguments"]["job"]
     if not connection.execute(
         "SELECT 1 FROM sqlite_master WHERE name='aggregate_job_abandonments'"
@@ -23,14 +23,14 @@ def checked(connection, command, request, proof, before):
     ).fetchone()
     root = worker[0].split(":", 1)[0]
     parent = connection.execute("SELECT config_digest FROM runs WHERE id=?", (root,)).fetchone()
-    anchor = connection.execute(
-        "SELECT document FROM aggregate_client_binding WHERE id=1"
-    ).fetchone()
     markers = [
         e
         for e in settlements.events(connection, root)
         if e["kind"] == "aggregate_job_permanently_abandoned" and e["data"] == document
     ]
+    if len(markers) != 1:
+        raise Denied("settlement_job_abandonment_differ")
+    anchor = bindings.barrier_binding(connection, markers[0]["sequence"], history)
     if (
         document.get("schema_version") != "aggregate-job-abandonment/v1"
         or document.get("root") != root
@@ -39,20 +39,18 @@ def checked(connection, command, request, proof, before):
         or document.get("config_digest") != worker[1]
         or parent is None
         or parent[0] != worker[1]
-        or anchor is None
-        or document.get("binding_digest") != digest(json.loads(anchor[0]))
+        or document.get("binding_digest") != digest(anchor)
         or document.get("dispatch_digest") != digest(request)
         or document.get("owner")
         != {k: command["origin"][k] for k in ("project_id", "automation_id")}
         or document.get("absence", {}).get("operation_digest") != proof["operation_digest"]
+        or proof["kind"] == "source_shutdown_before_prompt"
+        and document.get("absence") != proof
         or not isinstance(document["absence"].get("sequence"), int)
         or document["absence"]["sequence"] > proof["sequence"]
-        or len(markers) != 1
         or not document["absence"]["sequence"] < markers[0]["sequence"] < before
     ):
         raise Denied("settlement_job_abandonment_differ")
-    # Later attempts rejected by the permanent guard may add more paired
-    # no-effect markers. They cannot change this original immutable barrier.
     return {
         "kind": "source_job_permanent_absence",
         "job": job,
@@ -63,16 +61,62 @@ def checked(connection, command, request, proof, before):
     }
 
 
+def before_prompt(
+    connection, command, request, session, before, *, preparing, permanent_guard, history
+):
+    job = command["arguments"]["job"]
+    root = (
+        connection.execute("SELECT source_id FROM runs WHERE id=?", (job,))
+        .fetchone()[0]
+        .split(":", 1)[0]
+    )
+    dispatched = connection.execute(
+        "SELECT MIN(sequence) FROM events WHERE run_id=? AND kind='dispatch_request'", (job,)
+    ).fetchone()[0]
+    stops = [
+        e
+        for e in settlements.events(connection, root)
+        if e["kind"] == "manual_shutdown"
+        and e["data"].get("mode") in {"cancel", "drain"}
+        and dispatched < e["sequence"] < before
+    ]
+    claimed = connection.execute(
+        "SELECT 1 FROM sqlite_master WHERE name='aggregate_first_prompts'"
+    ).fetchone()
+    if (
+        not stops
+        or claimed
+        and connection.execute(
+            "SELECT 1 FROM aggregate_first_prompts WHERE kind='submit_job' AND identity=?", (job,)
+        ).fetchone()
+    ):
+        raise Denied("settlement_positive_absence_missing")
+    proof = {
+        "kind": "source_shutdown_before_prompt",
+        "job": job,
+        "operation_digest": digest({"kind": "prompt", "run_id": job, "intent": request["intent"]}),
+        "sequence": session["sequence"],
+        "shutdown_sequence": stops[0]["sequence"],
+    }
+    result = checked(connection, command, request, proof, before, history=history)
+    if not preparing and (not permanent_guard or result["kind"] != "source_job_permanent_absence"):
+        raise Denied("settlement_positive_absence_missing")
+    return result
+
+
 def abandon(client, root, job):
     journal = client.journal
     command = {"operation": "absent_job", "arguments": {"job": job}, "origin": client.writer}
     if journal.connection.in_transaction:
         raise Denied("job_abandonment_requires_idle_journal")
+    history = bindings.local_client_history(client)
     with journal.transaction():
         before = journal.connection.execute(
             "SELECT COALESCE(MAX(sequence),0)+1 FROM events"
         ).fetchone()[0]
-        proof = settlements.absent_job(journal.connection, command, before)
+        proof = settlements.absent_job(
+            journal.connection, command, before, history=history, preparing=True
+        )
         _, request, _ = settlements.job_dispatch(journal.connection, job, before)
         worker = journal.get(job)
         if (

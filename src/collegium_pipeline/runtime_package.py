@@ -40,9 +40,32 @@ def definition(sha):
 
 def prepare_generation(output, manifest, write, project):
     raw_text = (output / "controller/runtime.b64").read_bytes()
+    if len(raw_text) > 2_000_000:
+        raise PolicyError("Runtime archive exceeds the existing encoded bound")
     raw = base64.b85decode(raw_text)
     if base64.b85encode(raw) != raw_text:
         raise PolicyError("Runtime carrier requires the canonical existing archive")
+    if len(raw_text) + len(INERT_ENTRY.encode()) <= 256000:
+        return _single_generation(output, manifest, write, project, raw_text)
+    spec = {
+        "schema_version": "runtime-source/v2",
+        "server": DEV,
+        "project_id": project,
+        "archive_sha256": hashlib.sha256(raw).hexdigest(),
+        "parts": [
+            _single_generation(output, manifest, write, project, raw_text[i : i + 250000])
+            for i in range(0, len(raw_text), 250000)
+        ],
+    }
+    if len(json.dumps(spec, sort_keys=True, separators=(",", ":")).encode()) > 4096:
+        raise PolicyError("Runtime carrier specification exceeds its existing bound")
+    return spec
+
+
+def _single_generation(output, manifest, write, project, raw_text):
+    if len(raw_text) + len(INERT_ENTRY.encode()) > 256000:
+        raise PolicyError("Shared runtime generation exceeds platform code.files budget")
+    raw = base64.b85decode(raw_text)
     sha = hashlib.sha256(raw).hexdigest()
     row = definition(sha)
     prefix = "runtimes/" + sha + "/"
@@ -58,8 +81,6 @@ def prepare_generation(output, manifest, write, project):
             raise PolicyError("An existing runtime carrier declaration differs")
     else:
         manifest["automations"].append(row)
-    if sum(len(x.encode()) for x in carrier_files.values()) > 256000:
-        raise PolicyError("Shared runtime generation exceeds platform code.files budget")
     return {
         "schema_version": "runtime-source/v1",
         "server": DEV,
@@ -68,6 +89,48 @@ def prepare_generation(output, manifest, write, project):
         "archive_sha256": sha,
         "files_digest": digest(carrier_files),
     }
+
+
+def remove_release_mirror(output, manifest):
+    """Remove only a verified, unreferenced duplicate of native carrier parts."""
+    output = Path(output)
+    mirror = "controller/runtime.b64"
+    pointer = output / "controller/runtime-source.json"
+    if not pointer.exists():
+        return False  # Inline parents still need their archive.
+    if any(mirror in row.get("script", {}).get("files", []) for row in manifest["automations"]):
+        raise PolicyError("Release runtime mirror is still referenced")
+    spec = json.loads(pointer.read_text())
+    if spec.get("schema_version") == "runtime-source/v2":
+        parts = spec["parts"]
+    elif spec.get("schema_version") == "runtime-source/v1":
+        parts = [spec]
+    else:
+        raise PolicyError("Release runtime source schema differs")
+    chunks = []
+    for part in parts:
+        sha = part["archive_sha256"]
+        if not isinstance(sha, str) or not re.fullmatch(r"[a-f0-9]{64}", sha):
+            raise PolicyError("Release runtime carrier digest is invalid")
+        row = definition(sha)
+        if [a for a in manifest["automations"] if a["name"] == row["name"]] != [row]:
+            raise PolicyError("Release runtime carrier declaration differs")
+        files = {path: (output / path).read_text() for path in row["script"]["files"]}
+        chunk = files["runtimes/" + sha + "/runtime.b64"].encode()
+        if (
+            digest(files) != part["files_digest"]
+            or hashlib.sha256(base64.b85decode(chunk)).hexdigest() != sha
+        ):
+            raise PolicyError("Release runtime carrier bytes differ")
+        chunks.append(chunk)
+    archive = b"".join(chunks)
+    if (
+        archive != (output / mirror).read_bytes()
+        or hashlib.sha256(base64.b85decode(archive)).hexdigest() != spec["archive_sha256"]
+    ):
+        raise PolicyError("Release runtime mirror does not match pinned carriers")
+    (output / mirror).unlink()
+    return True
 
 
 def staged_build(output, produce):
@@ -81,8 +144,13 @@ def staged_build(output, produce):
         scratch = Path(temporary) / "bundle"
         if output.exists():
             shutil.copytree(output, scratch)
+        previous = {p.relative_to(scratch) for p in scratch.rglob("*") if p.is_file()}
         result = produce(scratch)
+        # Mirror only deletions explicitly made by the successful producer.
+        current = {p.relative_to(scratch) for p in scratch.rglob("*") if p.is_file()}
         shutil.copytree(scratch, output, dirs_exist_ok=True)
+        for path in previous - current:
+            (output / path).unlink(missing_ok=True)
         return result
 
 
@@ -193,4 +261,57 @@ def ensure_script_budget(
             if value.get("name") == control[0]["name"]:
                 value["files_digest"] = digest(files)
                 write(str(path.relative_to(output)), json.dumps(value, sort_keys=True))
+    if parents:
+        _preflight(root, output, manifest, write, project, parents)
     return spec
+
+
+def _preflight(root, output, manifest, write, project, parents):
+    name = (
+        "pipeline-runtime-check-"
+        + digest({"project": project, "parents": sorted(row["name"] for row in parents)})[:24]
+    )
+    prefix = "runtime-preflight/" + name + "/"
+    files = {
+        prefix + "run/entry.py": (root / "scripts/runtime_preflight.py").read_text(),
+        **{
+            prefix + "controller/" + path: (output / "controller" / path).read_text()
+            for path in ("entry.py", "runtime_source.py", "runtime-source.json")
+        },
+    }
+    aggregate = output / "controller/aggregate.b85"
+    if aggregate.is_file():
+        files[prefix + "controller/aggregate.b85"] = aggregate.read_text()
+    if sum(len(text.encode()) for text in files.values()) > 256000:
+        raise PolicyError("Complete runtime preflight exceeds code.files budget")
+    for path, text in files.items():
+        write(path, text)
+    row = {
+        "name": name,
+        "start": "paused",
+        "schedule": "0 0 1 1 *",
+        "notify": "none",
+        "limits": {"attempt_seconds": 120},
+        "script": {
+            "executor": "aranarium",
+            "environment_ref": "custom",
+            "environment": "base",
+            "size": "small",
+            "command": "python3 " + prefix + "run/entry.py",
+            "files": list(files),
+            "secrets": ["PIPELINE_CONTROL_KEY"],
+            "variables": [],
+            "repositories": [],
+            "mcp_servers": [],
+        },
+    }
+    rows = manifest["automations"]
+    existing = [value for value in rows if value["name"] == name]
+    if existing:
+        if existing != [row]:
+            raise PolicyError("Runtime preflight declaration differs")
+        return
+    index = next(
+        (i for i, value in enumerate(rows) if value["name"].startswith("runtime-")), len(rows)
+    )
+    rows.insert(index, row)

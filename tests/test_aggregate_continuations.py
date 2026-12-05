@@ -55,9 +55,6 @@ class AggregateContinuationTests(unittest.TestCase):
                 result, metadata = old(method, url, payload, headers=headers)
                 target = url.removesuffix("/prompt_async")
                 native[target + "/turns/" + result["turn_id"]]["trace_id"] = "c" * 32
-                native[target + "/turns/" + result["turn_id"]]["agent_id"] = args[
-                    "binding"
-                ].agent_id
                 events = native[target + "/runtime_events/list"]["data"]
                 events[0]["traceparent"] = "00-" + "c" * 32 + "-" + "b" * 16 + "-01"
                 native[target + "/runtime_events/list"]["data"] = (

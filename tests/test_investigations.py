@@ -31,12 +31,33 @@ HEAD = "a" * 40
 
 
 class ResearchHttp(WorkersHttp):
+    def request(self, method, path, payload=None, **kwargs):
+        if method == "GET" and path.startswith("/session?"):
+            return [
+                {"id": identity, **row.get("created", {})}
+                for identity, row in self.sessions.items()
+            ], {}
+        if method == "GET" and path.endswith("/runtime_events/list"):
+            row = self.sessions[path.split("/")[2]]
+            if "observation" not in row:
+                return {"has_more": False, "data": []}, {}
+        result = super().request(method, path, payload, **kwargs)
+        if method == "POST" and path == "/session":
+            self.sessions[result[0]["id"]]["created"] = copy.deepcopy(payload)
+        return result
+
     def observation(self, session_id, row):
         observed = super().observation(session_id, row)
         agent = self.agents[row["agent_id"]]
         observed["session"].update(harness="claude-code", harness_release="claude-code-test")
-        observed["events"][1]["input"]["command"] = CLAUDE_PROBE_COMMAND
-        observed["events"][2]["output"] = "COLLEGIUM_RUNTIME_PROBE=" + json.dumps(
+        uses = [event for event in observed["events"] if event["type"] == "agent.tool_use"]
+        results = {
+            event["tool_use_id"]: event
+            for event in observed["events"]
+            if event["type"] == "agent.tool_result"
+        }
+        uses[0]["input"]["command"] = CLAUDE_PROBE_COMMAND
+        results[uses[0]["tool_use_id"]]["output"] = "COLLEGIUM_RUNTIME_PROBE=" + json.dumps(
             [
                 {
                     "pid": 7,
@@ -46,13 +67,11 @@ class ResearchHttp(WorkersHttp):
                 }
             ]
         )
-        observed["events"][3]["input"]["command"] = shlex.split(
-            observed["events"][3]["input"]["command"]
-        )[2]
-        for event in (observed["events"][1], observed["events"][3]):
+        uses[1]["input"]["command"] = shlex.split(uses[1]["input"]["command"])[2]
+        for event in uses:
             event["name"] = "Bash"
-        for event in (observed["events"][2], observed["events"][4]):
-            event["content"] = event["output"]
+            result = results[event["tool_use_id"]]
+            result["content"] = result["output"]
         observed["events"][-1]["usage"]["models"] = {"claude-" + agent["model"] + "-5-5": {}}
         return observed
 

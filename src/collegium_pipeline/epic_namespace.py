@@ -1,9 +1,4 @@
-"""Standalone namespace contract and bounded, authenticated graph-context cache.
-
-Each helper has one immutable role/ceiling. A context reference is a binding,
-never a grant: only a domain-separated signed request from the current native
-owner can populate its cache or authorize a repository action.
-"""
+"""Standalone namespace contract and bounded, authenticated graph-context cache."""
 
 import base64
 import hashlib

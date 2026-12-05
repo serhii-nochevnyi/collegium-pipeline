@@ -157,6 +157,152 @@ class NamespaceCacheTests(unittest.TestCase):
         )
         self.assertIn("epic:" + self.root, root["reservation"]["domains"])
 
+    def test_accepted_context_part_tail_recovers_without_another_upload(self):
+        self.check_context_part_tail()
+
+    def test_queued_context_part_recovers_without_a_started_receipt_or_another_upload(self):
+        self.check_context_part_tail(queued=True)
+
+    def check_context_part_tail(self, *, queued=False):
+        import base64
+
+        from collegium_pipeline.aggregate_recovery import _memory_matches, _read_helper_tails
+        from collegium_pipeline.native_broker import ScriptTransport
+
+        captured = {}
+        if queued:
+            request = self.f.gateway.request
+            queue_id = "itm_1796253264547000001_abcdefabcdef"
+
+            def queued_request(method, path, payload=None):
+                if path.endswith("/runs?limit=100"):
+                    aid = path.split("/")[3]
+                    return {
+                        "runs": [
+                            {"id": rid, "item_id": row.get("item_id")}
+                            for rid, row in self.f.gateway.rows.items()
+                            if row["automation_id"] == aid
+                        ]
+                    }, {}
+                row, headers = request(method, path, payload)
+                if (
+                    method == "POST"
+                    and path.endswith("/run")
+                    and path.split("/")[3] in self.f.gateway.helpers
+                    and legacy.broker.native.decode_request(payload["data"])["method"]
+                    == "NS_CONTEXT"
+                    and not captured.get("queued")
+                ):
+                    captured["queued"] = True
+                    remote = row["run"]["id"]
+                    native = self.f.gateway.rows[remote]
+                    native["item_id"] = native["item"]["id"] = queue_id
+                    return {"run": None, "item": {"id": queue_id}}, headers
+                return row, headers
+
+            self.enterContext(patch.object(self.f.gateway, "request", queued_request))
+        save = self.journal.before_effect
+        acknowledge = self.cache.acknowledge
+
+        def checkpoint(operation):
+            result = save(operation)
+            if operation["kind"] == "epic_context":
+                captured["checkpoint"] = Checkpoints(
+                    self.f.engine.config, self.f.gateway, self.f.store.key
+                ).get()
+            return result
+
+        def cut(operation, *, observed):
+            acknowledge(operation, observed=observed)
+            if not observed:
+                raise RuntimeError("cut after accepted cache part acknowledgement")
+
+        with (
+            patch.object(self.journal, "before_effect", checkpoint),
+            patch.object(self.cache, "acknowledge", cut),
+            patch.object(
+                ScriptTransport, "assigned_run", side_effect=RuntimeError("cut after queue receipt")
+            ),
+        ):
+            with self.assertRaisesRegex(
+                RuntimeError, "queue receipt" if queued else "after accepted cache part"
+            ):
+                self.cache.prepare_role("child")
+        if queued:
+            queue = next(
+                e for e in self.journal.events(self.root) if e["kind"] == "broker_rpc_queued"
+            )
+            self.assertFalse(
+                any(
+                    e["kind"] == "broker_rpc_started" and e["data"]["key"] == queue["data"]["key"]
+                    for e in self.journal.events(self.root)
+                )
+            )
+        self.assertEqual(len(self.f.gateway.effects), 1)
+        checkpoint_id, value = captured["checkpoint"]
+        data = base64.b64decode(value["journal"])
+        actual = bindings._source_journal_custody(
+            data,
+            self.f.engine.config["aggregate_admission"]["policy"],
+            self.authority["authority"]["project_id"],
+        )
+        sequence = actual["events"]["last_sequence"]
+        before = tuple(self.journal.connection.iterdump())
+        effects, helpers = copy.deepcopy(self.f.gateway.effects), len(self.f.gateway.rows)
+        for _ in range(2):
+            read_helpers, contexts = _read_helper_tails(
+                self.f.engine.config,
+                self.journal,
+                self.f.gateway,
+                self.f.registry,
+                sequence,
+                self.f.store.key,
+                self.f.engine.artifacts,
+            )
+            self.assertEqual(
+                _memory_matches(
+                    self.journal,
+                    data,
+                    actual,
+                    checkpoint_id,
+                    value,
+                    [],
+                    read_helpers=read_helpers,
+                    contexts=contexts,
+                ),
+                [],
+            )
+        from collegium_pipeline.domain import PolicyError
+        from collegium_pipeline.store import Journal
+
+        untrusted = Journal(":memory:")
+        self.addCleanup(untrusted.close)
+        self.journal.connection.backup(untrusted.connection)
+        auth = next(
+            e
+            for e in untrusted.events(self.root)
+            if e["sequence"] > sequence and e["kind"] == "aggregate_context_http_authorized"
+        )
+        untrusted.connection.execute(
+            "UPDATE events SET data=? WHERE sequence=?",
+            (json.dumps({**auth["data"], "wire_digest": "f" * 64}), auth["sequence"]),
+        )
+        with self.assertRaisesRegex(PolicyError, "original HTTP boundary"):
+            _read_helper_tails(
+                self.f.engine.config,
+                untrusted,
+                self.f.gateway,
+                self.f.registry,
+                sequence,
+                self.f.store.key,
+                self.f.engine.artifacts,
+            )
+        self.assertEqual(tuple(self.journal.connection.iterdump()), before)
+        self.assertEqual(self.f.gateway.effects, effects)
+        self.assertEqual(len(self.f.gateway.rows), helpers)
+        self.assertTrue(self.cache.prepare_role("child")["complete"])
+        self.assertEqual(len(self.f.gateway.effects), 2)
+
     def test_lost_accepted_part_is_observed_without_duplicate_upload(self):
         self.f.gateway.lose = True
         with self.assertRaises(RemoteError):

@@ -563,10 +563,14 @@ def refusal(config, journal, http, operation, key, artifacts):
     ):
         raise Denied("jira_before_socket_source_differ")
     source = {k: pin[k] for k in ("project_id", "automation_id", "approved_digest")}
-    native_state.owner_checked(http, source)
-    origin.current_source(
-        http, "/api/automations/" + writer["automation_id"], source, writer, allow_inactive=True
+    historical = bindings.has_client_history(journal.connection) and bindings.source_event_history(
+        journal, http, settings["policy"], settings["authority_project"], pin, writer, root, proof
     )
+    if not historical:
+        native_state.owner_checked(http, source)
+        origin.current_source(
+            http, "/api/automations/" + writer["automation_id"], source, writer, allow_inactive=True
+        )
     return {
         "key": operation["key"],
         "not_started": True,

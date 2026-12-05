@@ -174,13 +174,13 @@ def graph_checked(graph, children, policy):
     return rows
 
 
-def verified(proof, policy, key):
+def verified(proof, policy, key, *, max_bytes=180000):
     if (
         not key
         or not isinstance(proof, dict)
         or set(proof) != {"body", "mac"}
         or not isinstance(proof["body"], dict)
-        or len(encoded(proof)) > 180000
+        or len(encoded(proof)) > max_bytes
     ):
         raise ValueError("Bounded signed integration proof required")
     body = proof["body"]

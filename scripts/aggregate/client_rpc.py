@@ -1,9 +1,3 @@
-"""One fixed native POST after signed source preparation; never automatic replay.
-
-The caller supplies its own access, not an authority key. No POST response is
-permission for an external effect; exact committed reply observation is separate.
-"""
-
 from . import bindings, client_ack, native_state
 from .client_hold import pending
 from .ledger import Denied
@@ -12,7 +6,6 @@ from .transport import JsonHttp, RemoteError
 
 
 def _before_post_refused(client, root, wanted, prepared, ack):
-    """Only this invocation owns the returned preparation; it has not POSTed."""
     with client.journal.transaction():
         if ack:
             row = client_ack._get(client, root, wanted)
@@ -47,8 +40,6 @@ def _before_post_refused(client, root, wanted, prepared, ack):
                 "kind": "ack" if ack else "command",
             },
         )
-    # Persist known non-submission when possible; a failed tick still cannot
-    # make a POST happen. Cold restored state1 stays observation-only.
     bindings.durable_tick(client.journal, root, client.native)
 
 
@@ -77,12 +68,7 @@ def _receipt(value, automation):
 
 
 def submit(client, root, wanted, access, *, ack=False):
-    """Send command/ACK once; all uncertainty stays observation-only.
-
-    Bare HTTP errors are not non-enqueue evidence, even when the status is4xx.
-    Do not copy raw errors/response bodies/headers into the journal or output.
-    A queued item's future run can be resolved by existing observation adapters.
-    """
+    """Send command/ACK once; all uncertainty stays observation-only."""
     if client.journal.connection.in_transaction:
         raise Denied("aggregate_client_requires_idle_journal")
     if getattr(access, "origin", None) != DEV or client.binding["server"] != DEV:
@@ -97,7 +83,6 @@ def submit(client, root, wanted, access, *, ack=False):
             raise Denied("aggregate_client_request_not_held")
         if existing["state"] == 1:
             return {"submitted": False, "must_observe": True, "native_grant": False}
-    # This compiled strict transport never reuses a caller's old request method.
     http = JsonHttp(access.origin, access.headers, timeout=30)
     try:
         path, revision = native_state.owner_checked(http, client.binding["authority"])
@@ -116,14 +101,9 @@ def submit(client, root, wanted, access, *, ack=False):
     except Exception as error:
         _before_post_refused(client, root, wanted, prepared, ack)
         raise Denied("aggregate_rpc_before_post_refused") from error
-    # The native manual API has no atomic code precondition. Operationally the
-    # approved target must stay fixed through this last HTTP gap; consumers
-    # still verify its exact committed producer before any external permission.
     try:
         response, _ = http.request("POST", path + "/run", prepared["payload"])
     except (RemoteError, OSError):
-        # Native manual API has no caller idempotency key. A failed POST may
-        # have enqueued/started a run, so do not roll back or prepare again.
         return {"submitted": None, "must_observe": True, "native_grant": False}
     item, run = _receipt(response, client.binding["authority"]["automation_id"])
     stored = (

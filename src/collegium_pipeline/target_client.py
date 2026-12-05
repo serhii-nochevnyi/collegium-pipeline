@@ -357,18 +357,23 @@ class Actions:
             for frame in frames
         ]
 
-    def reconcile_refusal(self):
+    def reconcile_refusal(self, *, observation_only=False):
         from .integration_refusals import reconcile_requests
 
         requests = self.write_requests()
         keys = {contract.identity(request) for request in requests}
         if not any(
-            e["kind"] == "broker_rpc_started" and e["data"]["key"] in keys
+            e["kind"] in {"broker_rpc_started", "broker_rpc_queued"} and e["data"]["key"] in keys
             for e in self.journal.events(self.root)
         ):
             return None
         return reconcile_requests(
-            self.transport, self.journal, self.descriptor(), requests, config=self.transport_config
+            self.transport,
+            self.journal,
+            self.descriptor(),
+            requests,
+            config=self.transport_config,
+            observation_only=observation_only,
         )
 
     def descriptor(self):
@@ -468,5 +473,5 @@ def reconcile(config, journal, http, operation, *, control_key):
         or operation["key"] != "target:" + contract.identity(core)
     ):
         raise PolicyError("Target recovery changed the original operation")
-    refused = action.reconcile_refusal()
+    refused = action.reconcile_refusal(observation_only=True)
     return refused if refused is not None else action.perform()

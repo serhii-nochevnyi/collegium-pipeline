@@ -1,5 +1,3 @@
-"""Installed-only template versions and read-only canonical profile selection."""
-
 import json
 import sqlite3
 from contextlib import closing

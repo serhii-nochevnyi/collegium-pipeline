@@ -110,6 +110,9 @@ class AggregateWorkerHttpTests(unittest.TestCase):
                     platform.dispatch(journal, job, journal.get(job)["version"], **args)
                 self.assertEqual(journal.get(job)["state"], "reconciling")
                 count = len(posts)
+                with self.assertRaisesRegex(PolicyError, "Reconcile the launch"):
+                    platform.resume_dispatch(journal, job, **args)
+                self.assertEqual(len(posts), count)
                 with self.assertRaises(PolicyError):
                     platform.dispatch(journal, job, journal.get(job)["version"], **args)
                 path, payload = posts[-1]

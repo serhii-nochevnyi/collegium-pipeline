@@ -13,7 +13,7 @@ from collegium_pipeline.pilot_bundle import frozen_checkpoint_codec
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def build(output):
+def _build(output, *, runtime_cutover=False):
     config = load_config(ROOT / "config/dev/pdf-15606.json")
     if (
         config["server"] != DEV_SERVER
@@ -32,7 +32,7 @@ def build(output):
     ):
         raise PolicyError("Review-gate service requires its fixed disabled DEV scope")
     base = ROOT / ".local/pdf-15606/base-bundle"
-    # Private archive producer only; the manifest below publishes its own inline closure.
+    # Build the private source closure; resource packaging below uses this project.
     runpy.run_path(str(ROOT / "scripts/build_bundle.py"))["build"](
         ROOT / "config/dev/claude-service.json",
         ROOT / "config/dev/integrations.json",
@@ -49,6 +49,8 @@ def build(output):
 
     for path in ["controller/entry.py", "controller/runtime.b64", "controller/supervisor.py"]:
         write(path, (base / path).read_text())
+    if (base / "controller/aggregate.b85").is_file():
+        write("controller/aggregate.b85", (base / "controller/aggregate.b85").read_text())
     for path in ["controller/settings.json", "controller/epic-settings.json"]:
         write(path, json.dumps(config, sort_keys=True, separators=(",", ":")))
     write("controller/integrations.json", json.dumps({"status": [], "role_connections": {}}))
@@ -94,8 +96,6 @@ def build(output):
     ]
     automations = []
     for index, name in enumerate(names):
-        if sum((output / f).stat().st_size for f in files[index]) > 256000:
-            raise PolicyError("Service automation exceeds code.files budget")
         script = {
             "files": files[index],
             "command": commands[index],
@@ -134,14 +134,38 @@ def build(output):
         "secrets": [{"name": "PIPELINE_CONTROL_KEY", "delivery": "env"}],
         "automations": automations,
     }
+    from collegium_pipeline.runtime_package import ensure_script_budget, retained_generations
+
+    retained = retained_generations(output, [base, output], write)
+    ensure_script_budget(
+        ROOT,
+        output,
+        manifest,
+        write,
+        project=config["project_id"],
+        server=config["server"],
+        retained=retained,
+        allow_cutover=runtime_cutover,
+    )
+    for row in automations:
+        if sum((output / path).stat().st_size for path in row["script"]["files"]) > 256000:
+            raise PolicyError("Service automation exceeds code.files budget")
     write("lap.yaml", json.dumps(manifest, indent=2) + "\n")
     claims = {"automation/" + name: aid for name, aid in zip(names, ids, strict=True)}
     write("claims.json", json.dumps(claims, indent=2) + "\n")
     return {
         "claims": claims,
         "automations": len(automations),
-        "controller_bytes": sum((output / f).stat().st_size for f in files[0]),
+        "controller_bytes": sum(
+            (output / f).stat().st_size for f in automations[0]["script"]["files"]
+        ),
     }
+
+
+def build(output, *, runtime_cutover=False):
+    from collegium_pipeline.runtime_package import staged_build
+
+    return staged_build(output, lambda scratch: _build(scratch, runtime_cutover=runtime_cutover))
 
 
 if __name__ == "__main__":
@@ -149,4 +173,10 @@ if __name__ == "__main__":
     parser.add_argument(
         "--output", default=str(ROOT / ".github/lap/collegium-pipeline-dev/pdf-15606-project")
     )
-    print(json.dumps(build(parser.parse_args().output)))
+    parser.add_argument(
+        "--runtime-cutover",
+        action="store_true",
+        help="Explicit DEV runtime-resource cutover after native preflight",
+    )
+    args = parser.parse_args()
+    print(json.dumps(build(args.output, runtime_cutover=args.runtime_cutover)))

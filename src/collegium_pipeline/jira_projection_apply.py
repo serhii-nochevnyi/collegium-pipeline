@@ -1,5 +1,3 @@
-"""Checkpointed Jira transitions. Recovery observes; it never resends a write."""
-
 import json
 import re
 
@@ -122,7 +120,6 @@ def operation_checked(journal, operation):
 
 
 def reconcile(journal, operation, connection=None, *, config=None, http=None):
-    """Only GET metadata. An at-target observation does not attribute causality."""
     metered = [
         e
         for e in journal.events(operation["run_id"])
@@ -181,7 +178,6 @@ def reconcile(journal, operation, connection=None, *, config=None, http=None):
 
 
 def terminal_target(journal, run, config, http=None, github=None):
-    """Verify the configured PR-only target from fresh GitHub observations."""
     from .config import config_digest
 
     if journal.get(run["run_id"])["config_digest"] != config_digest(config):
@@ -246,7 +242,6 @@ def terminal_target(journal, run, config, http=None, github=None):
 def prepare(
     journal, run, policy, write_policy, requested_digest, connection, *, verify_target=None
 ):
-    """Fresh read-only validation shared by legacy and metered transition writers."""
     root = run["run_id"]
     task = Task(**json.loads(journal.get(root)["task"]))
     known = [op for op in intents(journal, root) if digest(op["plan"]) == requested_digest]

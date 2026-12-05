@@ -408,6 +408,11 @@ class ResourceControlTests(unittest.TestCase):
 
         directory = Path(self.enterContext(tempfile.TemporaryDirectory()))
         self.enterContext(patch("collegium_pipeline.control_plane.person_run"))
+        self.enterContext(
+            patch(
+                "collegium_pipeline.aggregate_recovery.original_shutdown_binding", return_value={}
+            )
+        )
         root = str(uuid4())
         scope = {"owner": "aut_parent", "project_id": "prj_test"}
         identity = {

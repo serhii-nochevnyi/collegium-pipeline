@@ -157,13 +157,14 @@ class AggregateSettlementTests(unittest.TestCase):
         with self.assertRaisesRegex(Denied, "settlement_job_has_launch"):
             self.authorize(fx, op)
 
-    def tombstone(self, fx, op):
+    def tombstone(self, fx, op, *, unattempted=False):
         db, _, _, _, root, job, _, _, _, *_ = fx
         operation = {"kind": "session_create", "run_id": job, "intent": self.intent}
-        self.record(db, job, "effect_attempt", {"operation": operation})
-        self.record(db, job, "effect_not_started", {"operation": operation})
+        if not unattempted:
+            self.record(db, job, "effect_attempt", {"operation": operation})
+            self.record(db, job, "effect_not_started", {"operation": operation})
         before = db.execute("SELECT MAX(sequence)+1 FROM events").fetchone()[0]
-        proof = settlements.absent_job(db, op, before)
+        proof = settlements.absent_job(db, op, before, preparing=unattempted)
         _, request, _ = settlements.job_dispatch(db, job, before)
         anchor = json.loads(
             db.execute("SELECT document FROM aggregate_client_binding").fetchone()[0]
@@ -184,6 +185,54 @@ class AggregateSettlementTests(unittest.TestCase):
             "INSERT INTO aggregate_job_abandonments VALUES(?,?)", (job, encoded(document).decode())
         )
         self.record(db, root, "aggregate_job_permanently_abandoned", document)
+
+    def test_shutdown_before_first_prompt_requires_registered_permanent_absence(self):
+        fx = self.fixture()
+        db, _, _, _, root, job, source, *_ = fx
+        op = command("absent_job", job=job)
+        with self.assertRaisesRegex(Denied, "positive_absence_missing"):
+            self.authorize(fx, op)
+        self.record(db, root, "manual_shutdown", {"mode": "cancel", "scope_root": root})
+        with self.assertRaisesRegex(Denied, "positive_absence_missing"):
+            self.authorize(fx, op)
+        # A session receipt may be recovered after the authenticated stop.
+        self.record(db, job, "session_created", {"intent": self.intent, "session_id": "ses_worker"})
+        self.tombstone(fx, op, unattempted=True)
+        with self.assertRaisesRegex(Denied, "positive_absence_missing"):
+            self.authorize(fx, op)
+        source["job_abandonment_guard"] = {
+            "schema_version": "aggregate-job-abandonment/v1",
+            "approved_digest": source["approved_digest"],
+        }
+        proof = self.authorize(fx, op)["settlement_evidence"]
+        self.assertEqual(proof["kind"], "source_job_permanent_absence")
+        self.assertEqual(self.authorize(fx, op)["settlement_evidence"], proof)
+        self.assertFalse(
+            any(
+                e["kind"] in {"effect_attempt", "effect_not_started"}
+                for e in settlements.events(db, job)
+            )
+        )
+        self.record(
+            db,
+            job,
+            "effect_attempt",
+            {"operation": {"kind": "prompt", "run_id": job, "intent": self.intent}},
+        )
+        with self.assertRaisesRegex(Denied, "positive_absence_missing"):
+            self.authorize(fx, op)
+
+    def test_a_claimed_first_prompt_cannot_be_retired_as_unattempted(self):
+        fx = self.fixture()
+        db, _, _, _, root, job, _, *_ = fx
+        self.record(db, job, "session_created", {"intent": self.intent, "session_id": "ses_worker"})
+        self.record(db, root, "manual_shutdown", {"mode": "drain", "scope_root": root})
+        db.execute("CREATE TABLE aggregate_first_prompts(kind TEXT,identity TEXT,document TEXT)")
+        db.execute("INSERT INTO aggregate_first_prompts VALUES('submit_job',?,'{}')", (job,))
+        db.commit()
+        before = db.execute("SELECT MAX(sequence)+1 FROM events").fetchone()[0]
+        with self.assertRaisesRegex(Denied, "positive_absence_missing"):
+            settlements.absent_job(db, command("absent_job", job=job), before, preparing=True)
 
     def test_registered_permanent_job_guard_allows_receipt_ticks_but_not_new_launch(self):
         fx = self.fixture()

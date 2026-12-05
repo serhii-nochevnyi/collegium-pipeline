@@ -125,12 +125,77 @@ class PilotTests(unittest.TestCase):
             )
             manifest = json.loads((output / "lap.yaml").read_text())
             settings = json.loads((output / "mcp-pilot/settings.json").read_text())
+            import base64
+            import hashlib
+            import io
+            import lzma
+            import subprocess
+            import sys
+            import zipfile
+
+            packed = base64.b85decode((output / "controller/runtime.b64").read_bytes())
+            spec = json.loads((output / "controller/runtime-source.json").read_text())
+            self.assertEqual(spec["archive_sha256"], hashlib.sha256(packed).hexdigest())
+            raw = lzma.decompress(packed)
+            with zipfile.ZipFile(io.BytesIO(raw)) as archive:
+                self.assertLessEqual(len(archive.namelist()), 96)
+                for name in (
+                    "aggregate_recovery",
+                    "aggregate_recovery_reads",
+                    "aggregate_recovery_legacy",
+                    "aggregate_migration",
+                    "aggregate_targets",
+                    "pilot_cloud",
+                    "control_plane",
+                    "candidate_artifacts",
+                    "candidate_recovery",
+                    "pilot_replan",
+                    "candidate_transfer",
+                    "input_recovery",
+                    "existing_pr",
+                ):
+                    member = "collegium_pipeline/" + name + ".py"
+                    self.assertEqual(
+                        archive.read(member), (repository / "src" / member).read_bytes()
+                    )
+            core = output / "core-fixture.zip"
+            core.write_bytes(raw)
+            aggregate = output / "aggregate-fixture.zip"
+            aggregate.write_bytes(
+                lzma.decompress(
+                    base64.b85decode((output / "controller/aggregate.b85").read_bytes())
+                )
+            )
+            program = (
+                "import sys; sys.path[:0] = sys.argv[1:]; "
+                "from collegium_pipeline import pilot_cloud, control_plane, aggregate_recovery, "
+                "aggregate_recovery_reads, aggregate_recovery_legacy, aggregate_migration, "
+                "candidate_artifacts, candidate_recovery, pilot_replan, candidate_transfer, "
+                "input_recovery, existing_pr; "
+                "from scripts.aggregate import bindings; "
+                "from collegium_pipeline.store import Journal; "
+                "journal = Journal(':memory:'); "
+                "assert not bindings.has_client_history(journal.connection); journal.close()"
+            )
+            result = subprocess.run(
+                [sys.executable, "-I", "-c", program, str(core), str(aggregate)],
+                capture_output=True,
+                text=True,
+                timeout=30,
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
             self.assertEqual(settings["repository"], "pdffiller/qa-pdffiller-tests")
             self.assertEqual(len(settings["allowed_paths"]), 6)
             self.assertTrue(settings["pr_draft"])
             self.assertTrue(all(a["start"] == "paused" for a in manifest["automations"]))
             carriers = [a for a in manifest["automations"] if a["name"].startswith("runtime-")]
-            self.assertEqual(len(manifest["automations"]), 5 + len(carriers))
+            probes = [
+                a
+                for a in manifest["automations"]
+                if a["name"].startswith("pipeline-runtime-check-")
+            ]
+            self.assertEqual(len(probes), 1)
+            self.assertEqual(len(manifest["automations"]), 5 + len(carriers) + len(probes))
             for carrier in carriers:
                 for grant in ("secrets", "variables", "repositories", "mcp_servers"):
                     self.assertEqual(carrier["script"][grant], [])

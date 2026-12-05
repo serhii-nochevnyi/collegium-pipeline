@@ -85,16 +85,21 @@ class Actions(target_probe_client.Actions):
         )
         return [{"method": self.METHOD, "path": self.path, "payload": p} for p in payloads]
 
-    def reconcile_refusal(self):
+    def reconcile_refusal(self, *, observation_only=False):
         from .integration_refusals import reconcile_requests
 
         requests = self.write_requests()
         keys = {contract.identity(request) for request in requests}
         if not any(
-            e["kind"] == "broker_rpc_started" and e["data"]["key"] in keys
+            e["kind"] in {"broker_rpc_started", "broker_rpc_queued"} and e["data"]["key"] in keys
             for e in self.journal.events(self.root)
         ):
             return None
         return reconcile_requests(
-            self.transport, self.journal, self.descriptor(), requests, config=self.transport_config
+            self.transport,
+            self.journal,
+            self.descriptor(),
+            requests,
+            config=self.transport_config,
+            observation_only=observation_only,
         )

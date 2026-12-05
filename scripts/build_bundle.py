@@ -7,6 +7,7 @@ import hashlib
 import io
 import json
 import lzma
+import shutil
 import zipfile
 from pathlib import Path
 
@@ -132,6 +133,7 @@ def _build(
     profiles_dir=None,
     retained_bundle=None,
     runtime_cutover=False,
+    release=False,
 ):
     config = load_config(config_path)
     profiles = (
@@ -256,8 +258,16 @@ def _build(
     }
     if config["server"] != DEV_SERVER:
         # Aggregate admission is DEV-only (enforced by load_config). Its typed
-        # target adapter is unreachable in legacy non-aggregate PROD profiles.
-        local_only.add("aggregate_targets.py")
+        # target/recovery adapters are unreachable in non-aggregate PROD profiles.
+        local_only.update(
+            {
+                "aggregate_targets.py",
+                "aggregate_recovery.py",
+                "aggregate_recovery_reads.py",
+                "aggregate_recovery_legacy.py",
+                "aggregate_migration.py",
+            }
+        )
     if artifact_requested:
         local_only -= {"candidate_transfer.py", "candidate_artifacts.py"}
     if not (profiles / "mcp-pilot.json").exists():
@@ -1446,6 +1456,23 @@ def _build(
             and sum((output / p).stat().st_size for p in automation["script"]["files"]) > 256000
         ):
             raise PolicyError("Complete installed script exceeds the platform code.files budget")
+    source_prefix = "controller/src/"
+    referenced = {p for a in manifest["automations"] for p in a.get("script", {}).get("files", [])}
+    packed_sources = {}
+    if not any(p.startswith(source_prefix) for p in referenced):
+        packed_sources = {
+            p.removeprefix(source_prefix): files.pop(p)
+            for p in list(files)
+            if p.startswith(source_prefix)
+        }
+        mirror = output / source_prefix
+        if mirror.exists():
+            shutil.rmtree(mirror)
+    if release:
+        from collegium_pipeline.runtime_package import remove_release_mirror
+
+        if remove_release_mirror(output, manifest):
+            files.pop("controller/runtime.b64", None)
     data("lap.yaml", manifest)
     data("claims.json", claims)
     data(
@@ -1453,6 +1480,7 @@ def _build(
         {
             "schema_version": "bundle-source/v1",
             "files": files.copy(),
+            "packed_sources": packed_sources,
             "controller_config_digest": digest(settings),
         },
     )
@@ -1475,6 +1503,7 @@ def build(
     profiles_dir=None,
     retained_bundle=None,
     runtime_cutover=False,
+    release=False,
 ):
     """Prepare and check before replacing any existing bundle files."""
     from collegium_pipeline.runtime_package import staged_build
@@ -1498,6 +1527,7 @@ def build(
             profiles_dir=profiles_dir,
             retained_bundle=retained_bundle,
             runtime_cutover=runtime_cutover,
+            release=release,
         ),
     )
     result["bundle"] = str(target)
@@ -1518,6 +1548,9 @@ if __name__ == "__main__":
         action="store_true",
         help="Explicit DEV thin-parent build; requires prior native preflight",
     )
+    parser.add_argument(
+        "--release", action="store_true", help="Omit a verified unreferenced runtime mirror"
+    )
     args = parser.parse_args()
     print(
         json.dumps(
@@ -1528,6 +1561,7 @@ if __name__ == "__main__":
                 profiles_dir=args.profiles_dir,
                 retained_bundle=args.retained_bundle,
                 runtime_cutover=args.runtime_cutover,
+                release=args.release,
             )
         )
     )

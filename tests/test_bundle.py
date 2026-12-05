@@ -30,6 +30,89 @@ SAVE = ENTRY_MODULE["save_receipt"]
 
 
 class PackedRuntimeTests(unittest.TestCase):
+    def test_standalone_pdf_packagers_use_bounded_runtime_resources(self):
+        for script, settings, expected_claims in (
+            ("build_pdf15606_pilot.py", "pdf-15606.json", 3),
+            ("build_pdf16414_v3_pilot.py", "pdf-16414-v3.json", 2),
+        ):
+            with self.subTest(script=script), tempfile.TemporaryDirectory() as temporary:
+                output = Path(temporary) / "bundle"
+                build = runpy.run_path(str(ROOT / "scripts" / script))["build"]
+                output.mkdir()
+                (output / "keep.txt").write_text("prior staged artifact")
+                with self.assertRaisesRegex(PolicyError, "explicit DEV cutover"):
+                    build(output)
+                self.assertEqual(list(output.iterdir()), [output / "keep.txt"])
+                result = build(output, runtime_cutover=True)
+                config = json.loads((ROOT / "config/dev" / settings).read_text())
+                manifest = json.loads((output / "lap.yaml").read_text())
+                self.assertEqual(len(result["claims"]), expected_claims)
+                self.assertTrue(all(row["start"] == "paused" for row in manifest["automations"]))
+                for row in manifest["automations"]:
+                    self.assertLessEqual(
+                        sum((output / name).stat().st_size for name in row["script"]["files"]),
+                        256000,
+                    )
+                parent = next(
+                    row
+                    for row in manifest["automations"]
+                    if row["name"].endswith("controller-v1")
+                    or row["name"].endswith("controller-v3")
+                )
+                self.assertIn("controller/runtime-source.json", parent["script"]["files"])
+                self.assertIn("controller/aggregate.b85", parent["script"]["files"])
+                self.assertNotIn("controller/runtime.b64", parent["script"]["files"])
+                spec = json.loads((output / "controller/runtime-source.json").read_text())
+                self.assertEqual(spec["project_id"], config["project_id"])
+                self.assertEqual(spec["server"], config["server"])
+                packed = base64.b85decode((output / "controller/runtime.b64").read_bytes())
+                self.assertEqual(spec["archive_sha256"], hashlib.sha256(packed).hexdigest())
+                with zipfile.ZipFile(io.BytesIO(lzma.decompress(packed))) as archive:
+                    self.assertLessEqual(len(archive.namelist()), 96)
+                    for name in archive.namelist():
+                        self.assertEqual(archive.read(name), (ROOT / "src" / name).read_bytes())
+
+    def test_delivery_only_runtime_recovers_without_optional_jira_export_module(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            folder = Path(temporary)
+            import shutil
+
+            profiles = folder / "profiles"
+            shutil.copytree(ROOT / "config/dev", profiles)
+            (profiles / "jira-export.json").unlink()
+            output = folder / "bundle"
+            BUILD(
+                ROOT / "config/dev/claude-service.json",
+                ROOT / "config/dev/integrations.json",
+                output,
+                profiles_dir=profiles,
+                runtime_cutover=True,
+            )
+            raw = lzma.decompress(
+                base64.b85decode((output / "controller/runtime.b64").read_bytes())
+            )
+            unpacked = folder / "runtime"
+            with zipfile.ZipFile(io.BytesIO(raw)) as archive:
+                self.assertNotIn("collegium_pipeline/jira_export.py", archive.namelist())
+                archive.extractall(unpacked)
+            code = (
+                "import sys; sys.path.insert(0, sys.argv[1]); "
+                "from collegium_pipeline.aggregate_recovery_reads import export_completion_tails; "
+                "from collegium_pipeline.store import Journal; "
+                "journal = Journal(':memory:'); "
+                "assert export_completion_tails("
+                "journal, journal.connection, journal.connection, [], 0) == set(); "
+                "journal.close()"
+            )
+            result = subprocess.run(
+                [sys.executable, "-I", "-c", code, str(unpacked)],
+                capture_output=True,
+                text=True,
+                timeout=30,
+                check=False,
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+
     def test_controller_limit_covers_current_and_retained_epic_windows(self):
         from collegium_pipeline.template_catalog import Catalog
 
@@ -203,6 +286,28 @@ class BundleTests(unittest.TestCase):
             self.assertEqual(agent["repositories"][0]["access"], "read")
             self.assertNotIn("vault_keys", agent)
             self.assertIn("agent/" + agent["name"], claims)
+
+    def test_rebuild_prunes_unreferenced_source_mirrors_and_preserves_other_files(self):
+        mirror = self.path / "controller/src/collegium_pipeline"
+        mirror.mkdir(parents=True, exist_ok=True)
+        (mirror / "domain.py").write_text("# obsolete mirror\n" * 50000)
+        (mirror / "retired_builder.py").write_text("# stale generated source\n")
+        retained = self.path / "side-project/retained.json"
+        retained.parent.mkdir(parents=True)
+        retained.write_bytes(b'{"preserve":true}')
+        archive = (self.path / "controller/runtime.b64").read_bytes()
+        BUILD(
+            ROOT / "config/claude-service.json",
+            ROOT / "config/integrations.json",
+            self.path,
+            runtime_cutover=True,
+        )
+        self.assertFalse(any((self.path / "controller/src").rglob("*.py")))
+        self.assertEqual(retained.read_bytes(), b'{"preserve":true}')
+        self.assertEqual((self.path / "controller/runtime.b64").read_bytes(), archive)
+        index = json.loads((self.path / "source-index.json").read_text())
+        self.assertIn("collegium_pipeline/domain.py", index["packed_sources"])
+        self.assertTrue(all((self.path / p).is_file() for p in index["files"]))
 
     def test_cloud_package_size_and_isolated_import(self):
         files = self.manifest["automations"][0]["script"]["files"]

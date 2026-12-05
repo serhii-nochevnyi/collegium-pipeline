@@ -1,5 +1,3 @@
-"""Fixed v1 working-profile service authority; never a user-selected product task."""
-
 from .broker import changes_checked
 from .credentials import DEV_SERVER
 from .domain import PolicyError, digest

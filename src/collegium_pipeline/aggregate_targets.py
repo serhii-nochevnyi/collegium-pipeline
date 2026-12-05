@@ -1,5 +1,3 @@
-"""Typed target requests reuse original signed witnesses without payload duplication."""
-
 import copy
 import hmac
 import json

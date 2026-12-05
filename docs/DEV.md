@@ -16,7 +16,8 @@ remain unchanged. No product pilot is selected.
 uv run --locked python scripts/provision_workers.py \
   --config config/dev/claude-service.json --readiness --broker-workers --version 1
 uv run --locked python scripts/build_bundle.py \
-  --config config/dev/claude-service.json --integrations config/dev/integrations.json
+  --config config/dev/claude-service.json --integrations config/dev/integrations.json \
+  --runtime-cutover --release
 lap --dev bundle validate .github/lap/collegium-pipeline-dev
 ```
 

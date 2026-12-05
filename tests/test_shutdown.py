@@ -14,6 +14,7 @@ class ShutdownTests(unittest.TestCase):
 
         self.f = EpicTests()
         self.f.setUp()
+        self.f.config["recovery_store"] = {"owner": "aut_owner"}
         self.f.admit()
         self.root = self.f.root
         self.j = self.f.journal
@@ -31,6 +32,176 @@ class ShutdownTests(unittest.TestCase):
             mode,
             engine=self.f.engine if epic else None,
         )
+
+    def test_recorded_cancel_survives_later_drain_before_first_fence(self):
+        from collegium_pipeline.shutdown import record_request
+
+        for mode in ("cancel", "drain"):
+            record_request(
+                self.j,
+                self.root,
+                mode,
+                {
+                    "automation_id": "aut_manual",
+                    "run_id": "run_" + mode,
+                    "attempt_id": "att_" + mode,
+                },
+                {"action": "epic", "operation": mode, "run_id": self.root},
+            )
+        self.assertFalse(any(e["kind"] == "manual_shutdown" for e in self.j.events(self.root)))
+        self.assertEqual(requested(self.j, self.root)["mode"], "cancel")
+        result = self.control("drain")
+        self.assertEqual(result["state"], "cancelled")
+        self.assertEqual(requested(self.j, self.root)["mode"], "cancel")
+
+    def test_mailbox_request_is_retained_and_bound_to_installed_parent(self):
+        import json
+
+        from collegium_pipeline.aggregate_recovery import _shutdown_request
+        from collegium_pipeline.control_plane import Channel
+        from collegium_pipeline.domain import digest
+
+        identity = {
+            "automation_id": "aut_control",
+            "run_id": "run_request",
+            "attempt_id": "att_request",
+        }
+        event = {"action": "delivery-control", "operation": "cancel", "run_id": self.root}
+        files = {"control/entry.py": "service fixture"}
+        binding = {
+            "automation_id": identity["automation_id"],
+            "owner": "aut_owner",
+            "name": "pipeline-live-control-v1",
+            "files_digest": digest(files),
+        }
+        config = {**self.f.config, "server": "https://agentic-platform.infrateam-dev.xyz"}
+        channel = Channel(
+            {**binding, "files_digest": digest({"control/entry.py": "new version"})},
+            config,
+            Mock(),
+            "fixture",
+            {
+                "automation_id": binding["owner"],
+                "run_id": "run_parent_new",
+                "attempt_id": "att_parent_new",
+            },
+        )
+        channel.snapshotter = lambda: {"run_id": self.root, "state": "planning"}
+        native = {
+            "id": identity["run_id"],
+            "automation_id": identity["automation_id"],
+            "status": "succeeded",
+            "code_ref": "v2",
+            "started_by": {"kind": "person", "id": "usr_owner"},
+            "attempts": [{"id": identity["attempt_id"], "status": "succeeded"}],
+            "item": {"source": "manual", "event": {"type": "lap.automation.manual", "data": event}},
+        }
+        replies = {
+            "/api/automations/aut_owner": {"project_id": config["project_id"], "status": "paused"},
+            "/api/automations/aut_owner/runs/run_parent": {
+                "id": "run_parent",
+                "automation_id": "aut_owner",
+                "status": "failed",
+                "code_ref": "v1",
+                "attempts": [{"id": "att_parent", "status": "failed"}],
+            },
+            "/api/automations/aut_owner/code?version=1": {
+                "current": {
+                    "version": 1,
+                    "files": {"controller/control-plane.json": json.dumps(binding)},
+                }
+            },
+            "/api/automations/aut_control/code?version=2": {
+                "current": {"version": 2, "files": files}
+            },
+            "/api/automations/aut_control": {
+                "project_id": config["project_id"],
+                "status": "paused",
+            },
+            "/api/automations/aut_control/runs/run_request": native,
+        }
+        http = Mock()
+        http.request.side_effect = lambda method, path: (
+            (replies[path], {}) if method == "GET" else self.fail("No recovery writes")
+        )
+        channel.http = http
+        with patch.object(
+            channel,
+            "call",
+            return_value={
+                "mode": "cancel",
+                "request_identity": identity,
+                "request_source_identity": {
+                    "automation_id": "aut_owner",
+                    "run_id": "run_parent",
+                    "attempt_id": "att_parent",
+                },
+            },
+        ):
+            self.assertEqual(channel.exchange(self.j, self.root), "cancel")
+        before = self.j.events(self.root)
+        with patch.object(
+            channel, "call", return_value={"mode": "cancel", "request_identity": identity}
+        ):
+            with self.assertRaisesRegex(PolicyError, "original publisher"):
+                channel.exchange(self.j, self.root)
+        self.assertEqual(self.j.events(self.root), before)
+        document = self.j.events(self.root)[-1]["data"]
+        self.assertEqual(document["identity"], identity)
+        self.assertEqual(document["binding"], binding)
+        self.assertNotEqual(document["binding"], channel.binding)
+        self.assertEqual(document["source_identity"]["run_id"], "run_parent")
+        # No current code endpoint is exposed: both automations may have rolled forward.
+        self.assertTrue(_shutdown_request(config, http, document, self.root))
+        legacy = {k: v for k, v in document.items() if k != "source_identity"}
+        self.assertTrue(
+            _shutdown_request(
+                config, http, legacy, self.root, source_identity=document["source_identity"]
+            )
+        )
+        self.assertFalse(_shutdown_request(config, http, {**document, "mode": []}, self.root))
+        saved = native["item"]["event"]
+        native["item"]["event"] = None
+        self.assertFalse(_shutdown_request(config, http, document, self.root))
+        native["item"]["event"] = saved
+        native["started_by"]["kind"] = "agent"
+        self.assertFalse(_shutdown_request(config, http, document, self.root))
+
+    def test_current_resource_status_supports_readonly_connection(self):
+        from types import SimpleNamespace
+
+        from collegium_pipeline.ticket_cloud import record_resource_status, resource_status
+
+        self.j.connection.execute(
+            "CREATE TABLE aggregate_admission_roots(root TEXT PRIMARY KEY,document TEXT)"
+        )
+        self.j.connection.execute(
+            "INSERT INTO aggregate_admission_roots VALUES(?,?)", (self.root, "{}")
+        )
+        record_resource_status(self.j, self.root, {"state": "ready"})
+        reader = SimpleNamespace(connection=self.j.connection)
+        self.assertEqual(resource_status(reader, self.root)["state"], "ready")
+        self.j.record(self.root, "manual_shutdown", {"mode": "cancel", "scope_root": self.root})
+        self.assertEqual(
+            resource_status(reader, self.root)["reason"], "shutdown_requires_root_close"
+        )
+
+    def test_nonaggregate_shutdown_does_not_import_dev_sdk(self):
+        import builtins
+
+        from collegium_pipeline.artifacts import Artifacts
+        from collegium_pipeline.delivery_workers import NativeJobs
+
+        original = builtins.__import__
+
+        def no_sdk(name, *args, **kwargs):
+            if name.startswith("scripts.aggregate"):
+                raise ModuleNotFoundError(name)
+            return original(name, *args, **kwargs)
+
+        workers = NativeJobs(self.f.config, self.j, self.f.http, Artifacts(self.f.directory))
+        with patch("builtins.__import__", side_effect=no_sdk):
+            self.assertEqual(workers.reconcile_shutdown(self.root), {})
 
     def test_queued_epic_controls_cover_children_and_replay_without_dispatch(self):
         for mode in ("drain", "cancel", "drain"):
@@ -121,6 +292,83 @@ class ShutdownTests(unittest.TestCase):
         self.assertEqual(self.control("drain")["state"], "drained")
         self.assertEqual(self.f.engine.step(self.root)["state"], "drained")
         self.assertEqual(self.f.http.created, 2)
+
+    def test_epic_recovery_keeps_pending_observation_when_other_worker_finishes(self):
+        import base64
+        import sqlite3
+
+        from test_recovery import DiskStore
+
+        from collegium_pipeline.recovery import WriteAhead
+        from collegium_pipeline.shutdown import recovery_matches
+
+        def running(packet, observed):
+            self.f.scoped(packet, observed)
+            observed["turn"].update(status="running", finished_at=None)
+
+        self.f.http.mutate = running
+        self.f.engine.step(self.root)
+        doc = self.f.engine.load(self.root)
+        a, b = [doc["nodes"][key]["run_id"] for key in "AB"]
+        launches = {}
+        for owner in (a, b):
+            (job,) = self.j.connection.execute(
+                "SELECT id FROM runs WHERE source_id LIKE ?", (owner + ":%",)
+            ).fetchone()
+            launch = next(e["data"] for e in self.j.events(job) if e["kind"] == "launched")
+            launches[owner] = self.f.http.sessions[launch["session_id"]]["observation"]["turn"]
+        launches[a].update(status="completed", finished_at="2026-12-05T00:00:00Z")
+        store = DiskStore(self.f.directory / "independent-store")
+        self.j.before_effect = WriteAhead(
+            self.f.config,
+            self.j,
+            self.f.directory / "artifacts",
+            store,
+            {
+                "automation_id": store.owner,
+                "run_id": "run_shutdown",
+                "attempt_id": "attempt_shutdown",
+            },
+        ).save
+        record = self.j.record
+
+        class ProcessLoss(BaseException):
+            pass
+
+        def cut(owner, kind, value):
+            record(owner, kind, value)
+            if owner == b and kind == "manual_shutdown_result":
+                raise ProcessLoss()
+
+        with patch.object(self.j, "record", cut), self.assertRaises(ProcessLoss):
+            self.control("drain")
+        checkpoint, value = store.get()
+        self.assertEqual(value["operation"], {"kind": "tick", "run_id": self.root})
+        native_path = self.f.directory / "native-shutdown.sqlite3"
+        native_path.write_bytes(base64.b64decode(value["journal"]))
+        native = sqlite3.connect(native_path.as_uri() + "?mode=ro&immutable=1", uri=True)
+        self.addCleanup(native.close)
+        before = tuple(self.j.connection.iterdump())
+        launches[b].update(status="completed", finished_at="2026-12-05T00:00:01Z")
+        for _ in range(2):
+            self.assertTrue(recovery_matches(self.j, native, self.f.config, self.f.http, value))
+            self.assertEqual(tuple(self.j.connection.iterdump()), before)
+        result = self.control("drain")
+        self.assertEqual(result["state"], "drained")
+        self.assertEqual(self.control("drain"), result)
+        self.assertEqual(self.f.http.created, 2)
+        self.assertEqual(sum(v["discarded_tokens"] for v in result["children"].values()), 40)
+        self.assertEqual(
+            sum(
+                e["kind"] == "worker_drained"
+                for owner in (a, b)
+                for (job,) in self.j.connection.execute(
+                    "SELECT id FROM runs WHERE source_id LIKE ?", (owner + ":%",)
+                )
+                for e in self.j.events(job)
+            ),
+            2,
+        )
 
     def test_public_ticket_controls_require_person_and_survive_status_and_repeat(self):
         from test_manual_operator import ManualOperatorTests

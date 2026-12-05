@@ -36,6 +36,83 @@ class RecoveryProfileTests(unittest.TestCase):
         self.epic = {**self.singleton, "epic": {}}
         self.profiles = recovery_profiles(self.singleton, self.epic)
 
+    def test_public_reconcile_passes_its_environment_identity_and_rejects_missing_identity(self):
+        from collegium_pipeline import bundle_main, cloud_hooks
+
+        root = self.fixture.path / "bundle-reconcile"
+        root.mkdir()
+        identity = {
+            "automation_id": "aut_fixture",
+            "run_id": "run_fixture",
+            "attempt_id": "att_fixture",
+        }
+        env = {
+            "PIPELINE_CONTROL_KEY": "fixture",
+            "ARANARIUM_STATE_DIR": str(root),
+            **{"LAP_" + k.upper(): v for k, v in identity.items()},
+        }
+        recovery = Mock(return_value={"mode": "fixture_observed"})
+        hooks = {"cloud_identity": cloud_hooks.cloud_identity, "reconcile_controller": recovery}
+        with (
+            patch("collegium_pipeline.config.load_config", return_value=self.singleton),
+            contextlib.redirect_stdout(io.StringIO()),
+        ):
+            bundle_main.main({"action": "reconcile"}, root, env, Mock(), hooks)
+            self.assertEqual(recovery.call_args.kwargs["current_identity"], identity)
+            recovery.reset_mock()
+            with self.assertRaisesRegex(PolicyError, "platform run and attempt identities"):
+                bundle_main.main(
+                    {"action": "reconcile"},
+                    root,
+                    {"PIPELINE_CONTROL_KEY": "fixture"},
+                    Mock(),
+                    hooks,
+                )
+            recovery.assert_not_called()
+
+    def test_delivery_fence_recovery_keeps_the_calling_environment_identity(self):
+        from collegium_pipeline import cloud_hooks
+        from collegium_pipeline.recovery import ExternalRecoveryRequired
+
+        identity = {
+            "automation_id": "aut_fixture",
+            "run_id": "run_fixture",
+            "attempt_id": "att_fixture",
+        }
+        env = {
+            "PIPELINE_CONTROL_KEY": "fixture",
+            **{"LAP_" + k.upper(): v for k, v in identity.items()},
+        }
+        config = {
+            **self.singleton,
+            "server": "https://agentic-platform.infrateam-dev.xyz",
+            "execution_enabled": True,
+            "recovery_store": {"owner": identity["automation_id"]},
+        }
+        with (
+            patch.object(
+                cloud_hooks,
+                "cloud_fence",
+                side_effect=[
+                    ExternalRecoveryRequired("prior executor"),
+                    (self.fixture.path / "receipt.json", identity),
+                ],
+            ),
+            patch.object(cloud_hooks, "reconcile_controller", return_value={}) as recovery,
+            patch.object(cloud_hooks, "save_receipt"),
+            patch.dict("os.environ", {}),
+        ):
+            cloud_hooks.cloud_delivery(
+                {"action": "deliver", "live": True, "run_id": "fixture"},
+                self.fixture.path,
+                config,
+                self.fixture.path / "settings.json",
+                env,
+                Mock(),
+                Mock(return_value=0),
+            )
+        self.assertEqual(recovery.call_args.kwargs["current_identity"], identity)
+
     def admit(self, profile, key):
         return self.fixture.journal.admit(
             Task("text", key, profile["repository"], key, "recover"),

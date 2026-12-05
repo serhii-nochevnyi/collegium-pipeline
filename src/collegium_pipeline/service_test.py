@@ -1,5 +1,3 @@
-"""Strict red-before-repair evidence for the explicitly authorized CI diagnostic."""
-
 import re
 import subprocess
 
@@ -21,7 +19,6 @@ def candidate_gate(config, doc, changes):
 
 
 def failure_evidence(config, doc, checks, ci, *, github=None):
-    """Read-only gh diagnostics; all writes still use the separate native App broker."""
     gate = config["service_test"]
     failed_ids = {f["id"] for f in ci["failures"]}
     matching = [

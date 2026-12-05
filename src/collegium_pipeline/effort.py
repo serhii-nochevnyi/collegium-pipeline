@@ -1,9 +1,3 @@
-"""Observe the real harness process through a pinned first tool call.
-
-This proves client launch configuration, not a provider's internal computation.
-The worker's final message is never accepted as configuration evidence.
-"""
-
 import ast
 import json
 import shlex
@@ -115,7 +109,6 @@ def command_text(event: dict, *, harness="codex") -> str:
 
 
 def commands_equal(expected: str, actual: str) -> bool:
-    """Permit Python formatting only when the quoted shell frame is unchanged."""
     if expected == actual:
         return True
     left = expected.rstrip("\n").splitlines()
@@ -174,7 +167,6 @@ def tool_result(observation: dict, command: str, *, index: int, harness="codex")
 
 
 def runtime_evidence(observation: dict, binding, *, session_id, turn_id):
-    """Consume authenticated platform observations, never a worker's result JSON."""
     session, turn = observation["session"], observation["turn"]
     if (
         session.get("id") != session_id

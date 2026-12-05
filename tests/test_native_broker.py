@@ -84,6 +84,25 @@ class PlatformFixture:
 
 
 class NativeTransportTests(unittest.TestCase):
+    def test_commit_receipt_digest_retains_original_bytes_and_path_scope(self):
+        from collegium_pipeline.native_broker import commit_digest
+
+        changes = {"src/added.py": "value = 'текст'\n", "src/removed.py": None}
+        payload = {
+            "fileChanges": {
+                "additions": [
+                    {
+                        "path": "src/added.py",
+                        "contents": base64.b64encode(changes["src/added.py"].encode()).decode(),
+                    }
+                ],
+                "deletions": [{"path": "src/removed.py"}],
+            }
+        }
+        self.assertEqual(commit_digest(payload, ["src/"]), digest(changes))
+        with self.assertRaises(PolicyError):
+            commit_digest(payload, ["tests/"])
+
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
         self.journal = Journal(Path(self.temp.name) / "runs.sqlite3")
@@ -112,6 +131,75 @@ class NativeTransportTests(unittest.TestCase):
     def tearDown(self):
         self.journal.close()
         self.temp.cleanup()
+
+    def test_original_read_survives_an_exact_reviewed_helper_upgrade(self):
+        self.check_original_read_upgrade()
+
+    def test_prefetched_original_read_verifies_historical_helper_code(self):
+        self.check_original_read_upgrade(prefetched=True)
+
+    def check_original_read_upgrade(self, *, prefetched=False):
+        from types import SimpleNamespace
+
+        from collegium_pipeline import broker_compatibility
+        from collegium_pipeline.aggregate_recovery_reads import approved_read_code, original_read
+
+        self.config["server"] = "https://agentic-platform.infrateam-dev.xyz"
+        self.platform.row["id"] = self.config["native_broker"]["automation_id"]
+        self.config["epic_delivery"] = {
+            "integration_broker": copy.deepcopy(self.config["native_broker"])
+        }
+        self.platform.code["current"]["version"] = 1
+        original_code = copy.deepcopy(self.platform.code)
+        path = self.transport.path
+
+        def request(method, url, payload=None):
+            if url == path + "/code?version=1":
+                return copy.deepcopy(original_code), {}
+            row, headers = self.platform.request(method, url, payload)
+            if "/runs/" in url:
+                rid = url.rsplit("/", 1)[1]
+                row.update(
+                    id=rid,
+                    automation_id=self.platform.row["id"],
+                    code_ref="v1",
+                    item={"event": {"data": self.platform.requests[rid]}},
+                )
+            return row, headers
+
+        self.transport.http = SimpleNamespace(request=request)
+        self.transport.request("GET", "/repos/owner/repo")
+        read = next(
+            e["data"] for e in self.journal.events(self.run) if e["kind"] == "broker_rpc_started"
+        )
+        self.platform.code["current"]["version"] = 2
+        self.platform.code["current"]["files"]["native_github_broker.py"] += (
+            "\n# reviewed fixture protocol correction"
+        )
+        upgrade = {
+            **{k: self.config[k] for k in ("server", "project_id", "repository")},
+            "role": "integration",
+            "automation_id": self.platform.row["id"],
+            "before": self.config["native_broker"]["approved_digest"],
+            "after": binding_digest(self.platform.row, self.platform.code),
+        }
+        before = tuple(self.journal.connection.iterdump())
+        with patch.object(broker_compatibility, "UPGRADES", (upgrade,)):
+            approved = approved_read_code(self.transport)
+            self.assertEqual(approved, "v2")
+            row = request("GET", path + "/runs/1")[0] if prefetched else None
+            for _ in range(2):
+                self.assertEqual(
+                    original_read(self.transport, read, self.platform.requests["1"], approved, row),
+                    self.platform.reply,
+                )
+            original_code["current"]["files"]["native_github_broker.py"] += "unapproved"
+            with self.assertRaisesRegex(PolicyError, "historical read code"):
+                original_read(self.transport, read, self.platform.requests["1"], approved, row)
+        self.assertEqual(tuple(self.journal.connection.iterdump()), before)
+        self.assertEqual(self.platform.submissions, 1)
+        with self.assertRaisesRegex(PolicyError, "Native broker configuration/code changed"):
+            approved_read_code(self.transport)
 
     def test_read_uses_managed_scope_without_exporting_token(self):
         row, _ = self.transport.request("GET", "/repos/owner/repo")

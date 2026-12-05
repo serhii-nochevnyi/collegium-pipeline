@@ -1,8 +1,6 @@
-"""Bounded settlement RPCs from verified terminal facts, never inferred absence."""
-
 import json
 
-from . import client_hold, consumption, job_abandonment, settlements
+from . import bindings, client_hold, consumption, job_abandonment, settlements
 from .admission import job_stage
 from .ledger import Denied, digest
 from .origin import DEV
@@ -51,7 +49,7 @@ def settle_job(flow, root, job):
     if plan is None:
         raise Denied("settlement_root_not_registered")
     plan = json.loads(plan[0])
-    if plan["binding"] != client.binding or any(
+    if plan["binding"] != bindings.binding_for_root(client, root) or any(
         plan[k] != journal.get(root)[k] for k in ("config_digest", "repository")
     ):
         raise Denied("settlement_root_policy_differ")
@@ -67,7 +65,24 @@ def settle_job(flow, root, job):
         else None
     )
     if submit is None:
-        raise Denied("settlement_original_submission_missing")
+        command = flow._command("absent_job", root=root, job=job, prepared_only=True)
+        existing = _existing(flow, root, job)
+        if existing and (
+            existing["command"]["operation"] != command["operation"]
+            or existing["command"]["arguments"] != command["arguments"]
+        ):
+            raise Denied("settlement_phase_rebound")
+        before = db.execute("SELECT COALESCE(MAX(sequence),0)+1 FROM events").fetchone()[0]
+        proof = settlements.prepared_job(
+            db, command, before, history=bindings.local_client_history(client)
+        )
+        if not existing:
+            journal.record(
+                root,
+                "aggregate_job_settlement_observed",
+                {"job": job, "proof": proof, "proof_digest": digest(proof)},
+            )
+        return {**flow._step(root, "settle:" + job, command), "job": job}
     _, original = consumption._observed(client, root, json.loads(submit[0])["request_digest"])
     if original["request"]["command"]["operation"] != "submit_job" or original["request"][
         "command"
@@ -92,8 +107,6 @@ def settle_job(flow, root, job):
             "SELECT COALESCE(MAX(sequence),0)+1 FROM events"
         ).fetchone()[0]
         if any(e["kind"] == "launched" for e in history):
-            # Reuse the authority's strict actual-turn verifier. The actor will
-            # independently verify these facts again before committing usage.
             http = JsonHttp(flow.access.origin, flow.access.headers, timeout=30)
             try:
                 proof = settlements.read_paid_usage(
@@ -105,14 +118,24 @@ def settle_job(flow, root, job):
                 "usage", root=root, job=job, stage=stage, tokens=proof["tokens"]
             )
         else:
-            if plan.get("allow_job_abandonment") is not True:
+            shutdown = any(
+                e["kind"] == "manual_shutdown" and e["data"].get("mode") in {"cancel", "drain"}
+                for e in journal.events(root)
+            )
+            if plan.get("allow_job_abandonment") is not True and not shutdown:
                 raise Denied("settlement_job_abandonment_not_enabled")
             command = flow._command("absent_job", job=job)
             job_abandonment.abandon(client, root, job)
             before = journal.connection.execute(
                 "SELECT COALESCE(MAX(sequence),0)+1 FROM events"
             ).fetchone()[0]
-            proof = settlements.absent_job(journal.connection, command, before)
+            proof = settlements.absent_job(
+                journal.connection,
+                command,
+                before,
+                history=bindings.local_client_history(client),
+                permanent_guard=True,
+            )
         journal.record(
             root,
             "aggregate_job_settlement_observed",
@@ -122,12 +145,22 @@ def settle_job(flow, root, job):
     return {**result, "job": job}
 
 
-def settle_ready(flow, root):
-    """Progress one available settlement, keeping independent running jobs viable.
+def absent_receipt(flow, root, job):
+    prior = _existing(flow, root, job)
+    if (
+        not prior
+        or prior["command"]["operation"] != "absent_job"
+        or prior["command"]["arguments"] != {"job": job}
+    ):
+        return None
+    try:
+        result = _result(flow, root, prior)
+    except Denied:
+        return None
+    return prior["request_digest"] if result and result.get("status") == "prepared" else None
 
-    Observation-only uncertainty retains its native reservation. It cannot free
-    capacity or masquerade as zero usage; other admissions still face ledger caps.
-    """
+
+def settle_ready(flow, root):
     journal = flow.client.journal
     pending = client_hold.pending(journal, root)
     if pending:
@@ -170,17 +203,18 @@ def settle_ready(flow, root):
         except Denied as error:
             if client_hold.pending(journal, root) is not None:
                 return {"state": "held", "reason": str(error), "job": job, "native_grant": False}
-            # Missing native terminal facts cannot free this job's capacity.
             waiting.append({"job": job, "reason": str(error)})
     return {"state": "idle", "waiting": waiting, "native_grant": False}
 
 
-def finish_root(flow, root, *, close=False):
-    """One bounded finalization tick; close only after every admitted job settles.
+def _reserve(flow, root, plan):
+    try:
+        return flow._step(root, "reserve", flow._command("reserve", request=plan["reservation"]))
+    except Denied as error:
+        return flow._held(str(error))
 
-    Closing is a native RPC and needs its own original receipt and ACK. No job,
-    worker or write is launched here. Unknown outcomes keep the original hold.
-    """
+
+def finish_root(flow, root, *, close=False):
     journal = flow.client.journal
     if type(close) is not bool:
         raise Denied("settlement_close_policy_differ")
@@ -201,7 +235,7 @@ def finish_root(flow, root, *, close=False):
     plan = json.loads(row[0])
     if (
         flow.access.origin != DEV
-        or plan["binding"] != flow.client.binding
+        or plan["binding"] != bindings.binding_for_root(flow.client, root)
         or any(plan[k] != journal.get(root)[k] for k in ("config_digest", "repository"))
     ):
         raise Denied("settlement_root_policy_differ")
@@ -218,7 +252,6 @@ def finish_root(flow, root, *, close=False):
     if len(steps) > 400:
         raise Denied("settlement_source_job_scan_limit")
     documents = {key: json.loads(value) for key, value in steps}
-    # A prior close request owns the root until its exact result is ACKed.
     if "finish-root" in documents:
         if not close:
             state = (
@@ -245,22 +278,23 @@ def finish_root(flow, root, *, close=False):
             from . import writes
 
             return writes.flush(flow, root)
-        if len(matching) == 1 and matching[0].startswith("settle:") and pending["state"] == 0:
-            # A staged usage/absence RPC with positive no-POST state can use
-            # its original phase (or guarded owner-change retirement). This
-            # never authorizes fresh reserve/prepare/submit or a staged close.
+        if len(matching) == 1 and matching[0].startswith("settle:"):
             try:
                 result = settle_job(flow, root, matching[0].removeprefix("settle:"))
             except Denied as error:
                 return flow._held(str(error))
             return result if result["state"] != "ready" else flow._held("job_settled_next_tick")
+        if matching == ["reserve"] and pending["state"] == 0:
+            return _reserve(flow, root, plan)
         if len(matching) != 1 or pending["state"] != 1:
             return flow._held("root_command_unresolved")
-        # Observe/ACK the exact already-submitted phase, including admission
-        # phases caught by shutdown. Never create a new prepare/submit here.
         document = documents[matching[0]]
-        result = flow._step(
-            root, matching[0], document["command"], action_digest=document.get("action_digest")
+        result = (
+            _reserve(flow, root, plan)
+            if matching == ["reserve"]
+            else flow._step(
+                root, matching[0], document["command"], action_digest=document.get("action_digest")
+            )
         )
         return (
             result
@@ -275,8 +309,6 @@ def finish_root(flow, root, *, close=False):
     prepared = {key.removeprefix("prepare:") for key in documents if key.startswith("prepare:")}
     submitted = {key.removeprefix("submit:") for key in documents if key.startswith("submit:")}
     for job in sorted(prepared | submitted):
-        if job not in submitted:
-            return flow._held("prepared_job_requires_reconciliation")
         existing = _existing(flow, root, job)
         if existing and (_result(flow, root, existing) or {}).get("status") == "prepared":
             continue
@@ -285,6 +317,12 @@ def finish_root(flow, root, *, close=False):
             return result if result["state"] != "ready" else flow._held("job_settled_next_tick")
         except Denied as error:
             return flow._held(str(error))
+    if (
+        "reserve" in documents
+        and (_result(flow, root, documents["reserve"]) or {}).get("status") != "prepared"
+    ):
+        result = _reserve(flow, root, plan)
+        return result if result["state"] != "ready" else flow._held("reserve_settled_next_tick")
     if "reserve" not in documents or not close:
         return {
             "state": "ready",
@@ -292,5 +330,4 @@ def finish_root(flow, root, *, close=False):
             "unreserved": "reserve" not in documents,
             "reservation_retained": "reserve" in documents,
         }
-    # Authority close independently rejects unresolved paid jobs and writes.
     return flow._step(root, "finish-root", flow._command("close", root=root))

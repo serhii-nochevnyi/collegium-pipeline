@@ -34,6 +34,27 @@ class AggregateAdmissionTests(unittest.TestCase):
     fixture = base.AggregateConsumptionTests.fixture
     permit = base.AggregateConsumptionTests.permit
 
+    def test_ineligible_legacy_root_is_rejected_before_binding_or_checkpoint(self):
+        f, journal, root, client, _, budget, _, _ = self.permit(unadmitted=True)
+        journal.record(
+            root, "broker_intent", {"key": "legacy", "identity": "a" * 64, "operation": "commit"}
+        )
+        before = tuple(journal.connection.iterdump())
+        head = f.source_checkpoints.head()
+        self.assertIsNone(
+            journal.connection.execute(
+                "SELECT 1 FROM sqlite_master WHERE name='aggregate_client_binding'"
+            ).fetchone()
+        )
+        with self.assertRaisesRegex(Denied, "legacy_root_requires_migration"):
+            admission.WorkerAdmissions(client, f.http).register_root(
+                root,
+                budget,
+                {"work": 20, "validation": 20, "review": 20},
+            )
+        self.assertEqual(tuple(journal.connection.iterdump()), before)
+        self.assertEqual(f.source_checkpoints.head(), head)
+
     def setup_flow(
         self,
         *,

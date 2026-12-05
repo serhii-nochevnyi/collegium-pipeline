@@ -1,5 +1,3 @@
-"""Independent write-ahead checkpoints and conservative external reconciliation."""
-
 import base64
 import hashlib
 import hmac
@@ -36,8 +34,6 @@ XZ_V2_CODEC_SHA = "bdf5adcd06c43c84068408e9410df8d71d509239fe9ee86d662d085ecc204
 OPTIMIZED_CODEC_SHA = "4f6b00d976a168a3be3bcf5499670234b62f47ce4579226f5b10221c793988e8"
 ORIGIN_CODEC_SHA = "4bb54e2b9700409350109a4317d2f23d45a93057472852ea1940f39d6072ee3c"
 ORIGIN_STORE_UPGRADES = {
-    # Main DEV only: unchanged full target/owner/grants/files except the exact
-    # reviewed origin-capable codec. Legacy stores retain their frozen codec.
     "078c52039c0eea66ebba21e977a5bc7be48a15c17da959125fdc86e517ae891d": (
         "2f8213175b1d4e13bf09935e7eb917951fbde2d0309dbb437118f881da1d789b"
     ),
@@ -51,8 +47,6 @@ QA_STORE_BINDING_V3 = "6ca9a6db76e28aeb0137013a2f8f976f5e46f4d0f479c2eb177bb335a
 APPROVED_STORE_UPGRADES = {
     QA_STORE_BINDING_V1: QA_STORE_BINDING_V3,
     QA_STORE_BINDING_V2: QA_STORE_BINDING_V3,
-    # Main DEV's legacy zlib store -> the existing XZ codec. Every other byte
-    # of the store's owner, target, grants and trigger remains pinned.
     "078c52039c0eea66ebba21e977a5bc7be48a15c17da959125fdc86e517ae891d": (
         "c6f861f00aaac0da1d47e755f461b6c6a07912bfaacff3c013e60948b37474c4"
     ),
@@ -70,11 +64,6 @@ def optimized_store_files(files):
 
 
 def store_binding_matches(row, code, approved):
-    """Accept only the exact reviewed retention fix under an existing v1 store pin.
-
-    Owner, target, permissions and every other byte stay pinned. Frozen admissions
-    can read their existing store without changing configuration or checkpoint IDs.
-    """
     actual = binding_digest(row, code)
     if actual == approved or actual in {
         APPROVED_STORE_UPGRADES.get(approved),
@@ -87,7 +76,6 @@ def store_binding_matches(row, code, approved):
         and hashlib.sha256(body.encode()).hexdigest() == ORIGIN_CODEC_SHA
         for n, body in files.items()
     ):
-        # Never normalize an origin-capable codec into another legacy grant.
         return False
     changed = False
     if optimized_store_files(files):
@@ -133,7 +121,6 @@ def intended_execution(config):
 
 
 def recovery_profiles(*configs):
-    """Index only installed configurations and their intended execution variants."""
     return {
         config_digest(profile): profile
         for config in configs
@@ -179,9 +166,6 @@ def resolve_recovery_profile(config, admitted_digest, profiles=None, *, origin=N
             and profile.get("epic_origin")
             and config.get("epic_origin")
         ):
-            # Both versions are exact installed authority, not a journal-supplied
-            # settings blob. Resolve the anchor too before permitting a shared
-            # final branch across independently pinned template broker versions.
             anchor = profiles.resolve(config_digest(config), origin=config["epic_origin"])
             if anchor != config:
                 raise PolicyError("Recovery scope anchor is not an installed template profile")
@@ -192,8 +176,6 @@ def resolve_recovery_profile(config, admitted_digest, profiles=None, *, origin=N
             )
         if profiles is None or not (template_scope or recovery_base_compatible(profile, config)):
             raise PolicyError("Frozen recovery profile has a different base scope")
-    # Only exact installed profiles in the trusted registry may differ in path/broker
-    # authority. Recovery uses the originating profile and remains observation-only.
     return profile
 
 
@@ -337,7 +319,6 @@ class Checkpoints:
             **fields,
         }
         body = {**event, "mac": mac(event, self.key)}
-        # An unknown submission is looked up, never blindly resubmitted.
         from .transport import RemoteError
 
         item_id = None
@@ -468,9 +449,6 @@ class Checkpoints:
             except PolicyError as exc:
                 if str(exc) != "Checkpoint refused: state_budget_exceeded":
                     raise
-                # The signed store refused without adopting a new head. A full
-                # upload needs head + incoming, rather than head + delta + rebuilt.
-                # Its normal CAS and budget checks remain authoritative.
                 self.metrics["full_fallbacks"] = self.metrics.get("full_fallbacks", 0) + 1
         result = self.call("begin", checkpoint=identity, parent=parent, size=len(data))
         if not result.get("committed"):
@@ -556,8 +534,6 @@ class Checkpoints:
         value = codec.apply(base, codec.unpack(data))
         full = codec.pack(value)
         if len(full) != head["size"] or codec.sha(full) != head["checkpoint"]:
-            # An upgraded store may index a head written by the legacy zlib
-            # client. Preserve its original ID rather than re-identifying it.
             full = codec.pack(value, legacy=True)
             if len(full) != head["size"] or codec.sha(full) != head["checkpoint"]:
                 raise PolicyError("Reconstructed recovery checkpoint differs")
@@ -673,8 +649,6 @@ class WriteAhead:
         temporary.write_bytes(canonical(self.parent))
         temporary.replace(self.local_head)
         pending_path.unlink(missing_ok=True)
-        # Ephemeral proof for adapters that require a fresh completed write-ahead
-        # boundary. It is not restored or inferred from an earlier checkpoint.
         self.journal.durable_checkpoint = {
             "operation": json.loads(json.dumps(operation)),
             "identity": dict(self.identity),
@@ -686,7 +660,6 @@ class WriteAhead:
 def adopt_pending_head(
     config, journal, artifacts, checkpoints, *, checkpoint_data=None, profiles=None
 ):
-    """Adopt only our exact committed upload whose actual effect was never called."""
     state = Path(artifacts).parent
     pending_path = state / "checkpoint-pending.json"
     if not pending_path.exists():
@@ -723,20 +696,26 @@ def adopt_pending_head(
     elif value.get("epic_origins") or journal_origins(journal):
         raise PolicyError("Checkpoint adoption needs its installed template registry")
     root_profile(config, journal, operation["run_id"], profiles)
+    marker = {
+        "checkpoint": checkpoint,
+        "origin": pending["identity"],
+        "external_effect_started": False,
+    }
     if already_adopted:
         pending_path.unlink()
         return True
     if not journal.effect_not_started(operation):
         if operation["kind"] != "tick":
             return False
-        # Initial tick failure happens before the state machine. Require the captured
-        # run rows/events and delivery documents to remain exactly unchanged.
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / "snapshot.sqlite3"
             path.write_bytes(base64.b64decode(value["journal"], validate=True))
             saved = sqlite3.connect(path)
             saved.row_factory = sqlite3.Row
             try:
+                native_sequence = saved.execute(
+                    "SELECT COALESCE(MAX(sequence),0) FROM events"
+                ).fetchone()[0]
                 for row in saved.execute("SELECT * FROM runs"):
                     if dict(row) != journal.get(row["id"]):
                         return False
@@ -746,6 +725,14 @@ def adopt_pending_head(
                     current = journal.connection.execute(
                         "SELECT * FROM events WHERE run_id=? ORDER BY sequence", (row["id"],)
                     ).fetchall()
+                    if (
+                        row["id"] == operation["run_id"]
+                        and current
+                        and current[-1]["sequence"] > native_sequence
+                        and current[-1]["kind"] == "checkpoint_ack_reconciled"
+                        and digest(json.loads(current[-1]["data"])) == digest(marker)
+                    ):
+                        current = current[:-1]
                     if [dict(e) for e in events] != [dict(e) for e in current]:
                         return False
                 if saved.execute("SELECT 1 FROM sqlite_master WHERE name='deliveries'").fetchone():
@@ -757,19 +744,15 @@ def adopt_pending_head(
                             return False
             finally:
                 saved.close()
+    if not any(
+        e["kind"] == "checkpoint_ack_reconciled" and digest(e["data"]) == digest(marker)
+        for e in journal.events(operation["run_id"])
+    ):
+        journal.record(operation["run_id"], "checkpoint_ack_reconciled", marker)
     temporary = local_path.with_suffix(".tmp")
     temporary.write_bytes(canonical(checkpoint))
     temporary.replace(local_path)
     pending_path.unlink()
-    journal.record(
-        operation["run_id"],
-        "checkpoint_ack_reconciled",
-        {
-            "checkpoint": checkpoint,
-            "origin": pending["identity"],
-            "external_effect_started": False,
-        },
-    )
     return True
 
 
@@ -780,7 +763,6 @@ def session_name(intent):
 
 
 def reconcile_workers(config, journal, http, *, run_ids=None, profiles=None):
-    """Observe identities only. No new session, prompt or quality acceptance."""
     from .domain import Selection
     from .platform import Collegium, WorkerBinding, agent_digest
 
@@ -788,9 +770,8 @@ def reconcile_workers(config, journal, http, *, run_ids=None, profiles=None):
         "SELECT id FROM runs WHERE pending_intent IS NOT NULL"
     ).fetchall()
     selected = [root for (root,) in pending if run_ids is None or root in run_ids]
-    for root in selected:
-        root_profile(config, journal, root, profiles)
-    sessions = None
+    frozen = {root: root_profile(config, journal, root, profiles) for root in selected}
+    sessions_by_project = {}
     recovered = []
     for root in selected:
         run = journal.get(root)
@@ -807,7 +788,8 @@ def reconcile_workers(config, journal, http, *, run_ids=None, profiles=None):
         if len(dispatch) != 1:
             raise PolicyError("Recovery launch intent is ambiguous")
         selection = Selection(**dispatch[0]["selection"])
-        rows = [b for b in config["workers"].values() if b["selection"] == asdict(selection)]
+        profile = frozen[root]
+        rows = [b for b in profile["workers"].values() if b["selection"] == asdict(selection)]
         if len(rows) != 1:
             raise PolicyError("Recovery worker binding is ambiguous")
         binding = WorkerBinding(**{**rows[0], "selection": selection})
@@ -831,16 +813,16 @@ def reconcile_workers(config, journal, http, *, run_ids=None, profiles=None):
         if request.get("continuation") is not None:
             from scripts.aggregate.continuation_receipts import recover
 
-            # Only a checkpointed direct response is an original receipt. No POST,
-            # grant consumption or matching-text/session-name discovery here.
             recovered.append(recover(journal, run["id"], request, http))
             continue
-        if sessions is None:
+        if binding.project_id not in sessions_by_project:
             sessions, headers = http.request(
-                "GET", "/session?project_id=" + config["project_id"] + "&foreign=none"
+                "GET", "/session?project_id=" + binding.project_id + "&foreign=none"
             )
             if headers.get("x-next-after") or not isinstance(sessions, list):
                 raise PolicyError("Incomplete recovery session listing")
+            sessions_by_project[binding.project_id] = sessions
+        sessions = sessions_by_project[binding.project_id]
         found = [
             s
             for s in sessions
@@ -880,12 +862,28 @@ def reconcile_workers(config, journal, http, *, run_ids=None, profiles=None):
         ]
         if known and known != [session["id"]]:
             raise PolicyError("Recovery session differs from the journal")
-        # The user.message is the server's stored exact request and trace joins it to its turn.
         history, _ = http.request("GET", "/session/" + session["id"] + "/runtime_events/list")
-        if history.get("has_more"):
+        if (
+            not isinstance(history, dict)
+            or history.get("has_more") is not False
+            or not isinstance(history.get("data"), list)
+            or any(not isinstance(e, dict) for e in history["data"])
+        ):
             raise PolicyError("Recovery runtime events are incomplete")
         prompt = request["prompt"]
         messages = [e for e in history["data"] if e.get("type") == "user.message"]
+        if any(
+            not isinstance(e.get("content"), list)
+            or any(
+                not isinstance(part, dict)
+                or part.get("type") == "text"
+                and not isinstance(part.get("text"), str)
+                for part in e["content"]
+            )
+            or not isinstance(e.get("traceparent"), str)
+            for e in messages
+        ):
+            raise PolicyError("Recovery prompt content or trace is incomplete")
         matching = [
             e
             for e in messages
@@ -910,7 +908,11 @@ def reconcile_workers(config, journal, http, *, run_ids=None, profiles=None):
             if found_turns:
                 turn_id = found_turns[0]["id"]
                 turn = Collegium(http).observe(session["id"], turn_id)
-                if turn.get("trace_id") != trace[1] or turn.get("session_id") != session["id"]:
+                if (
+                    turn.get("id") != turn_id
+                    or turn.get("trace_id") != trace[1]
+                    or turn.get("session_id") != session["id"]
+                ):
                     raise PolicyError("Recovery turn trace differs")
         if run["state"] == "reconciling":
             with journal.transaction():
@@ -923,7 +925,23 @@ def reconcile_workers(config, journal, http, *, run_ids=None, profiles=None):
             journal.record_session(run["id"], intent, session["id"])
         if turn_id:
             journal.record_launch(run["id"], intent, session["id"], turn_id)
-        recovered.append({"session_id": session["id"], "turn_id": turn_id})
+        prompt_operation = {"kind": "prompt", "run_id": run["id"], "intent": intent}
+        prompt_effects = [
+            e["kind"]
+            for e in events
+            if e["kind"] in {"effect_attempt", "effect_not_started"}
+            and e["data"].get("operation") == prompt_operation
+        ]
+        prompt_not_started = not messages and prompt_effects == (
+            ["effect_attempt", "effect_not_started"] * (len(prompt_effects) // 2)
+        )
+        recovered.append(
+            {
+                "session_id": session["id"],
+                "turn_id": turn_id,
+                **({"prompt_not_started": True} if prompt_not_started else {}),
+            }
+        )
     return recovered
 
 
@@ -1044,6 +1062,12 @@ def reconcile_broker(
 
 
 def validate_import_receipt(journal, receipt):
+    if receipt.get("external_effects_reconciled") is False or "source_history_checked" in receipt:
+        raise PolicyError("Migration custody does not reconcile external effects")
+    if receipt.get("schema_version") == "aggregate-ancestor-reconciliation/v1":
+        from .aggregate_recovery import validate_receipt
+
+        return validate_receipt(journal, receipt)
     root = journal.get(receipt["root"])
     if root["config_digest"] != receipt["config_digest"] or not any(
         e["kind"] == "checkpoint_recovered" and e["data"]["checkpoint"] == receipt["checkpoint"]
@@ -1052,25 +1076,17 @@ def validate_import_receipt(journal, receipt):
         raise PolicyError("Recovery receipt is detached from the imported journal")
 
 
-def restore_checkpoint(
+def checkpoint_origin_checked(
     config,
-    state,
-    checkpoints,
+    value,
     http,
-    github,
     *,
+    namespace="delivery",
     diagnostic=False,
-    checkpoint_data=None,
-    profiles=None,
     current_identity=None,
+    migration=None,
+    source_history=None,
 ):
-    """Verify a lost attempt independently, reconcile in staging, then atomically import."""
-    from .artifacts import Artifacts
-    from .store import Journal
-
-    state = Path(state)
-    checkpoint, value = checkpoint_data if checkpoint_data is not None else checkpoints.get()
-    config = checkpoint_origin_profile(config, (checkpoint, value), profiles)
     identity = value["identity"]
     owner = config["recovery_store"]["owner"]
     for key, prefix in (("automation_id", "aut"), ("run_id", "run"), ("attempt_id", "att")):
@@ -1079,7 +1095,7 @@ def restore_checkpoint(
     prior, _ = http.request("GET", "/api/automations/" + owner + "/runs/" + identity["run_id"])
     data = prior.get("item", {}).get("event", {}).get("data") or {}
     allowed = data.get("action") == ("recovery-probe" if diagnostic else "deliver")
-    if not diagnostic and getattr(checkpoints, "namespace", "delivery") == "delivery":
+    if not diagnostic and namespace == "delivery":
         allowed = allowed or (
             data.get("action") == "mcp-pilot"
             and data.get("operation")
@@ -1191,6 +1207,7 @@ def restore_checkpoint(
             "drain",
             "projection-apply",
             "projection-reconcile",
+            "review-findings",
         }
     )
     allowed = allowed or (
@@ -1199,6 +1216,9 @@ def restore_checkpoint(
         and data.get("operation")
         in {
             "prepare",
+            "status",
+            "evidence",
+            "decision-preview",
             "tick",
             "pause",
             "resume",
@@ -1208,11 +1228,14 @@ def restore_checkpoint(
             "approve-decision",
         }
     )
-    if getattr(checkpoints, "namespace", "delivery") == "service":
+    if namespace == "service":
         allowed = data in (
             {"action": "service-test", "mode": "run"},
             {"action": "service-test", "mode": "finalize"},
         )
+    allowed = allowed or (
+        (migration is not None or source_history is not None) and data.get("action") == "reconcile"
+    )
     attempts = prior.get("attempts") or []
     from .automatic_recovery import current_attempt
 
@@ -1223,11 +1246,27 @@ def restore_checkpoint(
         and prior.get("status") == "running"
         and current_attempt(prior, current_identity, recovery=True)
         and identity["attempt_id"] in {a["id"] for a in attempts}
-        and data.get("action") in {"ticket", "mcp-pilot", "epic"}
         and (
-            data.get("operation") in {"start", "start-jira", "projection-apply"}
-            or data.get("action") == "epic"
-            and data.get("operation") in {"resume", "refresh-final-target"}
+            migration is not None
+            and data == migration["event"]
+            or source_history is not None
+            and data
+            in (
+                {"action": "reconcile"},
+                {"action": "reconcile", "profile": "working"},
+                {"action": "reconcile", "profile": "epic-integration"},
+                {"action": "reconcile", "profile": "epic-execution"},
+                {"action": "reconcile", "profile": "epic-native"},
+                {"action": "reconcile", "profile": "epic-template"},
+            )
+            or data.get("action") == "ticket"
+            and data.get("operation") == "review-findings"
+            or data.get("action") in {"ticket", "mcp-pilot", "epic"}
+            and (
+                data.get("operation") in {"start", "start-jira", "projection-apply"}
+                or data.get("action") == "epic"
+                and data.get("operation") in {"resume", "refresh-final-target", "tick"}
+            )
         )
         and prior.get("started_by", {}).get("kind") == "person"
         and prior.get("item", {}).get("source") == "manual"
@@ -1235,7 +1274,14 @@ def restore_checkpoint(
     if (
         prior.get("automation_id") != owner
         or prior.get("id") != identity["run_id"]
-        or (prior.get("status") not in {"cancelled", "failed"} and not live_origin)
+        or (
+            prior.get("status") not in {"cancelled", "failed"}
+            and not live_origin
+            and not (
+                (migration is not None or source_history is not None)
+                and prior.get("status") == "succeeded"
+            )
+        )
         or not allowed
         or not attempts
         or identity["attempt_id"] not in {a["id"] for a in attempts}
@@ -1243,7 +1289,57 @@ def restore_checkpoint(
         or len(attempts) > 2
     ):
         raise PolicyError("Checkpoint origin is not a closed recoverable first attempt")
-    receipts = state / "reconciled"
+    return prior, data, attempts, live_origin
+
+
+def restore_checkpoint(
+    config,
+    state,
+    checkpoints,
+    http,
+    github,
+    *,
+    diagnostic=False,
+    checkpoint_data=None,
+    profiles=None,
+    current_identity=None,
+    migration=None,
+    source_history=None,
+):
+    from .artifacts import Artifacts
+    from .store import Journal
+
+    if migration is not None and source_history is not None:
+        raise PolicyError("Recovery modes must be distinct")
+    if (migration is not None or source_history is not None) and (
+        diagnostic or getattr(checkpoints, "namespace", "delivery") != "delivery"
+    ):
+        raise PolicyError("Migration custody requires the delivery checkpoint namespace")
+    if migration is not None:
+        from scripts.aggregate.bindings import migration_import_checked
+    state = Path(state)
+    migration_proof = history_proof = None
+    checkpoint, value = checkpoint_data if checkpoint_data is not None else checkpoints.get()
+    config = checkpoint_origin_profile(config, (checkpoint, value), profiles)
+    identity = value["identity"]
+    owner = config["recovery_store"]["owner"]
+    prior, data, attempts, live_origin = checkpoint_origin_checked(
+        config,
+        value,
+        http,
+        namespace=getattr(checkpoints, "namespace", "delivery"),
+        diagnostic=diagnostic,
+        current_identity=current_identity,
+        migration=migration,
+        source_history=source_history,
+    )
+    receipts = state / (
+        "history-restored"
+        if source_history is not None
+        else "migration-restored"
+        if migration is not None
+        else "reconciled"
+    )
     receipts.mkdir(mode=0o700, parents=True, exist_ok=True)
     receipt_path = receipts / (
         identity["run_id"] + ("-" + checkpoint if live_origin else "") + ".json"
@@ -1260,11 +1356,29 @@ def restore_checkpoint(
 
             if isinstance(profiles, Registry):
                 profiles.validate_journal(restored)
-            validate_import_receipt(restored, receipt)
+            if migration is None:
+                if source_history is None:
+                    validate_import_receipt(restored, receipt)
+                else:
+                    from .aggregate_recovery import checked_snapshot
+
+                    checked_snapshot(
+                        restored,
+                        http,
+                        source_history,
+                        checkpoint,
+                        value,
+                        profiles=profiles,
+                        control_key=getattr(checkpoints, "key", None),
+                        artifacts=state / "artifacts",
+                    )
+            else:
+                migration_import_checked(
+                    restored, http, migration, checkpoint, value, attempts, receipt
+                )
         finally:
             restored.close()
         return {**receipt, "already_imported": True}
-    # A valid adopted checkpoint after this lost run must never be rolled back.
     fence_path = state / "cloud-fence.json"
     if fence_path.exists():
         fence = json.loads(fence_path.read_text())
@@ -1275,17 +1389,42 @@ def restore_checkpoint(
         folder = Path(folder)
         database = folder / "journal.sqlite3"
         database.write_bytes(base64.b64decode(value["journal"], validate=True))
-        # Opening untrusted SQLite can execute views/triggers: the signed store is the trust
-        # boundary; snapshots are created only from the controller's own consistent backup.
         journal = Journal(database)
         try:
             if journal.connection.execute("PRAGMA integrity_check").fetchone()[0] != "ok":
                 raise PolicyError("Recovered SQLite integrity check failed")
             from .epic_templates import Registry
 
+            if migration is not None:
+                migration_proof = migration_import_checked(
+                    journal, http, migration, checkpoint, value, attempts
+                )
+            elif source_history is not None:
+                from .aggregate_recovery import checked_snapshot
+
+                history_proof = checked_snapshot(
+                    journal,
+                    http,
+                    source_history,
+                    checkpoint,
+                    value,
+                    profiles=profiles,
+                    control_key=getattr(checkpoints, "key", None),
+                    artifacts=folder / "artifacts",
+                )
+            origin_event = data
+            if migration_proof or history_proof:
+                from .aggregate_recovery import metadata_origin_event
+
+                origin_event = metadata_origin_event(
+                    value["operation"], data, journal=journal, custody=history_proof
+                )
             if isinstance(profiles, Registry):
                 profiles.validate_checkpoint(
-                    journal, value, origin_event=data, control_key=getattr(checkpoints, "key", None)
+                    journal,
+                    value,
+                    origin_event=origin_event,
+                    control_key=getattr(checkpoints, "key", None),
                 )
             elif value.get("epic_origins") or value.get("epic_origin"):
                 raise PolicyError("Derived checkpoint needs its installed template registry")
@@ -1309,54 +1448,57 @@ def restore_checkpoint(
                 "epic_context",
             }:
                 raise PolicyError("Unknown checkpoint effect type")
-            from .continuation_recovery import reconcile as reconcile_continuations
+            if migration is not None:
+                workers, continuations, broker = [], [], None
+            else:
+                from .continuation_recovery import reconcile as reconcile_continuations
 
-            continuations = reconcile_continuations(
-                config, journal, http, profiles=profiles, operation=operation
-            )
-            broker = None
-            if profiles is None:
-                if any(
-                    e["kind"] == "jira_http_prepost_refused"
-                    for e in journal.events(operation["run_id"])
-                ):
-                    from scripts.aggregate.jira_http import reconcile_refusals
+                continuations = reconcile_continuations(
+                    config, journal, http, profiles=profiles, operation=operation
+                )
+                broker = None
+                if profiles is None:
+                    if any(
+                        e["kind"] == "jira_http_prepost_refused"
+                        for e in journal.events(operation["run_id"])
+                    ):
+                        from scripts.aggregate.jira_http import reconcile_refusals
 
-                    reconcile_refusals(config, journal, http, operation["run_id"])
-                workers = reconcile_workers(config, journal, http)
-                if operation["kind"] == "broker":
-                    broker = reconcile_broker(
+                        reconcile_refusals(config, journal, http, operation["run_id"])
+                    workers = reconcile_workers(config, journal, http)
+                    if operation["kind"] == "broker":
+                        broker = reconcile_broker(
+                            config,
+                            journal,
+                            github,
+                            operation,
+                            http=http,
+                            control_key=checkpoints.key,
+                            artifacts=store,
+                        )
+                    elif operation["kind"] == "jira_projection":
+                        from .jira_projection_apply import not_started, operation_checked, reconcile
+
+                        operation_checked(journal, operation)
+                        broker = (
+                            {"kind": "jira_projection", "not_started": True}
+                            if not_started(journal, operation)
+                            else reconcile(journal, operation, config=config, http=http)
+                        )
+                else:
+                    workers, brokers = _reconcile_effects(
                         config,
                         journal,
+                        http,
                         github,
-                        operation,
-                        http=http,
-                        control_key=checkpoints.key,
+                        profiles,
+                        checkpoint_operation=operation,
+                        control_key=getattr(checkpoints, "key", None),
                         artifacts=store,
                     )
-                elif operation["kind"] == "jira_projection":
-                    from .jira_projection_apply import not_started, operation_checked, reconcile
-
-                    operation_checked(journal, operation)
-                    broker = (
-                        {"kind": "jira_projection", "not_started": True}
-                        if not_started(journal, operation)
-                        else reconcile(journal, operation, config=config, http=http)
-                    )
-            else:
-                workers, brokers = _reconcile_effects(
-                    config,
-                    journal,
-                    http,
-                    github,
-                    profiles,
-                    checkpoint_operation=operation,
-                    control_key=getattr(checkpoints, "key", None),
-                    artifacts=store,
-                )
-                workers = workers or []
-                if operation["kind"] in {"broker", "jira_projection", "epic_context"}:
-                    broker = brokers.get((operation["run_id"], operation["key"]))
+                    workers = workers or []
+                    if operation["kind"] in {"broker", "jira_projection", "epic_context"}:
+                        broker = brokers.get((operation["run_id"], operation["key"]))
             journal.record(
                 value["operation"]["run_id"],
                 "checkpoint_recovered",
@@ -1368,15 +1510,12 @@ def restore_checkpoint(
             journal.connection.execute("PRAGMA wal_checkpoint(TRUNCATE)")
         finally:
             journal.close()
-        # An import is restartable: immutable artifacts first, database replace second,
-        # receipt last. Repeating after any cut repeats observations, never mutations.
         target_artifacts = Artifacts(state / "artifacts")
         for path in (folder / "artifacts").glob("*.json"):
             if target_artifacts.put(json.loads(path.read_text())) != path.stem:
                 raise PolicyError("Imported artifact digest differs")
         target = state / "journal.sqlite3"
         if target.exists():
-            # Keep a consistent prior database for an operator, never copy a live WAL file.
             original = sqlite3.connect(target)
             backup = sqlite3.connect(state / "before-recovery.sqlite3")
             try:
@@ -1403,6 +1542,10 @@ def restore_checkpoint(
             "continuations": continuations,
             "external_mutations": 0,
         }
+        if history_proof is not None:
+            receipt.update(source_history_checked=history_proof, external_effects_reconciled=False)
+        if migration_proof is not None:
+            receipt.update(migration_custody=migration_proof, external_effects_reconciled=False)
         temporary = receipt_path.with_suffix(".tmp")
         temporary.write_bytes(canonical(receipt))
         temporary.replace(receipt_path)
@@ -1523,9 +1666,16 @@ def _reconcile_effects(
 
 
 def reconcile_existing(
-    config, journal, http, github, *, profiles=None, control_key=None, artifacts=None
+    config,
+    journal,
+    http,
+    github,
+    *,
+    profiles=None,
+    control_key=None,
+    artifacts=None,
+    broker_details=False,
 ):
-    """Reconcile an adopted journal; return None when only a lost snapshot can help."""
     workers, broker = _reconcile_effects(
         config, journal, http, github, profiles, control_key=control_key, artifacts=artifacts
     )
@@ -1538,6 +1688,10 @@ def reconcile_existing(
         "mode": "adopted_journal",
         "workers": workers or [],
         "continuations": continuations,
-        "broker": list(broker.values()),
+        "broker": [
+            {"root": root, "key": key, "evidence": result} for (root, key), result in broker.items()
+        ]
+        if broker_details
+        else list(broker.values()),
         "external_mutations": 0,
     }

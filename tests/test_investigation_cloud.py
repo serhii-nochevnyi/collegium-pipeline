@@ -188,20 +188,16 @@ class InvestigationCloudTests(unittest.TestCase):
         from test_bundle import BundleTests
 
         f = BundleTests()
-        f.setUp()
-        try:
-            prior = f.previous(status="cancelled")
-            prior["item"]["event"]["data"] = {"action": "investigate", "operation": "tick"}
-            event, env, http = f.fence_fixture([prior])
-            from collegium_pipeline.recovery import ExternalRecoveryRequired
+        prior = f.previous(status="cancelled")
+        prior["item"]["event"]["data"] = {"action": "investigate", "operation": "tick"}
+        event, env, http = f.fence_fixture([prior])
+        from collegium_pipeline.recovery import ExternalRecoveryRequired
 
-            with self.assertRaises(ExternalRecoveryRequired):
-                self.module["cloud_fence"](event, f.path, env, http, investigation=True)
-            prior["item"]["event"]["data"]["operation"] = "preflight"
-            event, env, http = f.fence_fixture([prior])
-            self.module["cloud_fence"](event, f.path, env, http, investigation=True)
-        finally:
-            f.tearDown()
+        with self.assertRaises(ExternalRecoveryRequired):
+            self.module["cloud_fence"](event, self.fixture.path, env, http, investigation=True)
+        prior["item"]["event"]["data"]["operation"] = "preflight"
+        event, env, http = f.fence_fixture([prior])
+        self.module["cloud_fence"](event, self.fixture.path, env, http, investigation=True)
 
     def test_signed_snapshot_restore_reconciles_original_unknown_prompt_without_duplicate(self):
         cfg = copy.deepcopy(self.fixture.config)

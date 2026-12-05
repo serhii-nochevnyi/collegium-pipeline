@@ -54,7 +54,10 @@ class DevProfileTests(unittest.TestCase):
             self.assertEqual(result["agents"], 8)
             manifest = json.loads((output / "lap.yaml").read_text())
             carriers = [a for a in manifest["automations"] if a["name"].startswith("runtime-")]
-            self.assertEqual(result["automations"], 2 + len(carriers))
+            self.assertEqual(
+                result["automations"],
+                2 + len(carriers) + int((output / "controller/runtime-source.json").exists()),
+            )
             for carrier in carriers:
                 for grant in ("secrets", "variables", "repositories", "mcp_servers"):
                     self.assertEqual(carrier["script"][grant], [])

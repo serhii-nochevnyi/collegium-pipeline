@@ -121,7 +121,7 @@ class Projection:
         if fresh != plan:
             raise Denied("projection_fresh_plan_changed")
 
-    def observe(self):
+    def observe(self, *, http=None):
         journal, core = self.engine.journal, self.document["operation"]
         operation, plan = self.operation(), core["plan"]
         original = writes.identity(self.root, operation)
@@ -138,7 +138,7 @@ class Projection:
                 "attribution": "unproven",
                 "reconciliation_writes": 0,
             }
-        jira_receipts.verify(self.config, self, operation)
+        jira_receipts.verify(self.config, self, operation, http=http)
         if self.connection is None:
             from lap_mcp import connection
 
@@ -213,7 +213,7 @@ class Projection:
                     "transition_dispatch_attempted": False,
                 }
             raise AdmissionHeld("projection_original_response_requires_reconciliation")
-        observed = self.observe()
+        observed = self.observe(http=context.flow.access)
         if observed["status"] not in {"projected", "already_projected"}:
             return {**observed, "transition_dispatch_attempted": attempted}
         fact = {
@@ -366,4 +366,4 @@ def reconcile(config, journal, operation, connection=None, *, http=None):
             "evidence": refused["evidence"],
             "reconciliation_writes": 0,
         }
-    return refused if refused is not None else target.observe()
+    return refused if refused is not None else target.observe(http=http)

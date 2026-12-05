@@ -1,5 +1,3 @@
-"""Verified decision admission into an exact installed current or retained template."""
-
 import time
 
 from .decision_handoff import verified_import

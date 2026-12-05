@@ -1,5 +1,3 @@
-"""Owner-supplied untrusted patch recovery, gated by remote precommit evidence."""
-
 import json
 
 from .broker import changes_checked
@@ -10,7 +8,6 @@ from .platform import confirmed_pending_launch
 
 
 def failed_frame(observed, launch, project, *, statuses=("failed", "cancelled")):
-    """Select the failed launch, even when its sandbox later exported files."""
     session, turn, events = observed["session"], observed["turn"], observed["events"]
     if (
         session.get("id") != launch["session_id"]
@@ -233,7 +230,6 @@ def recover(driver, root, event, policy, identity):
 
 
 def recover_checked(driver, root, policy, identity):
-    """Owner imports checked bytes without accepting a rejected producer verdict."""
     from .candidate_transfer import resolve
     from .capacity import Capacity
     from .config import config_digest

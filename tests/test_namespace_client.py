@@ -1,12 +1,13 @@
 """Real signed cache/store handlers behind a fixture platform gateway; no model runs."""
 
+import base64
 import copy
 import json
 import sys
 import tempfile
 import unittest
 from pathlib import Path
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 import test_checkpoint_delta
 import test_epic_templates
@@ -14,6 +15,7 @@ import test_epic_templates
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import epic_namespace_broker as broker
 
+from collegium_pipeline import aggregate_recovery
 from collegium_pipeline.artifacts import Artifacts
 from collegium_pipeline.domain import PolicyError
 from collegium_pipeline.epic_templates import Registry, Template
@@ -253,7 +255,7 @@ class NamespaceClientTests(unittest.TestCase):
             )
         self.assertEqual(self.gateway.effects, [])
 
-    def lose_part_reply(self):
+    def lose_part_reply(self, *, part_only=False):
         checkpoints = Checkpoints(self.engine.config, self.gateway, self.store.key)
         writer = WriteAhead(
             self.engine.config,
@@ -264,10 +266,282 @@ class NamespaceClientTests(unittest.TestCase):
             profiles=self.registry,
         )
         self.f.f.journal.before_effect = writer.save
-        self.gateway.lose = True
+        if part_only:
+            request = self.gateway.request
+
+            def at_part(method, path, payload=None):
+                if method == "POST":
+                    decoded = broker.native.decode_request(payload["data"])
+                    if decoded.get("method") == "NS_CONTEXT":
+                        self.gateway.lose = (
+                            decoded["payload"]["body"]["operation"] == "context-part"
+                        )
+                return request(method, path, payload)
+
+            self.enterContext(patch.object(self.gateway, "request", side_effect=at_part))
+        else:
+            self.gateway.lose = True
         with self.assertRaises(RemoteError):
             self.contexts.prepare_role("child")
         return checkpoints
+
+    def test_acknowledged_context_keeps_its_original_recovery_result_on_repeat(self):
+        checkpoints = self.lose_part_reply(part_only=True)
+        first = reconcile_existing(
+            self.engine.config,
+            self.f.f.journal,
+            self.gateway,
+            None,
+            profiles=self.registry,
+            control_key=self.store.key,
+            artifacts=self.engine.artifacts,
+            broker_details=True,
+        )
+        self.assertTrue(first["broker"][0]["evidence"]["observed"])
+        self.assertEqual(pending(self.f.f.journal), [])
+        repeated = reconcile_existing(
+            self.engine.config,
+            self.f.f.journal,
+            self.gateway,
+            None,
+            profiles=self.registry,
+            control_key=self.store.key,
+            artifacts=self.engine.artifacts,
+            broker_details=True,
+        )
+        self.assertIsNone(repeated)
+        before = tuple(self.f.f.journal.connection.iterdump())
+        jobs, effects = len(self.gateway.rows), copy.deepcopy(self.gateway.effects)
+        for _ in range(2):
+            restored = aggregate_recovery._completed_context_observations(
+                self.engine.config,
+                self.f.f.journal,
+                self.gateway,
+                self.registry,
+                self.store.key,
+                self.engine.artifacts,
+            )
+            self.assertEqual(restored, first["broker"])
+            self.assertEqual(
+                aggregate_recovery._with_completed_observations(repeated, restored), first
+            )
+        helper = next(
+            e["data"]
+            for e in reversed(self.f.f.journal.events(self.root))
+            if e["kind"] == "broker_rpc_started"
+        )
+        changed = copy.deepcopy(self.gateway.rows[helper["remote_run"]])
+        reply = json.loads(changed["output_tail"].removeprefix(MARKER))
+        changed["output_tail"] = MARKER + json.dumps({**reply, "request_digest": "f" * 64})
+        with patch.dict(self.gateway.rows, {helper["remote_run"]: changed}):
+            with self.assertRaisesRegex(PolicyError, "original read response differs"):
+                aggregate_recovery._completed_context_observations(
+                    self.engine.config,
+                    self.f.f.journal,
+                    self.gateway,
+                    self.registry,
+                    self.store.key,
+                    self.engine.artifacts,
+                )
+        self.assertEqual(tuple(self.f.f.journal.connection.iterdump()), before)
+        self.assertEqual(len(self.gateway.rows), jobs)
+        self.assertEqual(self.gateway.effects, effects)
+        self.assertEqual(checkpoints.get()[0], checkpoints.head()["checkpoint"])
+
+    def test_signed_context_read_and_ack_tail_survive_interrupted_reconciliation(self):
+        self.check_signed_context_tail()
+
+    def test_queued_context_read_tail_recovers_without_a_second_helper(self):
+        self.check_signed_context_tail(queued=True)
+
+    def test_failed_context_read_does_not_block_recovery_retry(self):
+        self.check_signed_context_tail(incomplete="failed")
+
+    def test_truncated_context_read_does_not_prove_ack_or_block_retry(self):
+        self.check_signed_context_tail(incomplete="truncated")
+
+    def check_signed_context_tail(self, *, queued=False, incomplete=None):
+        from scripts.aggregate import bindings
+
+        checkpoints = self.lose_part_reply(part_only=True)
+        checkpoint, value = checkpoints.get()
+        data = base64.b64decode(value["journal"])
+        baseline_path = self.f.f.directory.parent / "native-context-baseline.sqlite3"
+        baseline_path.write_bytes(data)
+        baseline = Journal(baseline_path)
+        try:
+            sequence = baseline.connection.execute("SELECT MAX(sequence) FROM events").fetchone()[0]
+            actual = {
+                "events": {"last_sequence": sequence},
+                "journal": bindings._client_journal_witness(baseline),
+            }
+        finally:
+            baseline.close()
+        if incomplete:
+            request = self.gateway.request
+
+            def incomplete_read(method, path, payload=None):
+                result, headers = request(method, path, payload)
+                if (
+                    method == "POST"
+                    and broker.native.decode_request(payload["data"])["method"] == "GET"
+                ):
+                    row = self.gateway.rows[result["run"]["id"]]
+                    if incomplete == "failed":
+                        row["status"] = "failed"
+                    else:
+                        row["output_cut"] = True
+                return result, headers
+
+            with patch.object(self.gateway, "request", side_effect=incomplete_read):
+                with self.assertRaisesRegex(RemoteError, "failed or output is incomplete"):
+                    reconcile_existing(
+                        self.engine.config,
+                        self.f.f.journal,
+                        self.gateway,
+                        None,
+                        profiles=self.registry,
+                        control_key=self.store.key,
+                        artifacts=self.engine.artifacts,
+                    )
+            helpers, contexts = aggregate_recovery._read_helper_tails(
+                self.engine.config,
+                self.f.f.journal,
+                self.gateway,
+                self.registry,
+                sequence,
+                self.store.key,
+                self.engine.artifacts,
+            )
+            self.assertFalse(contexts)
+            self.assertEqual(
+                aggregate_recovery._memory_matches(
+                    self.f.f.journal,
+                    data,
+                    actual,
+                    checkpoint,
+                    value,
+                    [],
+                    read_helpers=helpers,
+                    contexts=contexts,
+                ),
+                [],
+            )
+        if queued:
+            request = self.gateway.request
+
+            def queue_read(method, path, payload=None):
+                if method == "GET" and path.endswith("/runs?limit=100"):
+                    aid = path.split("/")[3]
+                    return {
+                        "runs": [
+                            {"id": row["id"], "item_id": row.get("item_id")}
+                            for row in self.gateway.rows.values()
+                            if row["automation_id"] == aid
+                        ]
+                    }, {}
+                result, headers = request(method, path, payload)
+                if (
+                    method == "POST"
+                    and broker.native.decode_request(payload["data"]).get("method") == "GET"
+                ):
+                    row = self.gateway.rows[result["run"]["id"]]
+                    item = "itm_" + row["id"]
+                    row["item_id"] = row["item"]["id"] = item
+                    return {"run": None, "item": {"id": item}}, headers
+                return result, headers
+
+            self.enterContext(patch.object(self.gateway, "request", side_effect=queue_read))
+        result = reconcile_existing(
+            self.engine.config,
+            self.f.f.journal,
+            self.gateway,
+            None,
+            profiles=self.registry,
+            control_key=self.store.key,
+            artifacts=self.engine.artifacts,
+        )
+        self.assertTrue(result["broker"][0]["observed"])
+        before = tuple(self.f.f.journal.connection.iterdump())
+        native_jobs, effects = len(self.gateway.rows), copy.deepcopy(self.gateway.effects)
+        for _ in range(2):
+            helpers, contexts = aggregate_recovery._read_helper_tails(
+                self.engine.config,
+                self.f.f.journal,
+                self.gateway,
+                self.registry,
+                sequence,
+                self.store.key,
+                self.engine.artifacts,
+            )
+            self.assertEqual(
+                aggregate_recovery._memory_matches(
+                    self.f.f.journal,
+                    data,
+                    actual,
+                    checkpoint,
+                    value,
+                    [],
+                    read_helpers=helpers,
+                    contexts=contexts,
+                ),
+                [],
+            )
+        if queued:
+            wrong_queue = Journal(":memory:")
+            try:
+                self.f.f.journal.connection.backup(wrong_queue.connection)
+                queue = next(
+                    e
+                    for e in wrong_queue.events(self.root)
+                    if e["kind"] == "broker_rpc_queued" and e["sequence"] > sequence
+                )
+                wrong_queue.connection.execute(
+                    "UPDATE events SET data=? WHERE sequence=?",
+                    (json.dumps({**queue["data"], "item_id": "itm_unrelated"}), queue["sequence"]),
+                )
+                with self.assertRaisesRegex(PolicyError, "one existing native assignment"):
+                    aggregate_recovery._read_helper_tails(
+                        self.engine.config,
+                        wrong_queue,
+                        self.gateway,
+                        self.registry,
+                        sequence,
+                        self.store.key,
+                        self.engine.artifacts,
+                    )
+            finally:
+                wrong_queue.close()
+        altered = Journal(":memory:")
+        try:
+            self.f.f.journal.connection.backup(altered.connection)
+            ack = next(
+                e
+                for e in altered.events(self.root)
+                if e["kind"] == "epic_context_acknowledged" and e["sequence"] > sequence
+            )
+            changed = {**ack["data"], "observed": False}
+            altered.connection.execute(
+                "UPDATE events SET data=? WHERE sequence=?",
+                (json.dumps(changed), ack["sequence"]),
+            )
+            with self.assertRaisesRegex(PolicyError, "local state differs"):
+                aggregate_recovery._memory_matches(
+                    altered,
+                    data,
+                    actual,
+                    checkpoint,
+                    value,
+                    [],
+                    read_helpers=helpers,
+                    contexts=contexts,
+                )
+        finally:
+            altered.close()
+        self.assertEqual(tuple(self.f.f.journal.connection.iterdump()), before)
+        self.assertEqual(len(self.gateway.rows), native_jobs)
+        self.assertEqual(self.gateway.effects, effects)
+        self.assertEqual(checkpoints.head()["checkpoint"], checkpoint)
 
     def test_lost_accepted_part_restores_signed_checkpoint_and_resumes_without_reupload(self):
         checkpoints = self.lose_part_reply()

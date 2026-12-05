@@ -1,5 +1,3 @@
-"""Independent timestamped status and durable cancel/drain mailbox for long starts."""
-
 import hmac
 import json
 import time
@@ -11,8 +9,13 @@ from .decision_handoff import person_run
 from .domain import PolicyError, digest
 from .recovery import Checkpoints, mac
 from .ticket_cloud import status
+from .transport import RemoteError
 
 TERMINAL = {"ready_for_acceptance", "blocked", "failed", "cancelled", "drained"}
+
+
+class ControlSnapshotRequired(PolicyError):
+    pass
 
 
 def workers(journal, root):
@@ -39,6 +42,10 @@ class Channel(Checkpoints):
     def __init__(self, binding, config, http, key, identity):
         super().__init__({"recovery_store": binding}, http, key)
         self.project = config["project_id"]
+        self.source_config = {
+            "project_id": self.project,
+            "recovery_store": {"owner": binding["owner"]},
+        }
         self.identity = identity
         if config["server"] != DEV_SERVER or identity["automation_id"] != binding["owner"]:
             raise PolicyError("Control channel belongs to another DEV owner")
@@ -71,9 +78,48 @@ class Channel(Checkpoints):
                 "workers": workers(journal, root),
             }
         )
-        return self.call(
+        reply = self.call(
             "publish", run_id=root, native_run=self.identity["run_id"], snapshot=snapshot
-        ).get("mode")
+        )
+        mode = reply.get("mode")
+        if mode and not reply.get("request_identity"):
+            raise PolicyError("Control request lacks native identity; reissue it")
+        if mode and reply.get("request_identity"):
+            from .aggregate_recovery import _shutdown_request, original_shutdown_binding
+            from .shutdown import record_request
+
+            source = reply.get("request_source_identity")
+            if not source:
+                raise PolicyError("Control request lacks original publisher identity; reissue it")
+            event = {"action": "delivery-control", "operation": mode, "run_id": root}
+            binding = original_shutdown_binding(
+                self.source_config,
+                self.http,
+                source,
+                reply["request_identity"],
+                event,
+                self.binding["automation_id"],
+            )
+            document = {
+                "root": root,
+                "mode": mode,
+                "identity": reply["request_identity"],
+                "event": event,
+                "binding": binding,
+                "source_identity": source,
+            }
+            if not _shutdown_request(self.source_config, self.http, document, root):
+                raise PolicyError("Control request lacks its original native binding; reissue it")
+            record_request(
+                journal,
+                root,
+                mode,
+                reply["request_identity"],
+                event,
+                binding=binding,
+                source_identity=source,
+            )
+        return mode
 
 
 def channel(path, config, http, key, identity):
@@ -190,6 +236,11 @@ def handle(event, directory, scope, key, http, identity):
         record = {
             **(record or {}),
             "native_run": native["id"],
+            "source_identity": {
+                "automation_id": owner,
+                "run_id": native["id"],
+                "attempt_id": attempts[-1]["id"],
+            },
             "snapshot": snap,
             "updated_at": time.time(),
         }
@@ -210,10 +261,45 @@ def handle(event, directory, scope, key, http, identity):
             "held",
             "denied",
         }
-        if mode != "status" and (record["snapshot"]["state"] not in TERMINAL or resource_pending):
+        reissue = mode == record.get("mode") and (
+            not record.get("request_identity") or not record.get("request_source_identity")
+        )
+        if mode != "status" and (
+            record["snapshot"]["state"] not in TERMINAL or resource_pending or reissue
+        ):
             chosen = "cancel" if mode == "cancel" or record.get("mode") == "cancel" else "drain"
-            if chosen != record.get("mode"):
-                record.update(mode=chosen, requested_at=time.time(), request_run=identity["run_id"])
+            if (
+                chosen != record.get("mode")
+                or mode == chosen
+                and (
+                    record.get("request_identity") != identity
+                    or not record.get("request_source_identity")
+                )
+            ):
+                from .aggregate_recovery import original_shutdown_binding
+
+                try:
+                    original_shutdown_binding(
+                        {**scope, "recovery_store": {"owner": owner}},
+                        http,
+                        record.get("source_identity"),
+                        identity,
+                        event,
+                        identity["automation_id"],
+                    )
+                except (PolicyError, RemoteError) as error:
+                    if isinstance(error, RemoteError) and error.status != 404:
+                        raise
+                    raise ControlSnapshotRequired(
+                        "Publish the current controller snapshot, then reissue the control request"
+                    ) from error
+                record.update(
+                    mode=chosen,
+                    requested_at=time.time(),
+                    request_run=identity["run_id"],
+                    request_identity=dict(identity),
+                    request_source_identity=record.get("source_identity"),
+                )
     encoded = json.dumps(record, sort_keys=True)
     if (
         sum(p.stat().st_size for p in directory.glob("*.json") if p != path) + len(encoded.encode())
@@ -225,7 +311,19 @@ def handle(event, directory, scope, key, http, identity):
     temporary.replace(path)
     if internal:
         return {k: event[k] for k in ("owner", "namespace", "request_id")} | {
-            "mode": record.get("mode")
+            "mode": record.get("mode"),
+            **(
+                {
+                    "request_identity": record["request_identity"],
+                    **(
+                        {"request_source_identity": record["request_source_identity"]}
+                        if record.get("request_source_identity")
+                        else {}
+                    ),
+                }
+                if record.get("request_identity")
+                else {}
+            ),
         }
     result = dict(record["snapshot"])
     live = []

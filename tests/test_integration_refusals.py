@@ -3,7 +3,7 @@ import tempfile
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 from collegium_pipeline.broker import broker_unstarted
 from collegium_pipeline.domain import Task, digest
@@ -62,6 +62,7 @@ class RefusalTests(unittest.TestCase):
             "body": {"code": "broker_pre_effect_refused", "effect_not_started": True},
         }
         self.native = {
+            "id": "run_refused",
             "automation_id": "aut_helper",
             "status": "succeeded",
             "output_cut": False,
@@ -91,6 +92,41 @@ class RefusalTests(unittest.TestCase):
             return {**self.native, "output_tail": MARKER + json.dumps(self.response)}, {}
         return self.code, {}
 
+    def test_nonobject_refusal_reply_is_a_policy_error_without_releasing_intent(self):
+        from collegium_pipeline.domain import PolicyError
+
+        self.response = []
+        before = tuple(self.journal.connection.iterdump())
+        with self.assertRaises(PolicyError):
+            reconcile(self.actions, self.operation)
+        self.assertEqual(tuple(self.journal.connection.iterdump()), before)
+        self.assertFalse(self.journal.effect_not_started(self.operation))
+
+    def test_null_native_code_reference_does_not_release_the_original_intent(self):
+        self.native["code_ref"] = None
+        before = tuple(self.journal.connection.iterdump())
+        self.assertIsNone(reconcile(self.actions, self.operation, observation_only=True))
+        self.assertEqual(tuple(self.journal.connection.iterdump()), before)
+        self.assertFalse(self.journal.effect_not_started(self.operation))
+
+    def test_malformed_refusal_json_is_a_policy_error_without_releasing_intent(self):
+        from collegium_pipeline.domain import PolicyError
+
+        original = self.transport.http.request
+
+        def malformed(method, path):
+            row, headers = original(method, path)
+            return ({**row, "output_tail": MARKER + "{"} if "/runs/" in path else row), headers
+
+        before = tuple(self.journal.connection.iterdump())
+        with (
+            patch.object(self.transport.http, "request", malformed),
+            self.assertRaisesRegex(PolicyError, "Refusal native JSON"),
+        ):
+            reconcile(self.actions, self.operation, observation_only=True)
+        self.assertEqual(tuple(self.journal.connection.iterdump()), before)
+        self.assertFalse(self.journal.effect_not_started(self.operation))
+
     def test_readonly_refusal_does_not_record_evidence_or_release_intent(self):
         self.native["id"] = "run_refused"
         before = self.journal.events(self.root)
@@ -107,6 +143,8 @@ class RefusalTests(unittest.TestCase):
         self.assertEqual(self.journal.events(self.root), before)
         self.assertFalse(self.journal.effect_not_started(self.operation))
         self.native["id"] = "run_unrelated"
+        self.assertIsNone(reconcile(self.actions, self.operation))
+        self.assertEqual(self.journal.events(self.root), before)
         self.assertIsNone(
             reconcile_requests(
                 self.transport,
@@ -116,6 +154,92 @@ class RefusalTests(unittest.TestCase):
                 observation_only=True,
             )
         )
+
+    def test_public_legacy_recovery_refusal_does_not_change_the_journal(self):
+        from unittest.mock import patch
+
+        from collegium_pipeline import epic_integration
+
+        self.native["id"] = "run_refused"
+        before = tuple(self.journal.connection.iterdump())
+        with (
+            patch.object(epic_integration, "Actions", return_value=self.actions),
+            patch.object(epic_integration, "action_id", return_value="a"),
+        ):
+            for _ in range(2):
+                result = epic_integration.reconcile(
+                    {}, self.journal, None, self.operation, control_key="fixture-key"
+                )
+                self.assertTrue(result["not_started"])
+                self.assertEqual(tuple(self.journal.connection.iterdump()), before)
+                self.assertFalse(self.journal.effect_not_started(self.operation))
+
+    def test_target_recovery_refusal_observation_keeps_original_journal(self):
+        self.check_target_refusal_observation()
+
+    def test_queue_only_target_refusal_is_verified_without_recording_assignment(self):
+        self.check_target_refusal_observation(queued=True)
+
+    def test_queue_only_legacy_target_refusal_keeps_actual_queue_and_requires_native_evidence(self):
+        with patch.dict("sys.modules", {"scripts.aggregate.broker_observation": None}):
+            self.check_target_refusal_observation(queued=True, legacy=True)
+
+    def check_target_refusal_observation(self, *, queued=False, legacy=False):
+        from collegium_pipeline import (
+            target_client,
+            target_probe_client,
+            target_repo_client,
+            target_repo_probe_client,
+        )
+
+        self.native["id"] = "run_refused"
+        self.actions.write_requests = lambda: [self.request]
+        self.actions.descriptor = lambda: self.operation
+        self.actions.transport_config = {}
+        if queued:
+            item = "itm_1796253264547000001_abcdefabcdef"
+            self.journal.connection.execute(
+                "UPDATE events SET kind='broker_rpc_queued',data=? WHERE kind='broker_rpc_started'",
+                (
+                    json.dumps(
+                        {
+                            "key": digest(self.request),
+                            "item_id": item,
+                            **({} if legacy else {"causal_receipt": True}),
+                        }
+                    ),
+                ),
+            )
+            self.actions.transport_config = {} if legacy else {"aggregate_admission": {}}
+            self.transport.assigned_run = Mock(return_value="run_refused")
+            self.native["item_id"] = self.native["item"]["id"] = item
+        before = tuple(self.journal.connection.iterdump())
+        for cls in (
+            target_client.Actions,
+            target_probe_client.Actions,
+            target_repo_client.Actions,
+            target_repo_probe_client.Actions,
+        ):
+            with self.subTest(adapter=cls.__module__):
+                for _ in range(2):
+                    result = cls.reconcile_refusal(self.actions, observation_only=True)
+                    self.assertTrue(result["not_started"])
+                    self.assertEqual(result["evidence"]["native_run"], "run_refused")
+                    self.assertEqual(tuple(self.journal.connection.iterdump()), before)
+                    self.assertFalse(self.journal.effect_not_started(self.operation))
+        if queued:
+            # The observer's verified queue lookup never creates a started event or retry grant.
+            self.native["item_id"] = "itm_other"
+            self.assertIsNone(
+                target_client.Actions.reconcile_refusal(self.actions, observation_only=True)
+            )
+            self.assertEqual(tuple(self.journal.connection.iterdump()), before)
+            self.assertIsNone(target_client.Actions.reconcile_refusal(self.actions))
+            self.assertFalse(self.journal.effect_not_started(self.operation))
+        else:
+            # Ordinary admitted retry still records the original positive refusal.
+            self.assertTrue(target_client.Actions.reconcile_refusal(self.actions)["not_started"])
+            self.assertTrue(self.journal.effect_not_started(self.operation))
 
     def test_confirmed_pre_write_refusal_releases_only_the_original_intent(self):
         result = reconcile(self.actions, self.operation)

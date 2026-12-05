@@ -1,9 +1,4 @@
-"""Read exact retained replies through the caller's own native Viewer access.
-
-No authority secret is copied. TLS native archive/approved successful producer
-authenticates these bytes; structural frame parsing alone never authenticates
-anything. Observation is not first consumption, an ACK or permission to submit.
-"""
+"""Read exact retained replies through the caller's own native Viewer access."""
 
 import json
 import re
@@ -76,17 +71,97 @@ def _original_run(http, path, writer, code_ref, request):
     return item["id"]
 
 
-def read(binding, policy, authority_project, http, request):
-    """GET-only observation of one exact current retained result; no raw-byte input.
+def response_producers(http, path, records, current_code):
+    """Capture exact retained-response provenance, not a historical-code grant."""
+    if not isinstance(records, list) or len(records) > outbox.SLOTS:
+        raise Denied("upgrade_response_provenance_capacity")
+    result = {}
+    for record in records:
+        request = outbox.request_checked(record["request"])
+        raw = record["receipt"].encode()
+        body = _json(raw)["body"]
+        writer = custody.context_checked(body["producer"])
+        run, _ = http.request("GET", path + "/runs/" + writer["run_id"])
+        code = run.get("code_ref")
+        if (
+            not isinstance(code, str)
+            or not re.fullmatch(r"v[1-9][0-9]*", code)
+            or int(code[1:]) > int(current_code[1:])
+            or body["request_digest"] != digest(request["command"])
+            or body["requires_native_commit"] is not True
+        ):
+            raise Denied("upgrade_response_producer_differ")
+        _original_run(http, path, writer, code, request)
+        witness = {"producer": writer, "code_ref": code, "request_digest": digest(request)}
+        receipt_digest = state_file.sha(raw)
+        if receipt_digest in result and result[receipt_digest] != witness:
+            raise Denied("upgrade_response_producer_collision")
+        result[receipt_digest] = witness
+    return result
 
-    Unknown, missing, failed and changed evidence all remain HOLD. Callers must
-    durably record observation before any ACK and separately enforce one-time
-    consumption/current ledger constraints before any external effect.
-    """
+
+def _upgrade_plan(binding, policy, http, metadata):
+    """Use approved upgrade code and its genuinely committed successor state."""
+    from . import native_execution
+
+    owner = binding["authority"]
+    path, code = native_state.owner_checked(http, owner)
+    plan = json.loads(code["files"].get(native_execution.UPGRADE, "null"))
+    if (
+        not isinstance(plan, dict)
+        or set(plan) != native_execution.UPGRADE_FIELDS | {"receipt_producers"}
+        or plan.get("schema_version") != "aggregate-upgrade-capture/v2"
+        or not isinstance(plan["receipt_producers"], dict)
+        or not isinstance(metadata, dict)
+        or type(metadata.get("version")) is not int
+    ):
+        raise Denied("reply_no_reviewed_upgrade_lineage")
+    prior = bindings.checked(plan["binding"], policy, owner["project_id"])
+    expected = plan["native"]
+    if (
+        not isinstance(expected, dict)
+        or any(prior["authority"][k] != owner[k] for k in ("project_id", "automation_id"))
+        or prior["authority"]["approved_digest"] == owner["approved_digest"]
+        or plan["policy_digest"] != digest(policy)
+        or plan["server"] != binding["server"]
+        or plan["native_grant"] is not False
+        or plan["executable_migration"] is not False
+        or expected.get("owner") != prior["authority"]
+        or expected.get("state") != "committed_metadata"
+        or expected.get("native_grant") is not False
+        or type(expected.get("version")) is not int
+        or not 1 <= expected["version"] < metadata["version"]
+        or not isinstance(expected.get("code_ref"), str)
+        or not re.fullmatch(r"v[1-9][0-9]*", expected["code_ref"])
+        or int(expected["code_ref"][1:]) >= code["version"]
+        or metadata.get("code_ref") != "v" + str(code["version"])
+    ):
+        raise Denied("reply_upgrade_lineage_scope_differ")
+    return plan
+
+
+def _historical_reply_code(binding, policy, http, metadata, request, retained):
+    plan = _upgrade_plan(binding, policy, http, metadata)
+    raw = retained["receipt"].encode()
+    producer = _json(raw)["body"]["producer"]
+    witness = plan["receipt_producers"].get(state_file.sha(raw))
+    if (
+        not isinstance(witness, dict)
+        or set(witness) != {"producer", "code_ref", "request_digest"}
+        or witness["producer"] != producer
+        or witness["request_digest"] != digest(request)
+        or not isinstance(witness["code_ref"], str)
+        or not re.fullmatch(r"v[1-9][0-9]*", witness["code_ref"])
+        or int(witness["code_ref"][1:]) > int(plan["native"]["code_ref"][1:])
+    ):
+        raise Denied("reply_upgrade_receipt_lineage_differ")
+    return witness["code_ref"]
+
+
+def read(binding, policy, authority_project, http, request):
+    """GET-only observation of one exact current retained result; no raw-byte input."""
     binding = bindings.checked(binding, policy, authority_project)
     request = json.loads(encoded(outbox.request_checked(request)))
-    # Construct our compiled strict transport; an existing controller HTTP
-    # instance may predate curl hardening. Copy only its same-server access.
     http = JsonHttp(http.origin, http.headers, timeout=3)
     try:
         return _read(binding, policy, http, request)
@@ -149,8 +224,6 @@ def _capture(binding, policy, http):
 
 def _read(binding, policy, http, request):
     owner, metadata, path, parts, records, snapshot, archive_sha = _capture(binding, policy, http)
-    # Approved authority code validates signatures/credit on every commit. Here
-    # additionally fence exact identity in the bytes retrieved via native TLS.
     retained = outbox.lookup(records, request)
     if retained is None:
         raise Denied("reply_not_retained")
@@ -176,7 +249,13 @@ def _read(binding, policy, http, request):
         or any(writer[k] != owner[k] for k in ("project_id", "automation_id"))
     ):
         raise Denied("reply_original_receipt_scope_differ")
-    item_id = _original_run(http, path, writer, metadata["code_ref"], request)
+    try:
+        item_id = _original_run(http, path, writer, metadata["code_ref"], request)
+    except Denied as error:
+        if str(error) != "reply_original_run_differ":
+            raise
+        historical_code = _historical_reply_code(binding, policy, http, metadata, request, retained)
+        item_id = _original_run(http, path, writer, historical_code, request)
     if native_state.committed(http, owner) != metadata:
         raise Denied("reply_native_state_changed")
     return {
@@ -193,14 +272,7 @@ def _read(binding, policy, http, request):
 
 
 def confirm_ack(binding, policy, authority_project, http, ack, observed_version):
-    """Current approved archive proves removal AFTER our durable prior observation.
-
-    This is exact ACK-effect evidence, NOT evidence an external effect ran. Under
-    the pinned entry only authenticated ACK removes a retained result; the source
-    keeps its unique root hold until this completes. No new request may be issued
-    on that root meanwhile. Original observed version and intent come from the
-    source journal, never task data. Missing/empty history is not confirmation.
-    """
+    """Current approved archive proves removal AFTER our durable prior observation."""
     from . import acks
 
     binding = bindings.checked(binding, policy, authority_project)
@@ -239,14 +311,18 @@ def confirm_ack(binding, policy, authority_project, http, ack, observed_version)
 
 
 def terminal_ack_not_applied(
-    binding, policy, authority_project, http, ack, native_run, item_id=None, *, observed_version
+    binding,
+    policy,
+    authority_project,
+    http,
+    ack,
+    native_run,
+    item_id=None,
+    *,
+    observed_version,
+    source_client=None,
 ):
-    """Positive terminal-run + exact current retained-reply proof, GET-only.
-
-    A timeout, missing run, queued/running run or unknown identity is not proof.
-    Native item/run facts are checked separately from the current archive's
-    successful producer; a failed ACK attempt never proves a paid effect absent.
-    """
+    """Positive terminal-run + exact current retained-reply proof, GET-only."""
     from . import acks
 
     binding = bindings.checked(binding, policy, authority_project)
@@ -282,6 +358,20 @@ def terminal_ack_not_applied(
                 raise Denied("ack_terminal_item_run_not_unique")
             native_run = matches[0]
 
+        expected_code, historical_target = "v" + str(code["version"]), None
+        original_run, _ = http.request("GET", path + "/runs/" + native_run)
+        if original_run.get("code_ref") != expected_code:
+            if (
+                source_client is None
+                or source_client.binding != binding
+                or source_client.policy != policy
+            ):
+                raise Denied("ack_historical_target_not_authenticated")
+            historical_target = bindings.ack_submission_target(
+                source_client, http, ack, native_run, item_id
+            )
+            expected_code = historical_target["code_ref"]
+
         def terminal():
             run, _ = http.request("GET", path + "/runs/" + native_run)
             attempts, item = run.get("attempts") or [], run.get("item") or {}
@@ -290,7 +380,7 @@ def terminal_ack_not_applied(
                 or run.get("automation_id") != binding["authority"]["automation_id"]
                 or run.get("status") not in {"succeeded", "failed", "cancelled"}
                 or not run.get("ended_at")
-                or run.get("code_ref") != "v" + str(code["version"])
+                or run.get("code_ref") != expected_code
                 or not attempts
                 or not native_state.identity(attempts[-1].get("id"), "att")
                 or attempts[-1].get("status") != run["status"]
@@ -329,6 +419,7 @@ def terminal_ack_not_applied(
             "request_digest": digest(ack["request"]),
             "receipt_digest": ack["receipt_digest"],
             "terminal": first,
+            **({"historical_target": historical_target} if historical_target is not None else {}),
             "native": reply["native"],
             "archive_sha256": reply["archive_sha256"],
             "native_grant": False,

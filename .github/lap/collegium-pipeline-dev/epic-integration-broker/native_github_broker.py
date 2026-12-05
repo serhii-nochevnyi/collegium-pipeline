@@ -229,6 +229,10 @@ class RefPublicationUnresolved(RuntimeError):
     """The object may exist while the provider ref has not confirmed publication."""
 
 
+class PreEffectRefused(ValueError):
+    """A pinned executor proved rejection before any external write boundary."""
+
+
 def confirm_published_ref(
     repository, branch, parent, head, expected, git_ref, *, authorize=lambda: None
 ):
@@ -283,7 +287,7 @@ def confirm_published_ref(
         raise RefPublicationUnresolved("Git and API publication views remain unresolved")
 
 
-def publish_commit(scope, payload):
+def publish_commit(scope, payload, *, before_effect=lambda: None):
     changes = decode_changes(scope, payload)
     branch = branch_name(payload["branch"]["branchName"])
     parent = commit_sha(payload["expectedHeadOid"])
@@ -352,6 +356,7 @@ def publish_commit(scope, payload):
             "tree": git("rev-parse", head + "^{tree}"),
             "message": git("show", "-s", "--format=%B", head),
         }
+        before_effect()
         try:
             git(
                 "push",
@@ -367,6 +372,16 @@ def publish_commit(scope, payload):
             tokens = git("ls-remote", "--heads", "origin", "refs/heads/" + branch).split()
             return tokens[0] if len(tokens) == 2 and tokens[1] == "refs/heads/" + branch else None
 
+        def reauthorize_published():
+            try:
+                before_effect()
+            except Exception as exc:
+                # Git has already been attempted. Refusal here is uncertain,
+                # never proof that the original external effect did not start.
+                raise RefPublicationUnresolved(
+                    "Publication authority requires reconciliation"
+                ) from exc
+
         confirm_published_ref(
             scope["repository"],
             branch,
@@ -374,18 +389,21 @@ def publish_commit(scope, payload):
             head,
             expected,
             observed_git_ref,
+            authorize=reauthorize_published,
         )
         return 200, {"commit": {"oid": head}}
 
 
-def execute(scope, request):
+def execute(scope, request, *, before_effect=lambda: None):
     check_scope(scope, request)
     if request["method"] == "GET" and re.fullmatch(
         re.escape("/repos/" + scope["repository"]) + r"/actions/jobs/\d+/logs", request["path"]
     ):
         return job_logs(request["path"])
     if request["method"] == "GIT_COMMIT":
-        return publish_commit(scope, request["payload"])
+        return publish_commit(scope, request["payload"], before_effect=before_effect)
+    if request["method"] != "GET":
+        before_effect()
     return http_request(request["method"], request["path"], request.get("payload"))
 
 
@@ -396,6 +414,15 @@ def main():
     try:
         request = decode_request(event["data"])
         status, body = execute(scope, request)
+    except PreEffectRefused as exc:
+        status, body = (
+            400,
+            {
+                "code": "broker_pre_effect_refused",
+                "message": str(exc),
+                "effect_not_started": True,
+            },
+        )
     except ValueError as exc:
         status, body = 400, {"code": "broker_scope_refused", "message": str(exc)}
     except (OSError, subprocess.SubprocessError, KeyError, TypeError, RefPublicationUnresolved):

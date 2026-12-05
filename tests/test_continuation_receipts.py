@@ -49,6 +49,18 @@ class ContinuationReceiptTests(unittest.TestCase):
         request = next(
             e["data"]["request"] for e in restored.events(second) if e["kind"] == "dispatch_request"
         )
+        # LAP0.302 protocol::turn::view has no agent_id; identity is on the session.
+        turn = native[
+            "/session/"
+            + original["session_id"]
+            + "/turns/"
+            + next(
+                e["data"]["turn_id"]
+                for e in journal.events(second)
+                if e["kind"] == "continuation_prompt_receipt"
+            )
+        ]
+        self.assertNotIn("agent_id", turn)
         before_rpc = len(posts)
         before = len(f.http.request.call_args_list)
         receipt = continuation_receipts.recover(restored, second, request, f.http)

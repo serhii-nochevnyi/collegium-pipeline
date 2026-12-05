@@ -1,5 +1,3 @@
-"""Versioned read-only investigation, bounded research and independent decision review."""
-
 import json
 import re
 import time
@@ -506,7 +504,6 @@ class Investigations:
         doc["state"] = logical.split(":", 1)[0]
 
     def retry_payload(self, root):
-        """Explicitly retry only a known invalid terminal payload; never an unknown launch."""
         doc = self.load(root)
         if doc["state"] != "blocked":
             raise PolicyError("Payload repair requires a blocked run")
@@ -536,6 +533,9 @@ class Investigations:
         return self.save(root, doc)
 
     def step(self, root):
+        from .delivery_workers import require_aggregate_route
+
+        require_aggregate_route(self.config, self.journal, self.jobs)
         if not self.config["execution_enabled"] or self.config["broker_enabled"]:
             raise PolicyError("Investigation dispatch requires explicit read-only live authority")
         doc = self.load(root)
@@ -661,9 +661,13 @@ class Investigations:
                             **event["data"],
                         }
                     )
+        from .ticket_cloud import resource_status
+
+        resources = resource_status(self.journal, root)
         return {
             "run_id": root,
             **doc,
+            **({"resources": resources} if resources else {}),
             "workers": workers,
             "recovery_receipts": recovery
             + [e["data"] for e in self.journal.events(root) if e["kind"] == "checkpoint_recovered"],

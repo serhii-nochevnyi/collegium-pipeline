@@ -187,7 +187,6 @@ class Holds:
             ).fetchone()
         ):
             raise Denied("aggregate_request_permanently_unsubmitted")
-        # Pin the complete external trust anchor using the same real write-ahead path.
         bindings.pin(
             self.journal,
             root,
@@ -253,6 +252,7 @@ class Holds:
                     (document["request_digest"], root, encoded(document).decode(), request["id"]),
                 )
                 self.journal._event(root, "aggregate_command_intent", document)
+                bindings.record_request_binding(self, root, document["request_digest"])
         checkpoint = bindings.durable_tick(self.journal, root, self.native)
         return {
             "request_digest": document["request_digest"],
@@ -271,6 +271,7 @@ class Holds:
             return {"may_post": False, "must_observe": True, "native_grant": False}
         if held["document"]["request"]["command"]["origin"] != self.writer:
             raise Denied("aggregate_unsubmitted_origin_needs_reconciliation")
+        bindings.binding_for_request(self, root, request_digest)
         with self.journal.transaction():
             changed = self.journal.connection.execute(
                 "UPDATE aggregate_client_requests SET state=1 WHERE request_digest=? AND state=0",
@@ -284,9 +285,6 @@ class Holds:
         try:
             checkpoint = bindings.durable_tick(self.journal, root, self.native)
         except Exception:
-            # This preparation never returned permission/payload to its caller.
-            # A local retry can persist the positive before-return fact; a cold
-            # restored state1 still cannot assume that a POST was not sent.
             with self.journal.transaction():
                 self.journal.connection.execute(
                     "UPDATE aggregate_client_requests SET state=0 "
@@ -356,12 +354,7 @@ class Holds:
         return {"checkpoint": checkpoint, "native_grant": False}
 
     def observe(self, root, request_digest, http):
-        """Fetch with own access and durably retain the first exact observed reply.
-
-        Does not release the command hold, consume a permit or send an ACK. A
-        future compiled ACK adapter must authenticate this source checkpoint.
-        Task data cannot supply a purported verified result to this method.
-        """
+        """Fetch with own access and durably retain the first exact observed reply."""
         if self.journal.connection.in_transaction:
             raise Denied("aggregate_client_requires_idle_journal")
         before = pending(self.journal, root)
@@ -382,7 +375,7 @@ class Holds:
         document = {
             "request_digest": request_digest,
             "request": before["document"]["request"],
-            "authority_binding": self.binding,
+            "authority_binding": bindings.binding_for_request(self, root, request_digest),
             "receipt": result["receipt"],
             "receipt_digest": result["receipt_digest"],
             "producer_item": result["producer_item"],
@@ -395,6 +388,11 @@ class Holds:
             held = pending(self.journal, root)
             if held is None or held["state"] != 1 or held["document"] != before["document"]:
                 raise Denied("aggregate_reply_hold_changed")
+            if (
+                bindings.binding_for_request(self, root, request_digest)
+                != document["authority_binding"]
+            ):
+                raise Denied("aggregate_reply_binding_changed")
             if (
                 held["item_id"] is not None
                 and held["item_id"] != document["producer_item"]

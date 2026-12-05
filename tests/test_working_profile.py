@@ -89,6 +89,7 @@ class WorkingProfileTests(unittest.TestCase):
             + len(targets)
             + len(repository_targets)
             + 2 * int(provider_path.exists())
+            + int((self.controller / "runtime-source.json").exists())
             + 3
             * int(
                 (ROOT / "config/dev/mcp-pilot.json").exists()

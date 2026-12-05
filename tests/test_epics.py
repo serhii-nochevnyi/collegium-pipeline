@@ -838,7 +838,15 @@ class EpicTests(unittest.TestCase):
         def reject(packet, observed):
             self.scoped(packet, observed)
             if packet["task"]["source_id"] == "101" and packet["stage"] == "planning":
-                observed["events"][3]["input"]["command"] += " && echo changed"
+                calls = [
+                    e
+                    for e in observed["events"]
+                    if isinstance(e.get("input"), dict)
+                    and e.get("tool_use_id") == "checkout"
+                    and isinstance(e["input"].get("command"), str)
+                ]
+                self.assertEqual(len(calls), 1)
+                calls[0]["input"]["command"] += " && echo changed"
                 observed["events"][-1]["usage"] = {
                     "input_tokens": 0,
                     "output_tokens": 0,
@@ -909,7 +917,15 @@ class EpicTests(unittest.TestCase):
             self.scoped(packet, observed)
             if packet["job_key"].startswith("epic:") and packet["stage"] == self.reject_stage:
                 if self.reject_stage == "validating":
-                    observed["events"][3]["input"]["command"] += " && echo changed"
+                    calls = [
+                        e
+                        for e in observed["events"]
+                        if isinstance(e.get("input"), dict)
+                        and e.get("tool_use_id") == "checkout"
+                        and isinstance(e["input"].get("command"), str)
+                    ]
+                    self.assertEqual(len(calls), 1)
+                    calls[0]["input"]["command"] += " && echo changed"
                 else:
                     observed["turn"]["answer"] = "{not-json"
 

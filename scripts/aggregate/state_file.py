@@ -1,8 +1,4 @@
-"""One atomic local state file; platform commit proof remains mandatory.
-
-Binary framing avoids re-escaping the already canonical checkpoint JSON. Only
-this bounded file belongs in the native state folder; staging stays outside it.
-"""
+"""One atomic local state file; platform commit proof remains mandatory."""
 
 import hashlib
 import hmac
@@ -156,7 +152,6 @@ def prepare(
         if replay:
             command = {"operation": "status", "arguments": {}, "origin": writer}
         else:
-            # Even a denied first reservation must have response credit BEFORE evaluation.
             snapshot = (
                 custody.verify(checkpoint, policy, owner, key)["snapshot"]
                 if checkpoint

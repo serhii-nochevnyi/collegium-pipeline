@@ -1,8 +1,4 @@
-"""Positive settlement facts from a verified source journal and exact DEV turn.
-
-No caller-provided usage, failed run, timeout or provider 404 proves absence.
-These checks authorize local preparation only; native committed grants are separate.
-"""
+"""Positive settlement facts from a verified source journal and exact DEV turn."""
 
 import json
 import re
@@ -167,7 +163,83 @@ def paid_usage(connection, command, root, before, source, http):
     return proof
 
 
-def absent_job(connection, command, before, *, permanent_guard=False):
+def prepared_job(connection, command, before, *, history=None):
+    """The native ledger must additionally verify the job is still unsubmitted."""
+    from types import SimpleNamespace
+
+    from . import consumption
+    from .admission import job_stage
+
+    if not connection.execute(
+        "SELECT 1 FROM sqlite_master WHERE name='aggregate_admission_steps'"
+    ).fetchone():
+        raise Denied("prepared_retirement_original_missing")
+    root, job = (command["arguments"][k] for k in ("root", "job"))
+    worker = connection.execute(
+        "SELECT source_id,config_digest,pending_intent FROM runs WHERE id=?", (job,)
+    ).fetchone()
+    parent = connection.execute("SELECT config_digest FROM runs WHERE id=?", (root,)).fetchone()
+    stops = [
+        e
+        for e in events(connection, root)
+        if e["kind"] == "manual_shutdown"
+        and e["data"].get("mode") in {"cancel", "drain"}
+        and e["sequence"] < before
+    ]
+    if (
+        not worker
+        or not parent
+        or not worker[0].startswith(root + ":")
+        or worker[1] != parent[0]
+        or worker[2] is not None
+        or not stops
+        or any(e["kind"] not in {"admitted", "job_started"} for e in events(connection, job))
+        or connection.execute(
+            "SELECT 1 FROM aggregate_admission_steps WHERE root=? AND key=?",
+            (root, "submit:" + job),
+        ).fetchone()
+    ):
+        raise Denied("prepared_retirement_requires_unsubmitted_shutdown")
+    row = connection.execute(
+        "SELECT document FROM aggregate_admission_steps WHERE root=? AND key=?",
+        (root, "prepare:" + job),
+    ).fetchone()
+    if row is None:
+        raise Denied("prepared_retirement_original_missing")
+    phase = json.loads(row[0])
+    anchor = connection.execute(
+        "SELECT document FROM aggregate_client_binding WHERE id=1"
+    ).fetchone()
+    reader = SimpleNamespace(
+        journal=SimpleNamespace(connection=connection, get=lambda _: {"config_digest": parent[0]}),
+        binding=json.loads(anchor[0]),
+        writer=command["origin"],
+    )
+    _, observed = consumption._observed(reader, root, phase["request_digest"], history=history)
+    original = observed["request"]["command"]
+    if (
+        original != phase["command"]
+        or original["operation"] != "prepare_job"
+        or original["arguments"].get("root") != root
+        or original["arguments"].get("job") != job
+        or original["arguments"].get("stage") != job_stage(worker[0])
+        or json.loads(observed["receipt"])["body"]["result"].get("status") != "prepared"
+    ):
+        raise Denied("prepared_retirement_original_differ")
+    return {
+        "kind": "source_prepared_shutdown",
+        "root": root,
+        "job": job,
+        "prepare_request": phase["request_digest"],
+        "sequence": stops[-1]["sequence"],
+    }
+
+
+def absent_job(
+    connection, command, before, *, permanent_guard=False, history=None, preparing=False
+):
+    if command["arguments"].get("prepared_only") is True:
+        return prepared_job(connection, command, before, history=history)
     job = command["arguments"]["job"]
     rows, request, _ = job_dispatch(connection, job, before)
     if any(r["kind"] == "launched" for r in rows):
@@ -187,6 +259,19 @@ def absent_job(connection, command, before, *, permanent_guard=False):
         if r["kind"] in {"effect_attempt", "effect_not_started"}
         and r["data"].get("operation") == operation
     ]
+    if not barriers and sessions:
+        from . import job_abandonment
+
+        return job_abandonment.before_prompt(
+            connection,
+            command,
+            request,
+            sessions[0],
+            before,
+            preparing=preparing,
+            permanent_guard=permanent_guard,
+            history=history,
+        )
     prefix = [r for r in barriers if r["sequence"] < before]
     if (
         not prefix
@@ -207,7 +292,7 @@ def absent_job(connection, command, before, *, permanent_guard=False):
     }
     from . import job_abandonment
 
-    proof = job_abandonment.checked(connection, command, request, proof, before)
+    proof = job_abandonment.checked(connection, command, request, proof, before, history=history)
     if barriers[-1]["sequence"] >= before and not (
         permanent_guard and proof["kind"] == "source_job_permanent_absence"
     ):
@@ -269,7 +354,6 @@ def write(connection, command, root, before):
         or not last["sequence"] < proof["sequence"] < before
     ):
         raise Denied("settlement_write_proof_differ")
-    # A refused retry does not disprove an earlier ambiguous semantic write.
     for attempted in matching:
         refused = single(
             [
@@ -293,8 +377,30 @@ def write(connection, command, root, before):
     }
 
 
-def checked(connection, command, root, before, source, http):
+def checked(
+    connection,
+    command,
+    root,
+    before,
+    source,
+    http,
+    *,
+    policy=None,
+    authority_binding=None,
+    source_code_ref=None,
+):
+    from . import bindings
+
     operation = command["operation"]
+    history = None
+    if (
+        operation == "absent_job"
+        or operation == "settle_write"
+        and command["arguments"]["outcome"] == "absent"
+    ) and bindings.has_client_history(connection):
+        history = bindings.native_client_history(
+            connection, policy, authority_binding, source, source_code_ref, http
+        )
     if operation == "usage":
         return paid_usage(connection, command, root, before, source, http)
     if operation == "absent_job":
@@ -302,7 +408,7 @@ def checked(connection, command, root, before, source, http):
             "schema_version": "aggregate-job-abandonment/v1",
             "approved_digest": source.get("approved_digest"),
         }
-        return absent_job(connection, command, before, permanent_guard=contract)
+        return absent_job(connection, command, before, permanent_guard=contract, history=history)
     if operation == "settle_write":
         proof = write(connection, command, root, before)
         if command["arguments"]["outcome"] == "absent":
@@ -314,7 +420,7 @@ def checked(connection, command, root, before, source, http):
             }:
                 raise Denied("settlement_write_guard_required")
             return permanent_checked(
-                connection, root, proof["action_digest"], proof, before, source
+                connection, root, proof["action_digest"], proof, before, source, history=history
             )
         return proof
     return None

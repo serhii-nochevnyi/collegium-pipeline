@@ -1,5 +1,3 @@
-"""Bounded lossless transport for repeated installed delivery profile settings."""
-
 import base64
 import hashlib
 import json

@@ -1,5 +1,3 @@
-"""One native epic start: common DAG engine, bounded supervision and live control."""
-
 import json
 import time
 
@@ -42,7 +40,6 @@ def policy_checked(value):
 
 
 def observation_seconds(config):
-    """A template observation allowance does not renew Git authority lifetimes."""
     return config.get("epic_execution", {}).get(
         "observation_window_seconds", config.get("max_delivery_seconds", 3600)
     )
@@ -94,7 +91,7 @@ def resource_summary(journal, root, doc):
     ]
     return {
         "state": "held" if pending else "ready",
-        "root_closed": False,
+        "root_closed": all(v.get("root_closed") is True for v in roots.values()),
         "roots": len(roots),
         "pending_count": len(pending),
         "pending": pending[:8],
@@ -103,7 +100,6 @@ def resource_summary(journal, root, doc):
 
 
 def flush_resource_step(engine, root):
-    """Progress one root, after mailbox processing; the cursor is only fairness."""
     from .ticket_cloud import flush_resources, record_resource_status
 
     pending = [
@@ -265,7 +261,9 @@ def window_expired(error):
     return False
 
 
-def drive(engine, root, *, control, native_run, pause=time.sleep, clock=time.monotonic):
+def drive(
+    engine, root, *, control, native_run, pause=time.sleep, clock=time.monotonic, profiles=None
+):
     journal = engine.journal
     previous_hook = journal.before_effect
     previous_rpc_guard = getattr(journal, "aggregate_rpc_guard", None)
@@ -309,13 +307,14 @@ def drive(engine, root, *, control, native_run, pause=time.sleep, clock=time.mon
             pause=pause,
             clock=clock,
             fence=fence,
+            profiles=profiles,
         )
     finally:
         journal.before_effect = previous_hook
         journal.aggregate_rpc_guard = previous_rpc_guard
 
 
-def _drive(engine, root, *, control, native_run, pause, clock, fence):
+def _drive(engine, root, *, control, native_run, pause, clock, fence, profiles):
     if control is None:
         raise PolicyError("Long epic start requires its independent control channel")
     journal = engine.journal
@@ -389,17 +388,18 @@ def _drive(engine, root, *, control, native_run, pause, clock, fence):
                     if mode == "cancel" or local and local["mode"] == "cancel"
                     else "drain",
                     engine=engine,
+                    profiles=profiles,
                 )
             finally:
                 fence["settling"] = False
+            accounted = False
+            if clock() < until + 120:
+                fence["settling"] = True
+                try:
+                    accounted = flush_resource_step(engine, root)
+                finally:
+                    fence["settling"] = False
             if settled["state"] in TERMINAL:
-                accounted = False
-                if clock() < until + 120:
-                    fence["settling"] = True
-                    try:
-                        accounted = flush_resource_step(engine, root)
-                    finally:
-                        fence["settling"] = False
                 latest = poll(control, journal, root)
                 if latest == "cancel" and settled["mode"] != "cancel":
                     continue

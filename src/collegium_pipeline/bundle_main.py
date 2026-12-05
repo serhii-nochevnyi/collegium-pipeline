@@ -1,5 +1,3 @@
-"""Controller dispatch after authenticated runtime activation; hooks stay explicit."""
-
 import json
 from pathlib import Path
 
@@ -408,6 +406,7 @@ def main(event, root, environ, http, hooks):
             http,
             key,
             profiles=profiles,
+            current_identity=hooks["cloud_identity"](environ),
         )
         print(json.dumps(result))
         return 0

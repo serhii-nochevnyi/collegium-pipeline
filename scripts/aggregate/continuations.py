@@ -6,7 +6,7 @@ from urllib.parse import quote
 
 from collegium_pipeline.recovery import session_name
 
-from . import consumption
+from . import bindings, consumption
 from .client_hold import canonical
 from .ledger import Denied, digest, root_id
 from .origin import DEV
@@ -54,7 +54,8 @@ def anchor(client, root, source, binding):
     claim = json.loads(claim[0])
     if (
         claim["binding"]["root"] != root
-        or claim["binding"]["binding_digest"] != digest(client.binding)
+        or claim["binding"]["binding_digest"]
+        != digest(bindings.binding_for_request(client, root, claim["binding"]["request_digest"]))
         or claim["binding"]["config_digest"] != journal.get(root)["config_digest"]
     ):
         raise Denied("continuation_original_grant_differ")
@@ -157,6 +158,4 @@ def select(client, root, job, binding, *, access, size=None):
         seen.add(value["session_id"])
         if available(access, binding, value):
             return value
-    # This is the first dispatch of a distinct, already budgeted new job. It is
-    # not a replacement for any old uncertain prompt or a release of its charge.
     return None
